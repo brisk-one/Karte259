@@ -374,6 +374,9 @@
   .pr-alt table{width:100%; margin-top:6px; border-collapse:collapse; font-size:12.5px}
   .pr-alt td{padding:3px 6px; border-top:1px solid var(--edge-soft); vertical-align:middle; text-align:left}
   .pr-alt td.num{text-align:right; white-space:nowrap}
+  .pr-alt th{padding:3px 6px; text-align:left; font-size:11px; font-weight:600; color:var(--muted)} .pr-alt th.num{text-align:right}
+  .pr-alt tr.jetzt td{font-weight:700; background:var(--accent-soft)}
+  .pr-alt td.mehr{color:var(--st-ok)} .pr-alt td.weniger{color:var(--st-weit)}
   .pr-alt .gew{margin:4px 0; padding:5px 10px; border-left:3px solid var(--accent); background:var(--accent-soft)}
   line.ref.erl{stroke:var(--st-erl)} text.reflab.erl{fill:var(--st-erl)}
 
@@ -1531,7 +1534,20 @@ function renderAlternativen() {
       det.dataset.fertig = "1";
       const alt = K.alternativen(R.src, R.P, a.r.sites, q, 10, 30, 0.005, "muenzen"), tab = el("table");      // 10 nach Münzen (Dennis 19:59)
       if (!alt.length) { det.appendChild(el("p", "pr-note", "Kein anderes Dorf mit Adelshof in der Nähe.")); return; }
+      // verständlicher (Hinweis Dennis 28.11.2026 20:22): Kopfzeile, das jetzige Prägedorf als eigene Zeile an seinem Rang,
+      // Unterschied als „47 mehr“ / „22 weniger“ als das jetzige
+      const jetzt = R.src[a.r.sites[q]], basis = alt[0].coins - alt[0].diff, kurz = jetzt.name.length > 24 ? jetzt.name.slice(0, 23) + "…" : jetzt.name;
+      const kopf = el("tr");
+      ["Dorf", "Entfernung", "Münzen in 48 h", "gegenüber " + kurz, ""].forEach((t, c) => kopf.appendChild(el("th", c && c < 4 ? "num" : null, t)));
+      tab.appendChild(kopf);
+      const jetztZeile = () => {
+        const tr = el("tr", "jetzt");
+        tr.append(el("td", null, siteName(jetzt) + " (jetzt)"), el("td", "num", "–"), el("td", "num", nf.format(Math.round(basis)) + " Münzen"), el("td", "num", "–"), el("td"));
+        return tr;
+      };
+      let jetztDa = false;
       alt.forEach(x => {
+        if (!jetztDa && basis >= x.coins) { tab.appendChild(jetztZeile()); jetztDa = true; }
         const s0 = R.src[x.i], tr = el("tr"), d = Math.round(x.diff);
         const b = el("button", "tw small", "nehmen"); b.type = "button";
         b.setAttribute("aria-label", siteName(s0) + " als Prägedorf nehmen");
@@ -1541,11 +1557,14 @@ function renderAlternativen() {
         });
         const tb = el("td"); tb.appendChild(b);
         tr.append(el("td", null, siteName(s0)), el("td", "num", nf1.format(Math.round(x.dist * 10) / 10) + " Felder"),
-          el("td", "num", nf.format(Math.round(x.coins)) + " Münzen"), el("td", "num", d === 0 ? "gleich" : (d > 0 ? "+" : "−") + nf.format(Math.abs(d))), tb);
+          el("td", "num", nf.format(Math.round(x.coins)) + " Münzen"),
+          el("td", "num " + (d > 0 ? "mehr" : d < 0 ? "weniger" : ""), d === 0 ? "gleich" : nf.format(Math.abs(d)) + (d > 0 ? " mehr" : " weniger")), tb);
         tab.appendChild(tr);
       });
+      if (!jetztDa) tab.appendChild(jetztZeile());
       det.appendChild(tab);
-      det.appendChild(el("p", "pr-note", "Die 10 besten unter den 30 nächsten Dörfern mit Adelshof, nach Münzen. Münzen aus der einfachen Rechnung wie bei der Suche, Unterschied zu jetzt; "
+      det.appendChild(el("p", "pr-note", "Die 10 besten unter den 30 nächsten Dörfern mit Adelshof, oben das beste. „gegenüber“: so viele Münzen mehr oder weniger als mit "
+        + siteName(jetzt) + ", dem jetzigen Prägedorf (hervorgehoben). Münzen aus der einfachen Rechnung wie bei der Suche; "
         + "Unterschiede unter etwa 0,5 % liegen im Rahmen der Rechengenauigkeit. „nehmen“ rechnet alles mit diesem Prägedorf neu."));
     });
     box.appendChild(det);
