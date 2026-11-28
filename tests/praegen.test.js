@@ -1249,3 +1249,26 @@ test("28.11.: mit Erlass getrennt: im Erlass (bis 24 h), nach dem Erlass (bis 48
   assert.ok(sum(g1.B) > 0);
   near(sum(g1.A) + sum(g1.B) + sum(g1.N), sum(g0.A) + sum(g0.N), 1e-3);
 });
+
+test("28.11.: Prägedorf selbst wählen, die 5 besten Alternativen in der Nähe (Wunsch Dennis 18:20)", () => {
+  const v = dreiHaufen();
+  const basis = {mode: "pct", pkgPct: 300, decreeN: 1, intervalMin: 120, merchantBonus: true, production: true, flagLevel: 8, minGainPct: 0};
+  const P = K.params(basis, WELT), R = K.plan(v, P), c1 = R.configs[0];
+  const alt = K.alternativen(R.src, P, c1.sites, 0, 5, 30);
+  assert.ok(alt.length >= 1 && alt.length <= 5);
+  for (let q = 1; q < alt.length; q++) assert.ok(alt[q - 1].coins >= alt[q].coins);
+  assert.ok(alt.every(x => R.src[x.i].snob && !c1.sites.includes(x.i) && x.diff <= 1e-6), "die Suche nahm schon das beste");
+  // selbst gewählt: Spalte 1 mit dem zweitbesten Dorf, Vorschlag bleibt sichtbar, Empfehlung zählt wie vorher
+  const w = R.src[alt[0].i], Pw = K.params(Object.assign({}, basis, {siteWahl: {1: [[w.x, w.y]]}}), WELT), Rw = K.plan(v, Pw);
+  // (die Testdörfer haben teils dieselben Koordinaten, deshalb Vergleich über die Koordinaten)
+  assert.deepEqual(Rw.configs[0].sites.map(i => Rw.src[i].x + "|" + Rw.src[i].y), [w.x + "|" + w.y]);
+  assert.ok(Rw.configs[0].gewaehlt);
+  assert.deepEqual(Rw.configs[0].vorschlag.sites, c1.sites);
+  if (Rw.configs[0].sites[0] === alt[0].i) near(Rw.configs[0].coins, alt[0].coins, 1e-6);
+  assert.equal(Rw.recommend, R.recommend);
+  near(Rw.details[0].rows.reduce((t, r) => t + r.coins, 0), Rw.configs[0].coins, 1e-6);
+  // Dorf nicht mehr in der Übersicht: Vorschlag gilt, Hinweis
+  const Rx = K.plan(v, K.params(Object.assign({}, basis, {siteWahl: {1: [[1, 1]]}}), WELT));
+  assert.deepEqual(Rx.configs[0].sites, c1.sites);
+  assert.deepEqual(Rx.wahlFehlt, [1]);
+});

@@ -144,6 +144,8 @@ function params(input, world) {
     // Handelsrouten schon in der Suche (Wunsch Dennis 20.11.2026 18:08 und 18:34: immer automatisch einrechnen): je
     // Lieferdorf eine Dauerroute (alle Händler, Abstand ab Hin- und Rückweg) plus Anfordern, höchstens routenDoerfer Dörfer
     routen: !!input.routen,
+    // selbst gewählte Prägedörfer je Zahl Flaggendoppler {k: [[x, y], …]} (Wunsch Dennis 28.11.2026 18:20)
+    siteWahl: input.siteWahl && typeof input.siteWahl === "object" && Object.keys(input.siteWahl).length ? input.siteWahl : null,
     intervalMin: Math.max(1, +input.intervalMin || 60),
     production: input.production !== false,
     prodFactor: +input.prodFactor > 0 ? +input.prodFactor : 1,
@@ -667,6 +669,20 @@ function plan(villages, P) {
   const sr = search(src0, P, pl);
   out.configs = sr.configs.slice();
   out.recommend = sr.recommend;
+  // selbst gewählte Prägedörfer (Wunsch Dennis 28.11.2026 18:20): P.siteWahl {k: [[x, y], …]} ersetzt die Aufstellung mit
+  // k Prägedörfern; die Zahl der Flaggendoppler in der Empfehlung bleibt die der Suche
+  if (P.siteWahl) {
+    Object.keys(P.siteWahl).forEach(kk => {
+      const k = +kk, c = out.configs[k - 1], idx = siteWahlIdx(src0, P.siteWahl[kk], k);
+      if (!c) return;
+      if (!idx) { (out.wahlFehlt = out.wahlFehlt || []).push(k); return; }
+      if (idx.join(",") === c.sites.join(",")) return;
+      const r = pl.evaluate(idx);
+      r.needsSnob = c.needsSnob; r.gewaehlt = true; r.vorschlag = {sites: c.sites, coins: c.coins};
+      out.configs[k - 1] = r;
+    });
+    out.configs.forEach((c, q) => { c.gainPct = q ? (c.coins / out.configs[q - 1].coins - 1) * 100 : null; });
+  }
   if (P.fest) out.festFehlt = !fa;
   const pl2 = fa ? new Planner(src, P) : pl;
   if (fa) {
@@ -689,17 +705,38 @@ function plan(villages, P) {
   return out;
 }
 
+/* Selbst gewählte Prägedörfer als Dorfindizes; null, wenn ein Dorf fehlt oder doppelt ist (28.11.2026) */
+function siteWahlIdx(src, want, k) {
+  if (!Array.isArray(want) || want.length !== k) return null;
+  const idx = want.map(xy => src.findIndex(s => !s.leer && s.x === +xy[0] && s.y === +xy[1]));
+  return idx.some(i => i < 0) || new Set(idx).size !== k ? null : idx;
+}
+/* Die besten Alternativen für ein Prägedorf (Wunsch Dennis 28.11.2026 18:20: Flagge erst nach 24 h umsetzbar, deshalb
+   ein ähnlich gutes Dorf daneben): Prägedorf q der Aufstellung sites durch eines der nah nächsten Dörfer mit Adelshof
+   ersetzen, die übrigen bleiben; einfache Rechnung wie die Suche. [{i, dist, coins, diff}] nach Münzen. */
+function alternativen(src, P, sites, q, anzahl, nah) {
+  const pl = new Planner(src, P), basis = pl.evaluate(sites).coins, s0 = src[sites[q]];
+  const kand = src.filter(s => s.snob && !s.leer && !sites.includes(s.i)).sort((a, b) => dist(a, s0) - dist(b, s0)).slice(0, nah || 30);
+  return kand.map(c => {
+    const st = sites.slice(); st[q] = c.i;
+    const r = pl.evaluate(st);
+    return {i: c.i, dist: dist(c, s0), coins: r.coins, diff: r.coins - basis, share: r.share};
+  }).sort((a, b) => b.coins - a.coins).slice(0, anzahl || 5);
+}
+
 /* Klickfrequenz: für jeden Abstand der Leiter die Aufstellungen mit 1 bis kMax Prägedörfern neu suchen */
 function ladderStep(villages, P, minutes, kMax) {
   const Q = Object.assign({}, P, {intervalMin: minutes, interval: minutes / 60});
   const src = prepare(villages, Q), pl = new Planner(src, Q);
   const all = src.map(s => s.i), ah = src.filter(s => s.snob).map(s => s.i);
   const share = [], coins = [];
-  let prev = pl.bestSingle(ah.length ? ah : all);
+  // selbst gewählte Prägedörfer gelten auch hier (28.11.2026)
+  const wahl = (k, r) => { const idx = P.siteWahl && P.siteWahl[k] ? siteWahlIdx(src, P.siteWahl[k], k) : null; return idx ? pl.evaluate(idx) : r; };
+  let prev = wahl(1, pl.bestSingle(ah.length ? ah : all));
   share.push(prev.share); coins.push(prev.coins);
   const candsK = ah.length >= 2 ? ah : all;
   for (let k = 2; k <= (kMax || 2); k++) {
-    const r = pl.bestK(candsK, k, prev.sites);
+    const r = wahl(k, pl.bestK(candsK, k, prev.sites));
     if (!r) break;
     share.push(r.share); coins.push(r.coins); prev = r;
   }
@@ -2105,7 +2142,7 @@ function aufstellungsCache() {
 }
 
 const api = {ROUTEN_DOERFER, anpassenWarm, festAufstellung, festDorf, adelsgeschlechter, zulaessig, besser, grenzeInfo, planPct, packagesForK, wahlNach, aufstellungsCache, RES, MERCHANTS, STORAGE, FLAG_PCT, DOUBLER_HOURS, DECREE_HOURS, DECREE_PCT, LADDER, LONG_HORIZON,
-             WORLD_DEFAULT, K_MAX, K_MIN, storageCap, prodMenge, mitFlaggen, siteP, flaggenZuordnung, flaggenMuenzen, flaggenFuer, merchantsAt, baseProd, parseOverview, prodFactorFrom, params, reduction,
+             WORLD_DEFAULT, K_MAX, K_MIN, storageCap, alternativen, siteWahlIdx, prodMenge, mitFlaggen, siteP, flaggenZuordnung, flaggenMuenzen, flaggenFuer, merchantsAt, baseProd, parseOverview, prodFactorFrom, params, reduction,
              coinPrice, prepare, dist, travelHours, simulate, Planner, details, plan, ladderStep, requiredInterval,
              MAX_PER_CLICK, N_MAX, maxPerClick, lastClick, villageRun, siteRun, lockstep, ohneUeberlauf, routeKlickRun, lockstepRouten, simulateRoute, vergleichRouten, noetigMitRouten, packageValue, lastUsefulClick,
              toCnt, evenSchedule, improveSchedule, packageCurve, scheduleDetails, coarse, refine, bestForK, planPackages,

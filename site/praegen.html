@@ -367,6 +367,14 @@
   .pr-kartentitel.erl{border-left-color:var(--st-erl)}
   .pr-kartentitel .sub{display:block; font-size:11.5px; font-weight:400; color:var(--muted)}
   #map2-wrap{margin-top:18px}
+  /* anderes Prägedorf wählen (Wunsch Dennis 28.11.2026 18:20) */
+  .pr-alt{margin:8px 0 4px}
+  .pr-alt details{margin:4px 0; border:1px solid var(--edge-soft); border-radius:var(--radius); padding:5px 10px; background:var(--panel-2)}
+  .pr-alt summary{cursor:pointer; font-weight:600}
+  .pr-alt table{width:100%; margin-top:6px; border-collapse:collapse; font-size:12.5px}
+  .pr-alt td{padding:3px 6px; border-top:1px solid var(--edge-soft); vertical-align:middle; text-align:left}
+  .pr-alt td.num{text-align:right; white-space:nowrap}
+  .pr-alt .gew{margin:4px 0; padding:5px 10px; border-left:3px solid var(--accent); background:var(--accent-soft)}
   line.ref.erl{stroke:var(--st-erl)} text.reflab.erl{fill:var(--st-erl)}
 
   .pr-tag{display:inline-flex; align-items:center; gap:5px; font-weight:700}
@@ -563,6 +571,7 @@
       <p class="pr-why" id="rec-why"></p>
       <p class="pr-note" id="rec-note" hidden></p>
       <div class="pr-sel" id="rec-sel"></div>
+      <div class="pr-alt" id="rec-alt"></div>
       <div class="pr-kpi" id="rec-kpi"></div>
       <div class="pr-bil" id="rec-bil" hidden></div>
     </div>
@@ -752,6 +761,8 @@ let WAHL_AKTIV = false;                // true: Dennis hat eine andere Aufstellu
 // festgelegtes Prägedorf aus „Nächstes Prägedorf adeln“ (Wunsch Dennis 17.11.2026 02:18 und 02:24):
 // {x, y, name, k, typ, wer, tag, pts, bleibt, bleibtNamen, ersetzt}; WAHL_FEST: seine Spalte ist gewählt, FEST_NEU: gerade festgelegt
 let FEST = null, WAHL_FEST = false, FEST_NEU = false;
+// selbst gewählte Prägedörfer je Zahl Flaggendoppler {k: [[x, y], …]} (Wunsch Dennis 28.11.2026 18:20)
+let SITE_WAHL = {};
 let LADE_HINWEIS = "";              // „Stand … geladen“ vor der nächsten Statuszeile
 const OFF = new Set();                 // ausgeschlossene Dörfer, Schlüssel "x|y"
 
@@ -881,7 +892,7 @@ function inputs() {
           merchantBonus: $("bonus").checked, flagLevel: +$("flag").value, flagLevels: [+$("flag").value].concat(flaggenExtra()),
           intervalMin: +$("interval").value,
           production: $("prod").checked, prodFactor: pf > 0 ? pf : null, boni: boniLesen(), minGainPct: +$("gain").value || 0,
-          routen: $("routen-ein").checked,
+          routen: $("routen-ein").checked, siteWahl: Object.keys(SITE_WAHL).length ? SITE_WAHL : null,
           minMarket: +$("minmarket").value || 0,
           minPerField: mpf > 0 && Math.abs(mpf - WORLD.base_min_per_field / WORLD.speed) > 1e-6 ? mpf : null};
 }
@@ -954,7 +965,7 @@ const merkFelder = () => [...document.querySelectorAll("main input[id], main sel
 var merkTimer = null;                    // var: Klicks auf die Berechnung können schon vor dieser Zeile wirken
 // gemerkt wird nur nach eigenen Eingaben (input, change, Wahl der Berechnung, ausgeschlossene Dörfer), nicht beim Laden
 function standDaten() {
-  const d = {mode: MODE, off: [...OFF], fest: FEST, schwelle: 2};
+  const d = {mode: MODE, off: [...OFF], fest: FEST, schwelle: 2, siteWahl: SITE_WAHL};
   merkFelder().forEach(e => { d[e.id] = e.type === "checkbox" ? e.checked : e.value; });
   return d;
 }
@@ -983,6 +994,7 @@ function eingabenAnwenden(d) {
   // festgelegtes Prägedorf (17.11.2026): bleibt gemerkt, seine Spalte wird nach dem Laden gewählt
   FEST = festGueltig(d.fest) ? d.fest : null;
   FEST_NEU = !!FEST;
+  SITE_WAHL = d.siteWahl && typeof d.siteWahl === "object" ? d.siteWahl : {};
   flaggenAufbauen();                                                           // weitere Flaggen aus #flaggen (20.11.2026)
   boniAufbauen();                                                              // Produktionsbonus aus #pboni (20.11.2026)
   return d.mode === "max" ? "max" : "pct";
@@ -995,7 +1007,7 @@ function eingabenLoeschen() {
     else e.value = e.defaultValue;
   });
   OFF.clear();
-  FEST = null; WAHL_FEST = false;
+  FEST = null; WAHL_FEST = false; SITE_WAHL = {};
   flaggenAufbauen(); boniAufbauen();
   LAGER = K.parseLager("");
   lagerStatus();
@@ -1207,7 +1219,7 @@ function show(token, R, villages, parsed) {
   $("p-umwege").hidden = !UMWEGE_SICHTBAR;                      // inaktiv bis Supportfreigabe
   $("p-pk").hidden = !(R.pkg || R.zeitplan);                    // Zeitplan in beiden Berechnungsarten (10.11)
   $("p-pc").hidden = !R.pkg;                                     // Kurve nur bei „maximieren“
-  renderRecommendation();
+  renderRecommendation(); renderAlternativen();
   renderSchedule();
   renderCurve();
   renderCompare();
@@ -1242,7 +1254,7 @@ function gewaehlt() {
   const pk = R.pkg ? (rec ? R.pkg : x && x.pkg) : null, z = R.zeitplan ? (rec ? R.zeitplan : x && x.zeitplan) : null;
   return {k, rec, a: aufstellung(k), pk: pk || null, z: z || null, laedt: !rec && !x && !!(R.pkg || R.zeitplan)};
 }
-function renderWahl() { renderRecommendation(); renderSchedule(); renderCurve(); renderCompare(); renderView(); renderArrival(); renderFreq(); renderFest(); }
+function renderWahl() { renderRecommendation(); renderAlternativen(); renderSchedule(); renderCurve(); renderCompare(); renderView(); renderArrival(); renderFreq(); renderFest(); }
 function setWahl(k) {
   if (!RESULT || !aufstellung(k)) return;
   WAHL_AKTIV = k !== RESULT.recommend;           // Klick auf die Empfehlung heißt: wieder der Empfehlung folgen
@@ -1494,6 +1506,51 @@ function schwelleLink() {
   return b;
 }
 
+/* Anderes Prägedorf wählen (Wunsch Dennis 28.11.2026 18:20): je Prägedorf der gewählten Spalte die 5 besten Dörfer mit
+   Adelshof unter den 30 nächsten, die übrigen Prägedörfer bleiben; gerechnet erst beim Aufklappen. „nehmen“ ersetzt
+   das Prägedorf in dieser Spalte, alles Weitere (Zeitplan, Routen, Karte) folgt. */
+function renderAlternativen() {
+  const R = RESULT, box = $("rec-alt"), k = VIEW, a = aufstellung(k);
+  box.replaceChildren();
+  if (!a || istFest(k)) return;
+  if (a.r.gewaehlt && a.r.vorschlag) {
+    const g = el("div", "gew"), vs = a.r.vorschlag.sites.map(i => R.src[i]), d = Math.round(a.r.vorschlag.coins - a.r.coins);
+    g.append(document.createTextNode("Selbst gewählt. Vorschlag des Rechners: " + joinUnd(vs.map(siteName))
+      + (d ? " (" + (d > 0 ? "+" : "−") + nf.format(Math.abs(d)) + " Münzen, einfache Rechnung) " : " (gleich viele Münzen) ")));
+    const b = el("button", "tw small", "Vorschlag wieder nehmen"); b.type = "button";
+    b.addEventListener("click", () => { delete SITE_WAHL[k]; schedule(); merkenSpaeter(); });
+    g.appendChild(b);
+    box.appendChild(g);
+  }
+  if (R.wahlFehlt && R.wahlFehlt.includes(k)) box.appendChild(el("p", "pr-note", "Das selbst gewählte Prägedorf gibt es in der Übersicht nicht mehr, gerechnet wird mit dem Vorschlag."));
+  a.r.sites.forEach((si, q) => {
+    const det = el("details"), sum = el("summary", null, "Anderes Prägedorf statt " + siteName(R.src[si]));
+    det.appendChild(sum);
+    det.addEventListener("toggle", () => {
+      if (!det.open || det.dataset.fertig) return;
+      det.dataset.fertig = "1";
+      const alt = K.alternativen(R.src, R.P, a.r.sites, q, 5, 30), tab = el("table");
+      if (!alt.length) { det.appendChild(el("p", "pr-note", "Kein anderes Dorf mit Adelshof in der Nähe.")); return; }
+      alt.forEach(x => {
+        const s0 = R.src[x.i], tr = el("tr"), d = Math.round(x.diff);
+        const b = el("button", "tw small", "nehmen"); b.type = "button";
+        b.setAttribute("aria-label", siteName(s0) + " als Prägedorf nehmen");
+        b.addEventListener("click", () => {
+          SITE_WAHL[k] = a.r.sites.map((j, p) => { const v = R.src[p === q ? x.i : j]; return [v.x, v.y]; });
+          schedule(); merkenSpaeter();
+        });
+        const tb = el("td"); tb.appendChild(b);
+        tr.append(el("td", null, siteName(s0)), el("td", "num", nf1.format(Math.round(x.dist * 10) / 10) + " Felder"),
+          el("td", "num", nf.format(Math.round(x.coins)) + " Münzen"), el("td", "num", d === 0 ? "gleich" : (d > 0 ? "+" : "−") + nf.format(Math.abs(d))), tb);
+        tab.appendChild(tr);
+      });
+      det.appendChild(tab);
+      det.appendChild(el("p", "pr-note", "Die besten 5 unter den 30 nächsten Dörfern mit Adelshof; Münzen aus der einfachen Rechnung wie bei der Suche, Unterschied zu jetzt. „nehmen“ rechnet alles mit diesem Prägedorf neu."));
+    });
+    box.appendChild(det);
+  });
+}
+
 /* ---------- Empfehlung ---------- */
 function renderRecommendation() {
   const R = RESULT, P = R.P, n = R.recommend, a = aufstellung(n), nxt = n < nNormal() ? R.configs[n] : null, pk = R.pkg;
@@ -1520,6 +1577,9 @@ function renderRecommendation() {
   };
   const schwelleSatz = () => P.fdCount ? ["."] : [", die Schwelle liegt bei ", schwelleLink(), "."];
   const frist = P.decreeN === 1 ? "in den 24 h des Erlasses" : "in den 48 h";
+  // Anteil wie in Kennzahlen und Vergleich: mit Handelsrouten aus der genauen Routenrechnung, sobald sie da ist (28.11.2026)
+  const anteilK = k => { const rv = VGLR && VGLR.res && $("routen-ein").checked ? VGLR.res.find(x => x.k === k) : null, m = rv && (pk ? rv.mengen : rv.mengenEinfach);
+    return m ? m.share : aufstellung(k).r.share; };
   const complete = a.r.share >= 1 - 1e-6;
   const pK = pk && pk.perK;
   if (P.fdCount) satz("Vorgegeben: " + fdName(P.fdCount) + (n < P.fdCount ? ", gerechnet werden konnten nur " + n : "") + ".");
@@ -1537,10 +1597,10 @@ function renderRecommendation() {
     else if (!P.fdCount && n >= R.ahCount && R.ahCount > 0) satz("Für weitere Prägedörfer fehlen Dörfer mit Adelshof.");
   }
   else if (n === 1) satz(complete ? "Alle Paket-Rohstoffe kommen " + frist + " im Prägedorf an."
-                                  : "Mit einem Flaggendoppler kommen " + pctf(a.r.share) + " der Paket-Rohstoffe " + frist + " an.");
+                                  : "Mit einem Flaggendoppler kommen " + pctf(anteilK(n)) + " der Paket-Rohstoffe " + frist + " an.");
   else {
     const prev = aufstellung(n - 1);
-    satz("Mit " + mitFD(n - 1) + " kämen nur " + pctf(prev.r.share) + " der Paket-Rohstoffe " + frist + " an.",
+    satz("Mit " + mitFD(n - 1) + " kämen nur " + pctf(anteilK(n - 1)) + " der Paket-Rohstoffe " + frist + " an.",
       " " + n + " Prägedörfer schaffen " + pctf(a.r.share) + " und bringen " + plus(a.r.gainPct) + " Münzen ("
       + nf.format(Math.round(a.r.coins - prev.r.coins)) + " mehr, " + mehrRes(a.r.minted - prev.r.minted, false) + ").");
   }
@@ -1551,7 +1611,7 @@ function renderRecommendation() {
   else if (n >= R.ahCount && R.ahCount > 0) satz("Für weitere Prägedörfer fehlen Dörfer mit Adelshof.");
   if (n > 1) satz("Dafür braucht es " + n + " Flaggendoppler und " + n + " Münzkosten-Flaggen.");
   const e = engpass(a.d);
-  if (e.m || e.w) satz("Engpass: " + [e.m ? e.m + (e.m === 1 ? " Dorf" : " Dörfer") + " mit zu kleinem Markt" : "", e.w ? e.w + (e.w === 1 ? " Dorf" : " Dörfer") + " zu weit weg" : ""].filter(Boolean).join(", ") + ".");
+  if (e.m || e.w) satz((P.decreeN === 1 ? "Engpass für den Erlass: " : "Engpass: ") + [e.m ? e.m + (e.m === 1 ? " Dorf" : " Dörfer") + " mit zu kleinem Markt" : "", e.w ? e.w + (e.w === 1 ? " Dorf" : " Dörfer") + " zu weit weg" : ""].filter(Boolean).join(", ") + ".");
 
   // ab hier die gewählte Aufstellung (10.12); Titel und Begründung oben bleiben die Empfehlung
   const sel = gewaehlt(), sa = sel.a, spk = sel.pk, sz = sel.z;
@@ -2888,7 +2948,7 @@ function renderCompare() {
   };
   const pk = R.pkg, Z = RR ? RR.map(v => ({n: perKOf(v.k) ? perKOf(v.k).n : null, nach: v.nach, ohne: v.ohne, ov: v.ov,
                                               einfach: v.einfach, haupt: pk ? v.nach : v.einfach})) : vergleichZahlen();
-  row("Prägedorf", (x, n) => (perKOf(n) ? perKOf(n).sites : x.sites).map(s => siteMitFlagge(s, flaggenVon(n))).join(" + "));
+  row("Prägedorf", (x, n) => (perKOf(n) ? perKOf(n).sites : x.sites).map(s => siteMitFlagge(s, flaggenVon(n))).join(" + ") + (x.r && x.r.gewaehlt ? " (selbst gewählt)" : ""));
   if (RR) {
     row("Handelsrouten", (x, n) => {
       const r = rr(n).routen;
