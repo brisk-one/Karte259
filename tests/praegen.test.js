@@ -1264,6 +1264,10 @@ test("28.11.: Prägedorf selbst wählen, die 5 besten Alternativen in der Nähe 
   assert.ok(g.every(x => x.coins >= (alt[0].coins - alt[0].diff) * 0.995 - 1e-6));
   assert.ok(alt.every(x => R.src[x.i].snob && !c1.sites.includes(x.i) && x.diff <= 1e-6), "die Suche nahm schon das beste");
   assert.ok(alt.besteNah && alt.besteNah.diff <= 1e-6);
+  // nach Münzen (Seite seit 28.11. 20:02): absteigend, höchstens 10
+  const am = K.alternativen(R.src, P, c1.sites, 0, 10, 30, 0.005, "muenzen");
+  assert.ok(am.length >= 1 && am.length <= 10);
+  for (let q = 1; q < am.length; q++) assert.ok(am[q - 1].coins >= am[q].coins);
   // selbst gewählt: Spalte 1 mit dem zweitbesten Dorf, Vorschlag bleibt sichtbar, Empfehlung zählt wie vorher
   const w = R.src[alt[0].i], Pw = K.params(Object.assign({}, basis, {siteWahl: {1: [[w.x, w.y]]}}), WELT), Rw = K.plan(v, Pw);
   // (die Testdörfer haben teils dieselben Koordinaten, deshalb Vergleich über die Koordinaten)

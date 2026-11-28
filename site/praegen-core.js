@@ -716,8 +716,9 @@ function siteWahlIdx(src, want, k) {
    übrigen bleiben; einfache Rechnung wie die Suche. Seit 18:45 (Hinweis Dennis 18:40: Independence Pay direkt daneben
    fehlte, weil nur nach Münzen sortiert wurde, obwohl die ersten 20 nur 0,8 % auseinanderlagen): die nächsten Dörfer,
    die höchstens tol (Anteil, 0,5 %) weniger Münzen bringen als jetzt, nach Entfernung; reichen die nicht, die übrigen
-   nach Münzen. [{i, dist, coins, diff, share, gleich}], dazu .besteNah: das Dorf mit den meisten Münzen unter den nah. */
-function alternativen(src, P, sites, q, anzahl, nah, tol) {
+   nach Münzen. [{i, dist, coins, diff, share, gleich}], dazu .besteNah: das Dorf mit den meisten Münzen unter den nah.
+   Seit 20:02 (Wunsch Dennis 28.11.2026 19:59): mit sort "muenzen" einfach die besten nach Münzen (Seite: 10 aus den 30 nächsten). */
+function alternativen(src, P, sites, q, anzahl, nah, tol, sort) {
   const pl = new Planner(src, P), basis = pl.evaluate(sites).coins, s0 = src[sites[q]], t = tol == null ? 0.005 : tol;
   const kand = src.filter(s => s.snob && !s.leer && !sites.includes(s.i)).sort((a, b) => dist(a, s0) - dist(b, s0)).slice(0, nah || 30);
   const alle = kand.map(c => {
@@ -725,9 +726,13 @@ function alternativen(src, P, sites, q, anzahl, nah, tol) {
     const r = pl.evaluate(st);
     return {i: c.i, dist: dist(c, s0), coins: r.coins, diff: r.coins - basis, share: r.share, gleich: r.coins >= basis * (1 - t) - 1e-9};
   });
-  const n = anzahl || 5, gut = alle.filter(x => x.gleich).sort((a, b) => a.dist - b.dist || b.coins - a.coins).slice(0, n);
-  const rest = alle.filter(x => !gut.includes(x)).sort((a, b) => b.coins - a.coins).slice(0, n - gut.length);
-  const out = gut.concat(rest);
+  const n = anzahl || 5;
+  let out;
+  if (sort === "muenzen") out = alle.slice().sort((a, b) => b.coins - a.coins || a.dist - b.dist).slice(0, n);
+  else {
+    const gut = alle.filter(x => x.gleich).sort((a, b) => a.dist - b.dist || b.coins - a.coins).slice(0, n);
+    out = gut.concat(alle.filter(x => !gut.includes(x)).sort((a, b) => b.coins - a.coins).slice(0, n - gut.length));
+  }
   out.besteNah = alle.length ? alle.reduce((a, b) => b.coins > a.coins ? b : a) : null;
   out.tol = t;
   return out;
