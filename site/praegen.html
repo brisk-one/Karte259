@@ -1529,7 +1529,7 @@ function renderAlternativen() {
     det.addEventListener("toggle", () => {
       if (!det.open || det.dataset.fertig) return;
       det.dataset.fertig = "1";
-      const alt = K.alternativen(R.src, R.P, a.r.sites, q, 5, 30), tab = el("table");
+      const alt = K.alternativen(R.src, R.P, a.r.sites, q, 5, 30, 0.005), tab = el("table");
       if (!alt.length) { det.appendChild(el("p", "pr-note", "Kein anderes Dorf mit Adelshof in der Nähe.")); return; }
       alt.forEach(x => {
         const s0 = R.src[x.i], tr = el("tr"), d = Math.round(x.diff);
@@ -1545,7 +1545,12 @@ function renderAlternativen() {
         tab.appendChild(tr);
       });
       det.appendChild(tab);
-      det.appendChild(el("p", "pr-note", "Die besten 5 unter den 30 nächsten Dörfern mit Adelshof; Münzen aus der einfachen Rechnung wie bei der Suche, Unterschied zu jetzt. „nehmen“ rechnet alles mit diesem Prägedorf neu."));
+      const nGleich = alt.filter(x => x.gleich).length, bn = alt.besteNah;
+      det.appendChild(el("p", "pr-note", "Die nächsten Dörfer mit Adelshof, die höchstens 0,5 % weniger Münzen bringen als jetzt, nach Entfernung"
+        + (nGleich < alt.length ? "; danach die besten übrigen" : "") + ". Münzen aus der einfachen Rechnung wie bei der Suche, Unterschied zu jetzt; "
+        + "so kleine Unterschiede liegen im Rahmen der Rechengenauigkeit."
+        + (bn && bn.diff > 0.5 && !alt.includes(bn) ? " Am meisten bringt in der Nähe " + siteName(R.src[bn.i]) + " (+" + nf.format(Math.round(bn.diff)) + ", " + nf1.format(Math.round(bn.dist * 10) / 10) + " Felder)." : "")
+        + " „nehmen“ rechnet alles mit diesem Prägedorf neu."));
     });
     box.appendChild(det);
   });

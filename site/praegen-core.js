@@ -711,17 +711,26 @@ function siteWahlIdx(src, want, k) {
   const idx = want.map(xy => src.findIndex(s => !s.leer && s.x === +xy[0] && s.y === +xy[1]));
   return idx.some(i => i < 0) || new Set(idx).size !== k ? null : idx;
 }
-/* Die besten Alternativen für ein Prägedorf (Wunsch Dennis 28.11.2026 18:20: Flagge erst nach 24 h umsetzbar, deshalb
-   ein ähnlich gutes Dorf daneben): Prägedorf q der Aufstellung sites durch eines der nah nächsten Dörfer mit Adelshof
-   ersetzen, die übrigen bleiben; einfache Rechnung wie die Suche. [{i, dist, coins, diff}] nach Münzen. */
-function alternativen(src, P, sites, q, anzahl, nah) {
-  const pl = new Planner(src, P), basis = pl.evaluate(sites).coins, s0 = src[sites[q]];
+/* Alternativen für ein Prägedorf (Wunsch Dennis 28.11.2026 18:20: Flagge erst nach 24 h umsetzbar, deshalb ein ähnlich
+   gutes Dorf daneben). Prägedorf q der Aufstellung sites durch eines der nah nächsten Dörfer mit Adelshof ersetzen, die
+   übrigen bleiben; einfache Rechnung wie die Suche. Seit 18:45 (Hinweis Dennis 18:40: Independence Pay direkt daneben
+   fehlte, weil nur nach Münzen sortiert wurde, obwohl die ersten 20 nur 0,8 % auseinanderlagen): die nächsten Dörfer,
+   die höchstens tol (Anteil, 0,5 %) weniger Münzen bringen als jetzt, nach Entfernung; reichen die nicht, die übrigen
+   nach Münzen. [{i, dist, coins, diff, share, gleich}], dazu .besteNah: das Dorf mit den meisten Münzen unter den nah. */
+function alternativen(src, P, sites, q, anzahl, nah, tol) {
+  const pl = new Planner(src, P), basis = pl.evaluate(sites).coins, s0 = src[sites[q]], t = tol == null ? 0.005 : tol;
   const kand = src.filter(s => s.snob && !s.leer && !sites.includes(s.i)).sort((a, b) => dist(a, s0) - dist(b, s0)).slice(0, nah || 30);
-  return kand.map(c => {
+  const alle = kand.map(c => {
     const st = sites.slice(); st[q] = c.i;
     const r = pl.evaluate(st);
-    return {i: c.i, dist: dist(c, s0), coins: r.coins, diff: r.coins - basis, share: r.share};
-  }).sort((a, b) => b.coins - a.coins).slice(0, anzahl || 5);
+    return {i: c.i, dist: dist(c, s0), coins: r.coins, diff: r.coins - basis, share: r.share, gleich: r.coins >= basis * (1 - t) - 1e-9};
+  });
+  const n = anzahl || 5, gut = alle.filter(x => x.gleich).sort((a, b) => a.dist - b.dist || b.coins - a.coins).slice(0, n);
+  const rest = alle.filter(x => !gut.includes(x)).sort((a, b) => b.coins - a.coins).slice(0, n - gut.length);
+  const out = gut.concat(rest);
+  out.besteNah = alle.length ? alle.reduce((a, b) => b.coins > a.coins ? b : a) : null;
+  out.tol = t;
+  return out;
 }
 
 /* Klickfrequenz: für jeden Abstand der Leiter die Aufstellungen mit 1 bis kMax Prägedörfern neu suchen */

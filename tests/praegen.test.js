@@ -1254,10 +1254,16 @@ test("28.11.: Prägedorf selbst wählen, die 5 besten Alternativen in der Nähe 
   const v = dreiHaufen();
   const basis = {mode: "pct", pkgPct: 300, decreeN: 1, intervalMin: 120, merchantBonus: true, production: true, flagLevel: 8, minGainPct: 0};
   const P = K.params(basis, WELT), R = K.plan(v, P), c1 = R.configs[0];
-  const alt = K.alternativen(R.src, P, c1.sites, 0, 5, 30);
+  const alt = K.alternativen(R.src, P, c1.sites, 0, 5, 30, 0.005);
   assert.ok(alt.length >= 1 && alt.length <= 5);
-  for (let q = 1; q < alt.length; q++) assert.ok(alt[q - 1].coins >= alt[q].coins);
+  // erst die nächsten fast gleich guten (höchstens 0,5 % weniger) nach Entfernung, dann die übrigen nach Münzen (18:45)
+  const g = alt.filter(x => x.gleich), r = alt.filter(x => !x.gleich);
+  assert.deepEqual(alt.slice(0, g.length), g);
+  for (let q = 1; q < g.length; q++) assert.ok(g[q - 1].dist <= g[q].dist + 1e-9);
+  for (let q = 1; q < r.length; q++) assert.ok(r[q - 1].coins >= r[q].coins);
+  assert.ok(g.every(x => x.coins >= (alt[0].coins - alt[0].diff) * 0.995 - 1e-6));
   assert.ok(alt.every(x => R.src[x.i].snob && !c1.sites.includes(x.i) && x.diff <= 1e-6), "die Suche nahm schon das beste");
+  assert.ok(alt.besteNah && alt.besteNah.diff <= 1e-6);
   // selbst gewählt: Spalte 1 mit dem zweitbesten Dorf, Vorschlag bleibt sichtbar, Empfehlung zählt wie vorher
   const w = R.src[alt[0].i], Pw = K.params(Object.assign({}, basis, {siteWahl: {1: [[w.x, w.y]]}}), WELT), Rw = K.plan(v, Pw);
   // (die Testdörfer haben teils dieselben Koordinaten, deshalb Vergleich über die Koordinaten)
