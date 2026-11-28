@@ -363,6 +363,10 @@
     font-size:10px; font-weight:700; line-height:15px; vertical-align:1px}
   .pr-cmp tr.erl td.l{box-shadow:inset 3px 0 0 var(--st-erl)}
   .pr-cmp td.l .sub{display:block; font-size:11px; font-weight:400; color:var(--muted)}
+  .pr-kartentitel{margin:4px 0 6px; padding-left:8px; border-left:3px solid var(--edge-soft); font-weight:700}
+  .pr-kartentitel.erl{border-left-color:var(--st-erl)}
+  .pr-kartentitel .sub{display:block; font-size:11.5px; font-weight:400; color:var(--muted)}
+  #map2-wrap{margin-top:18px}
   line.ref.erl{stroke:var(--st-erl)} text.reflab.erl{fill:var(--st-erl)}
 
   .pr-tag{display:inline-flex; align-items:center; gap:5px; font-weight:700}
@@ -652,8 +656,15 @@
       </h2>
       <div class="body">
         <div class="pr-wahl" id="map-wahl" hidden></div>
+        <!-- mit Erlass 1× zwei Karten: erste 24 h (Erlass) und alle 48 h (Flaggendoppler), Wunsch Dennis 28.11.2026 18:17 -->
+        <div class="pr-kartentitel erl" id="map-titel" hidden></div>
         <div class="pr-legend" id="map-legend"></div>
         <div class="pr-map" id="map"></div>
+        <div id="map2-wrap" hidden>
+          <div class="pr-kartentitel" id="map2-titel"></div>
+          <div class="pr-legend" id="map2-legend"></div>
+          <div class="pr-map" id="map2"></div>
+        </div>
       </div>
     </section>
 
@@ -3053,10 +3064,22 @@ function renderView() {
 }
 
 function renderMap() {
-  const R = RESULT, a = aufstellung(VIEW), box = $("map");
-  const lg = $("map-legend");
+  const R = RESULT, a = aufstellung(VIEW), W = worte(R.P);
+  // mit Erlass 1× zwei Karten: Status für die 24 h des Erlasses und für die ganzen 48 h des Flaggendopplers (28.11.2026)
+  $("map-titel").hidden = !W.e; $("map2-wrap").hidden = !W.e;
+  if (W.e) {
+    $("map-titel").replaceChildren(labelErl("Erste 24 h", "Kommt das Paket im Erlass an? Bis 24 h mit Erlass-Rabatt geprägt.", true));
+    $("map2-titel").replaceChildren(labelErl("Alle 48 h", "Kommt das Paket in den 48 h des Flaggendopplers an? Nur dann wird es geprägt.", false));
+  }
+  karte($("map"), $("map-legend"), a, r => r.status, r => r.need, s => statusWort(s), r => r.inTime, W.kurz);
+  if (W.e) karte($("map2"), $("map2-legend"), a, r => r.status48 || r.status, r => r.need48, s => s === "ok" ? "rechtzeitig" : s === "markt" ? "Markt zu klein" : "zu weit weg oder zu selten geklickt",
+                 r => r.inWin != null ? r.inWin : r.inTime, "rechtzeitig");
+  else $("map2").replaceChildren();
+}
+function karte(box, lg, a, stOf, needOf, wortOf, anOf, anWort) {
+  const R = RESULT;
   lg.replaceChildren();
-  ["ok", "markt", "weit"].forEach(s => { const sp = el("span"); sp.appendChild(keyIcon(s)); sp.appendChild(document.createTextNode(statusWort(s))); lg.appendChild(sp); });
+  ["ok", "markt", "weit"].forEach(s => { const sp = el("span"); sp.appendChild(keyIcon(s)); sp.appendChild(document.createTextNode(wortOf(s))); lg.appendChild(sp); });
   const ks = svgEl("svg", {width: 16, height: 16, viewBox: "0 0 16 16"});
   ks.appendChild(svgEl("circle", {cx: 8, cy: 8, r: 6, fill: "none", stroke: "currentColor", "stroke-width": 2}));
   const sp = el("span"); sp.appendChild(ks); sp.appendChild(document.createTextNode("Prägedorf")); lg.appendChild(sp);
@@ -3090,14 +3113,14 @@ function renderMap() {
   const rad = Math.max(0.32, px(4.5));
   a.d.rows.forEach(r => {
     const s = R.src[r.i], g = svgEl("g", {});
-    g.appendChild(shape(r.status, s.x, s.y, rad));
+    g.appendChild(shape(stOf(r), s.x, s.y, rad));
     const hit = svgEl("circle", {cx: s.x, cy: s.y, r: Math.max(rad * 1.8, px(12)), class: "hit"});
     const tt = svgEl("title", {});
     tt.textContent = s.name + " " + coord(s) + "\n"
       + (r.i === r.site ? "Prägedorf" : "Laufzeit " + hm(r.tau) + " (" + nf1.format(Math.round(r.dist * 10) / 10) + " Felder)") + "\n"
       + "Markt " + marketText(s) + " (" + s.merchants + " Händler), Speicher " + s.b.storage + "\n"
-      + "Paket prägbar " + mio(r.pkgUnits * R.P.unitRes) + ", " + worte(R.P).kurz + " " + (r.pkgUnits > 0 ? pct0(r.inTime / r.pkgUnits) : "k. A.")
-      + ", alles nach " + hrs(r.doneAt) + "\n" + (r.status === "markt" ? "Markt " + r.need + " nötig" : statusWort(r.status));
+      + "Paket prägbar " + mio(r.pkgUnits * R.P.unitRes) + ", " + anWort + " " + (r.pkgUnits > 0 ? pct0(anOf(r) / r.pkgUnits) : "k. A.")
+      + ", alles nach " + hrs(r.doneAt) + "\n" + (stOf(r) === "markt" ? "Markt " + needOf(r) + " nötig" : wortOf(stOf(r)));
     hit.appendChild(tt);
     g.appendChild(hit);
     svg.appendChild(g);

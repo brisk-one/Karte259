@@ -579,10 +579,22 @@ function details(src, P, sites, planner) {
         if (q.inTime >= q.pkgUnits - 1e-7) { status = "markt"; need = L; break; }
       }
     }
+    // Status für die ganzen 48 h (Flaggendoppler), mit Erlass 1× getrennt von dem für die 24 h (Wunsch Dennis 28.11.2026 18:17)
+    let status48 = status, need48 = need;
+    if (P.deadline < P.window - EPS) {
+      status48 = "ok"; need48 = null;
+      if (r.inWin < r.pkgUnits - 1e-7) {
+        status48 = "weit";
+        for (let L = s.b.market + 1; L <= 25; L++) {
+          const q = lauf(P.window, Math.round(merchantsAt(L) * (s.mFaktor || 1)));
+          if (q.inWin >= q.pkgUnits - 1e-7) { status48 = "markt"; need48 = L; break; }
+        }
+      }
+    }
     r.arrivals.forEach(([t, part]) => { if (part > 0) curve.push([t, part]); });
     if (r.doneAt > doneAt) doneAt = r.doneAt;
     rows.push({i: s.i, site, tau, dist: s.i === site ? 0 : dist(s, src[site]), merchants: s.merchants,
-               pkgUnits: r.pkgUnits, inTime: r.inTime, coins: r.coins, doneAt: r.doneAt, status, need,
+               pkgUnits: r.pkgUnits, inTime: r.inTime, inWin: r.inWin, coins: r.coins, doneAt: r.doneAt, status, need, status48, need48,
                trips: r.arrivals.length, route: !!ro});
   }
   curve.sort((a, b) => a[0] - b[0]);
