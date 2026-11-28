@@ -1223,3 +1223,29 @@ test("20.11.: Handelsrouten schon in der Suche: Dauerroute je Lieferdorf, höchs
   const Pf = Pa({routen: true, flagLevels: [8, 7]}), rf = K.plan(v, Pf);
   if (rf.configs[1]) assert.deepEqual(K.mitFlaggen(K.prepare(v, Pf), Pf, rf.configs[1].sites).siteFlag, rf.configs[1].siteFlag);
 });
+
+test("28.11.: mit Erlass getrennt: im Erlass (bis 24 h), nach dem Erlass (bis 48 h), nicht rechtzeitig (nach 48 h) (Hinweis Dennis 17:31)", () => {
+  const v = dreiHaufen();
+  const basis = {mode: "pct", pkgPct: 300, intervalMin: 240, merchantBonus: true, production: true, flagLevel: 8, minGainPct: 0};
+  const Pa = x => K.params(Object.assign({}, basis, x), WELT);
+  const sum = a => a[0] + a[1] + a[2];
+  const P0 = Pa({decreeN: 0}), P1 = Pa({decreeN: 1});
+  const r0 = K.plan(v, P0), r1 = K.plan(v, P1);
+  const m0 = K.mengenEinfach(r0.src, r0.configs[0], P0), m1 = K.mengenEinfach(r1.src, new K.Planner(r1.src, P1).evaluate(r0.configs[0].sites), P1);
+  // ohne Erlass: nichts „nach dem Erlass“
+  assert.equal(sum(m0.B), 0);
+  near(m0.share, m0.shareW, 1e-12);
+  // mit Erlass: dieselben Paketmengen, nur anders aufgeteilt; „nicht rechtzeitig“ gleich wie ohne Erlass (nach 48 h)
+  near(sum(m1.A) + sum(m1.B) + sum(m1.N), sum(m0.A) + sum(m0.N), 1e-3);
+  near(sum(m1.N), sum(m0.N), 1e-3);
+  near(sum(m1.A) + sum(m1.B), sum(m0.A), 1e-3);
+  assert.ok(sum(m1.B) > 0, "mit 4 h Klickabstand kommt einiges nach 24 h an");
+  near(m1.shareW, m0.share, 1e-9);
+  // Gleichschritt: Bilanz geht auf, B nur mit Erlass
+  const cnt = K.toCnt([0, 0, 1, 2, 3, 4], K.lastClick(P1));
+  const g = P => { const s = K.prepare(v, P); return K.lockstep(s, P, r0.configs[0].sites, cnt, true).mengen; };
+  const g0 = g(P0), g1 = g(P1);
+  assert.equal(sum(g0.B), 0);
+  assert.ok(sum(g1.B) > 0);
+  near(sum(g1.A) + sum(g1.B) + sum(g1.N), sum(g0.A) + sum(g0.N), 1e-3);
+});

@@ -355,7 +355,7 @@ function simulate(s, tau, P, horizon, merchants, keepArrivals) {
   // Mit P.ignoreRatio schicken die Händler alles, was im Dorf liegt; gerechnet in Rohstoffen / Münzpreis
   const avail = () => P.ignoreRatio ? (pw + ps + pi) / P.unitRes : Math.min(pw / cw, ps / cs, pi / ci);
   const pkgUnits = avail();
-  let shipped = 0, coins = 0, minted = 0, inTime = 0, doneAt = pkgUnits <= EPS ? 0 : Infinity, lastArrival = 0, u1 = 0, u2 = 0;
+  let shipped = 0, coins = 0, minted = 0, inTime = 0, inWin = 0, doneAt = pkgUnits <= EPS ? 0 : Infinity, lastArrival = 0, u1 = 0, u2 = 0;
   const qT = [], qN = [];
   let qh = 0, busy = 0;
   const arrivals = keepArrivals ? [] : null;
@@ -386,12 +386,13 @@ function simulate(s, tau, P, horizon, merchants, keepArrivals) {
       if (pkgPart > 0 && doneAt === Infinity && shipped >= pkgUnits - 1e-7) doneAt = ta;
       if (ta <= P.window + EPS) { coins += units / (1 - reduction(ta, P)); minted += units; if (imErlass(ta, P)) u1 += units; else u2 += units; }
       if (pkgPart > 0 && ta <= P.deadline + EPS) inTime += pkgPart;
+      if (pkgPart > 0 && ta <= P.window + EPS) inWin += pkgPart;
       if (ta > lastArrival) lastArrival = ta;
       if (arrivals) arrivals.push([ta, pkgPart, units]);
     }
     if (t >= P.window && shipped >= pkgUnits - 1e-7) break;   // Pakete weg, Prägezeit vorbei
   }
-  return {tau, pkgUnits, inTime, coins, minted, doneAt, shipped, arrivals, u1, u2};
+  return {tau, pkgUnits, inTime, inWin, coins, minted, doneAt, shipped, arrivals, u1, u2};
 }
 
 /* ---------- Standortsuche ---------- */
@@ -421,19 +422,19 @@ Planner.prototype.assign = function (i, sites) {
   return best;
 };
 Planner.prototype.evaluate = function (sites) {
-  let coins = 0, minted = 0, pkg = 0, inTime = 0, doneAt = 0, spread = 0;
+  let coins = 0, minted = 0, pkg = 0, inTime = 0, inWin = 0, doneAt = 0, spread = 0;
   const multi = this.P.flagMulti, u1 = multi ? sites.map(() => 0) : null, u2 = multi ? sites.map(() => 0) : null;
   const mit = this.P.routen ? this.mitRoute(sites) : null;
   for (let i = 0; i < this.n; i++) {
     const c = this.assign(i, sites), r0 = this.get(i, c), r = mit && mit.has(i) ? r0.route : r0;
-    coins += r.coins; minted += r.minted; pkg += r.pkgUnits; inTime += r.inTime; spread += r.pkgUnits * r.tau;
+    coins += r.coins; minted += r.minted; pkg += r.pkgUnits; inTime += r.inTime; inWin += r.inWin; spread += r.pkgUnits * r.tau;
     if (r.doneAt > doneAt) doneAt = r.doneAt;
     if (multi) { const q = sites.indexOf(c); u1[q] += r.u1; u2[q] += r.u2; }
   }
   // verschiedene Flaggen: Münzen je Prägedorf mit der besten Zuordnung (sonst wie bisher, alle mit P.flagLevel)
   let siteFlag = null;
   if (multi) { const z = flaggenZuordnung(sites, u1, u2, this.P); coins = z.coins; siteFlag = z.siteFlag; }
-  return {sites, coins, minted, pkg, inTime, share: pkg > EPS ? inTime / pkg : 1, doneAt, spread, siteFlag, mitRoute: mit};
+  return {sites, coins, minted, pkg, inTime, inWin, share: pkg > EPS ? inTime / pkg : 1, doneAt, spread, siteFlag, mitRoute: mit};
 };
 /* Lieferdörfer mit Route: alle, denen die Dauerroute mehr bringt als Anfordern, bei mehr als routenDoerfer (250, je Dorf
    gezählt) die mit dem größten Gewinn (wie routenPlan). */
@@ -790,6 +791,7 @@ function villageRun(s, tau, P, cnt, M, sink, send, ovClick, acc) {
     w -= a0; st -= a1; ir -= a2;
     if (sink && t + tau <= P.window + EPS) sink(t + tau, a0, a1, a2);
     if (acc && t + tau <= P.deadline + EPS) { acc.arr[0] += a0; acc.arr[1] += a1; acc.arr[2] += a2; }
+    if (acc && acc.arrW && t + tau <= P.window + EPS) { acc.arrW[0] += a0; acc.arrW[1] += a1; acc.arrW[2] += a2; }
   }
   return {overflow, pkgRes, lokal};
 }
@@ -823,6 +825,7 @@ function siteRun(s, P, cnt, bins, acc) {
             q2 = (k > 0 ? (boni ? prodMenge(s, 2, t - T, t, P) : s.prod.iron * T) : 0) + add;
       w += q0; st += q1; ir += q2;
       if (acc && k * T <= P.deadline + EPS) { acc.arr[0] += q0; acc.arr[1] += q1; acc.arr[2] += q2; }
+      if (acc && acc.arrW && k * T <= P.window + EPS) { acc.arrW[0] += q0; acc.arrW[1] += q1; acc.arrW[2] += q2; }
       mint(k * T);
     }
     const b = bins && bins[k];
@@ -838,26 +841,31 @@ function siteRun(s, P, cnt, bins, acc) {
    Pakete gelten wie in der einfachen Rechnung als zuerst verschickt. Im Prägeverhältnis zählt nur die prägbare
    Paketmenge (Münzeinheiten, meist von Lehm begrenzt) als rechtzeitig oder nicht rechtzeitig, umgerechnet mit den
    Münzkosten; mit P.ignoreRatio je Rohstoff direkt. share = A ÷ (A + N). */
-function mengenNeu() { return {G: [0, 0, 0], O: [0, 0, 0], L: [0, 0, 0], A: [0, 0, 0], N: [0, 0, 0], S: [0, 0, 0], sov: [0, 0, 0]}; }
-function mengenDorf(m, P, pkgEach, ov, arr, lok) {
-  const c = COIN(P), l = lok || [0, 0, 0];
+/* Seit 28.11.2026 (Hinweis Dennis 17:31: „nicht rechtzeitig“ hieß mit Erlass bis 24 h, ohne bis 48 h): A bis zur Frist
+   (mit Erlass 1× die 24 h des Erlasses, sonst 48 h), B nach der Frist, aber noch in den 48 h (ohne Erlass-Rabatt geprägt;
+   ohne Erlass 0), N nach den 48 h (nicht mehr geprägt). share = A ÷ (A + B + N), shareW = (A + B) ÷ (A + B + N). */
+function mengenNeu() { return {G: [0, 0, 0], O: [0, 0, 0], L: [0, 0, 0], A: [0, 0, 0], B: [0, 0, 0], N: [0, 0, 0], S: [0, 0, 0], sov: [0, 0, 0]}; }
+function mengenDorf(m, P, pkgEach, ov, arr, lok, arrW) {
+  const c = COIN(P), l = lok || [0, 0, 0], aw = arrW || arr;
   for (let r = 0; r < 3; r++) { m.G[r] += pkgEach; m.O[r] += ov[r]; m.L[r] += l[r]; }
   if (P.ignoreRatio) {
     for (let r = 0; r < 3; r++) {
-      const eff = Math.max(0, pkgEach - ov[r] - l[r]), a = Math.min(eff, arr[r]);
-      m.A[r] += a; m.N[r] += eff - a;
+      const eff = Math.max(0, pkgEach - ov[r] - l[r]), a = Math.min(eff, arr[r]), b = Math.max(0, Math.min(eff, aw[r]) - a);
+      m.A[r] += a; m.B[r] += b; m.N[r] += eff - a - b;
     }
   } else {
-    let eff = Infinity, an = Infinity;
-    for (let r = 0; r < 3; r++) { eff = Math.min(eff, Math.max(0, pkgEach - ov[r] - l[r]) / c[r]); an = Math.min(an, arr[r] / c[r]); }
-    const a = Math.min(eff, an);
-    for (let r = 0; r < 3; r++) { m.A[r] += a * c[r]; m.N[r] += (eff - a) * c[r]; }
+    let eff = Infinity, an = Infinity, aW = Infinity;
+    for (let r = 0; r < 3; r++) { eff = Math.min(eff, Math.max(0, pkgEach - ov[r] - l[r]) / c[r]); an = Math.min(an, arr[r] / c[r]); aW = Math.min(aW, aw[r] / c[r]); }
+    const a = Math.min(eff, an), b = Math.max(0, Math.min(eff, aW) - a);
+    for (let r = 0; r < 3; r++) { m.A[r] += a * c[r]; m.B[r] += b * c[r]; m.N[r] += (eff - a - b) * c[r]; }
   }
 }
 function mengenFertig(m) {
-  for (let r = 0; r < 3; r++) m.S[r] = Math.max(0, m.G[r] - m.O[r] - m.L[r] - m.A[r] - m.N[r]);
-  const sum = v => v[0] + v[1] + v[2], a = sum(m.A), n = sum(m.N);
-  m.share = a + n > EPS ? a / (a + n) : 1;
+  if (!m.B) m.B = [0, 0, 0];
+  for (let r = 0; r < 3; r++) m.S[r] = Math.max(0, m.G[r] - m.O[r] - m.L[r] - m.A[r] - m.B[r] - m.N[r]);
+  const sum = v => v[0] + v[1] + v[2], a = sum(m.A), b = sum(m.B), n = sum(m.N);
+  m.share = a + b + n > EPS ? a / (a + b + n) : 1;
+  m.shareW = a + b + n > EPS ? (a + b) / (a + b + n) : 1;
   return m;
 }
 /* Dieselben Mengen aus der einfachen Rechnung (Berechnung 1, Dennis 1a am 07.11.2026): alle Pakete bei 0 h, ohne
@@ -865,8 +873,8 @@ function mengenFertig(m) {
 function mengenEinfach(src, r, P) {
   const m = mengenNeu(), c = P.ignoreRatio ? [P.unitRes / 3, P.unitRes / 3, P.unitRes / 3] : COIN(P);
   src.forEach(s => { m.G[0] += s.pkg.wood; m.G[1] += s.pkg.stone; m.G[2] += s.pkg.iron; });
-  const a = Math.max(0, r.inTime), n = Math.max(0, r.pkg - r.inTime);
-  for (let k = 0; k < 3; k++) { m.A[k] = a * c[k]; m.N[k] = n * c[k]; }
+  const a = Math.max(0, r.inTime), w = Math.max(a, r.inWin != null ? r.inWin : r.inTime), b = w - a, n = Math.max(0, r.pkg - w);
+  for (let k = 0; k < 3; k++) { m.A[k] = a * c[k]; m.B[k] = b * c[k]; m.N[k] = n * c[k]; }
   return mengenFertig(m);
 }
 /* Rohstoffe zu Münzeinheiten, je Rohstoff [Holz, Lehm, Eisen]; für den Mehrertrag in der Begründung (10.14). */
@@ -1287,6 +1295,7 @@ function routeKlickRun(s, tau, P, cnt, route, klickT, sink, acc) {
   const raus = (t, a0, a1, a2) => {
     if (sink && t + tau <= P.window + EPS) sink(t + tau, a0, a1, a2);
     if (acc && t + tau <= P.deadline + EPS) { acc.arr[0] += a0; acc.arr[1] += a1; acc.arr[2] += a2; }
+    if (acc && acc.arrW && t + tau <= P.window + EPS) { acc.arrW[0] += a0; acc.arrW[1] += a1; acc.arrW[2] += a2; }
   };
   for (;;) {
     const tk = k < K ? k * T : Infinity;
@@ -1361,16 +1370,16 @@ function lockstepRouten(src, P, sites, cnt, routeOf, klickT, detail) {
     if (site[i] === i) continue;
     if (bins) cur = bins.get(site[i]);
     Pz = siteP(P, site[i]);
-    const acc = m ? {ov: [0, 0, 0], arr: [0, 0, 0]} : null;
+    const acc = m ? {ov: [0, 0, 0], arr: [0, 0, 0], arrW: [0, 0, 0]} : null;
     const r = routeKlickRun(src[i], tau[i], P, cnt, routeOf[i] || null, klickT, bins ? sinkBin : routeOf[i] ? sinkRoute : sinkRatio, acc);
     ovSum += r.overflow; pkSum += r.pkgRes; viaRoute += r.viaRoute; viaKlick += r.viaKlick;
-    if (m) mengenDorf(m, P, r.pkgRes / 3, acc.ov, acc.arr);
+    if (m) mengenDorf(m, P, r.pkgRes / 3, acc.ov, acc.arr, null, acc.arrW);
   }
   for (const j of sites) {
-    const acc = m ? {arr: [0, 0, 0], sov: m.sov} : null;
+    const acc = m ? {arr: [0, 0, 0], arrW: [0, 0, 0], sov: m.sov} : null;
     const r = siteRun(src[j], siteP(P, j), cnt, bins ? bins.get(j) : null, acc);
     coins += r.coins; units += r.minted; pkSum += r.pkgRes;
-    if (m) mengenDorf(m, P, r.pkgRes / 3, [0, 0, 0], acc.arr);
+    if (m) mengenDorf(m, P, r.pkgRes / 3, [0, 0, 0], acc.arr, null, acc.arrW);
   }
   return {coins, units, ov: pkSum > 0 ? ovSum / pkSum : 0, viaRoute, viaKlick, mengen: m ? mengenFertig(m) : null};
 }
@@ -1385,7 +1394,7 @@ function simulateRoute(s, tau, P, horizon, merchants, route, klickT) {
   const pkgUnits = avail();
   const a = route ? route.a : null, dt = route ? route.dt : Infinity, need = a ? Math.ceil((a[0] + a[1] + a[2]) / C - 1e-7) : 0;
   const aU = a ? (P.ignoreRatio ? (a[0] + a[1] + a[2]) / P.unitRes : Math.min(a[0] / cw, a[1] / cs, a[2] / ci)) : 0;
-  let shipped = 0, coins = 0, inTime = 0, doneAt = pkgUnits <= EPS ? 0 : Infinity, tLast = 0, j = 0, m = 0, busy = 0, qh = 0, minted = 0, u1 = 0, u2 = 0;
+  let shipped = 0, coins = 0, inTime = 0, inWin = 0, doneAt = pkgUnits <= EPS ? 0 : Infinity, tLast = 0, j = 0, m = 0, busy = 0, qh = 0, minted = 0, u1 = 0, u2 = 0;
   const qT = [], qN = [], arrivals = [];
   const tau0 = tau === 0;
   const ab = (t, units) => {
@@ -1394,6 +1403,7 @@ function simulateRoute(s, tau, P, horizon, merchants, route, klickT) {
     if (pkgPart > 0 && doneAt === Infinity && shipped >= pkgUnits - 1e-7) doneAt = ta;
     if (ta <= P.window + EPS) { coins += units / (1 - reduction(ta, P)); minted += units; if (imErlass(ta, P)) u1 += units; else u2 += units; }
     if (pkgPart > 0 && ta <= P.deadline + EPS) inTime += pkgPart;
+    if (pkgPart > 0 && ta <= P.window + EPS) inWin += pkgPart;
     if (pkgPart > 0) arrivals.push([ta, pkgPart]);
   };
   for (let schritte = 0; schritte < 2e6; schritte++) {
@@ -1427,7 +1437,7 @@ function simulateRoute(s, tau, P, horizon, merchants, route, klickT) {
     else { x[0] -= units * cw; x[1] -= units * cs; x[2] -= units * ci; }
     ab(t, units);
   }
-  return {tau, pkgUnits, inTime, coins, doneAt, arrivals, minted, u1, u2, shipped};
+  return {tau, pkgUnits, inTime, inWin, coins, doneAt, arrivals, minted, u1, u2, shipped};
 }
 
 /* Vergleich mit Handelsrouten für eine Aufstellung (17.11.2026). Routen wie im Abschnitt „Handelsrouten“: routenPlan
@@ -1449,7 +1459,7 @@ function vergleichRouten(src, P, sites, pos, rMax, nurDt, leiter) {
   const tauOf = i => site[i] === i ? 0 : travelHours(src[i], src[site[i]], P);
   // einfache Rechnung mit Routen und Klick alle P.interval: Münzen, Ankunft, Engpass (wie details)
   const rows = [], curve = [];
-  let doneAt = 0, einfach = 0, pkg = 0, inTime = 0;
+  let doneAt = 0, einfach = 0, pkg = 0, inTime = 0, inWin = 0;
   src.forEach((s, i) => {
     const tau = tauOf(i), r = simulateRoute(s, tau, siteP(P, site[i]), LONG_HORIZON, null, routeOf[i], P.interval);
     let status = "ok";
@@ -1462,7 +1472,7 @@ function vergleichRouten(src, P, sites, pos, rMax, nurDt, leiter) {
     }
     r.arrivals.forEach(([t, part]) => curve.push([t, part]));
     if (r.doneAt > doneAt) doneAt = r.doneAt;
-    einfach += r.coins; pkg += r.pkgUnits; inTime += r.inTime;
+    einfach += r.coins; pkg += r.pkgUnits; inTime += r.inTime; inWin += r.inWin;
     rows.push({i, status});
   });
   curve.sort((x, y) => x[0] - y[0]);
@@ -1474,7 +1484,7 @@ function vergleichRouten(src, P, sites, pos, rMax, nurDt, leiter) {
   });
   return {routen: pl ? {R: pl.R, routes: pl.routes.map(r => ({site: r.site, dt: r.dt, n: r.n, a: r.a, dorf: r.dorf.length}))} : null,
           nach: g.coins, ohne: ohne.coins, ov: g.ov, mengen: g.mengen, viaRoute: g.viaRoute, viaKlick: g.viaKlick,
-          einfach, einfachShare: pkg > EPS ? inTime / pkg : 1, mengenEinfach: mengenEinfach(src, {pkg, inTime}, P),
+          einfach, einfachShare: pkg > EPS ? inTime / pkg : 1, mengenEinfach: mengenEinfach(src, {pkg, inTime, inWin}, P),
           d: {rows, curve, doneAt}, stufen};
 }
 /* Nötiger Klickabstand zusätzlich zu den Routen: größter Abstand (auch „gar nicht“), bei dem alles rechtzeitig ankommt;
@@ -1678,20 +1688,20 @@ function lockstep(src, P, sites, cnt, detail) {
     if (site[i] === i) continue;
     if (bins) cur = bins.get(site[i]);
     Pz = siteP(P, site[i]);
-    const acc = m ? {ov: [0, 0, 0], arr: [0, 0, 0], lok: [0, 0, 0]} : null;
+    const acc = m ? {ov: [0, 0, 0], arr: [0, 0, 0], arrW: [0, 0, 0], lok: [0, 0, 0]} : null;
     const r = villageRun(src[i], tau[i], P, cnt, src[i].merchants, bins ? sinkBin : sinkRatio, true, out && out.ovClick, acc);
     ovSum += r.overflow; pkSum += r.pkgRes;
     // im Lieferdorf geprägt (10.15): Grundpreis, eine Münze je Einheit
     if (r.lokal > 0) { coins += r.lokal; units += r.lokal; lokal += r.lokal; }
     if (out) { out.overflow[i] = r.overflow; out.pkgRes[i] = r.pkgRes; out.lokalDorf[i] = r.lokal; }
-    if (m) mengenDorf(m, P, r.pkgRes / 3, acc.ov, acc.arr, acc.lok);
+    if (m) mengenDorf(m, P, r.pkgRes / 3, acc.ov, acc.arr, acc.lok, acc.arrW);
   }
   for (const j of sites) {
-    const acc = m ? {arr: [0, 0, 0], sov: m.sov} : null;
+    const acc = m ? {arr: [0, 0, 0], arrW: [0, 0, 0], sov: m.sov} : null;
     const r = siteRun(src[j], siteP(P, j), cnt, bins ? bins.get(j) : null, acc);
     coins += r.coins; units += r.minted; pkSum += r.pkgRes;
     if (out) out.pkgRes[j] = r.pkgRes;
-    if (m) mengenDorf(m, P, r.pkgRes / 3, [0, 0, 0], acc.arr);
+    if (m) mengenDorf(m, P, r.pkgRes / 3, [0, 0, 0], acc.arr, null, acc.arrW);
   }
   const ov = pkSum > 0 ? ovSum / pkSum : 0;
   if (out) { out.coins = coins; out.units = units; out.lokal = lokal; out.ov = ov; out.mengen = mengenFertig(m); return out; }

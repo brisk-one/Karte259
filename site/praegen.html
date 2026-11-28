@@ -8,12 +8,12 @@
 <link rel="stylesheet" href="style.css">
 <style>
   /* Serienfarben (1, 2, 3, 4 Flaggendoppler) und Statusfarben, je Gestaltung geprüft auf Abstand und Kontrast */
-  :root,[data-theme="classic"]{--s1:#8a5a12; --s2:#1f5fae; --s3:#b8366e; --s4:#6d4fc2; --s5:#1d7a6c; --st-ok:#2f6b1f; --st-markt:#a8700a; --st-weit:#9c2b1c;
+  :root,[data-theme="classic"]{--s1:#8a5a12; --s2:#1f5fae; --s3:#b8366e; --s4:#6d4fc2; --s5:#1d7a6c; --st-ok:#2f6b1f; --st-markt:#a8700a; --st-weit:#9c2b1c; --st-erl:#6d4fc2;
     --chart-grid:rgba(60,40,10,.16); --surface:#f4e4bc;
     /* Holz braun, Lehm orange, Eisen grau (Dennis 07.11.2026 16:43): Abstand für Farbsehschwäche geprüft gegen
        #f4e4bc, Braun und Grau bewusst wenig farbig, deshalb immer mit Wort daneben; Rest der Bilanz neutral */
     --holz:#6f4520; --lehm:#c95a24; --eisen:#7d8792; --st-rest:#a39373}
-  [data-theme="futuristic"]{--s1:#0aa3be; --s2:#9a6cf5; --s3:#d55181; --s4:#c98500; --s5:#8bd450; --st-ok:#34e5b0; --st-markt:#ff9f1c; --st-weit:#ff6b81;
+  [data-theme="futuristic"]{--s1:#0aa3be; --s2:#9a6cf5; --s3:#d55181; --s4:#c98500; --s5:#8bd450; --st-ok:#34e5b0; --st-markt:#ff9f1c; --st-weit:#ff6b81; --st-erl:#a98bff;
     --chart-grid:rgba(120,200,240,.14); --surface:#0a1622;
     --holz:#c9a27a; --lehm:#d95926; --eisen:#7f8a96; --st-rest:#5f7d92}
 
@@ -165,7 +165,7 @@
     border:1px dashed var(--edge-soft); border-radius:var(--radius)}
   .pr-tausch b{color:var(--ink)}
   .pr-tausch .ic{font-weight:700; color:var(--accent)}
-  .pr-bar .ok{background:var(--st-ok)} .pr-bar .weit{background:var(--st-weit)} .pr-bar .markt{background:var(--st-markt)} .pr-bar .rest{background:var(--st-rest)}
+  .pr-bar .ok{background:var(--st-ok)} .pr-bar .erl{background:var(--st-erl)} .pr-bar .weit{background:var(--st-weit)} .pr-bar .markt{background:var(--st-markt)} .pr-bar .rest{background:var(--st-rest)}
   .pr-bil-leg{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:6px 16px; margin-top:8px}
   .pr-bil-leg>div{display:grid; grid-template-columns:auto 1fr; gap:0 7px; align-items:center; font-size:12px; min-width:0}
   .pr-bil-leg .lab{color:var(--ink-2)}
@@ -357,7 +357,13 @@
   [data-theme="futuristic"] .pr-map .site{stroke:#eafcff}
   .pr-map .sitelab{fill:var(--ink); font-weight:700; paint-order:stroke; stroke:var(--surface)}
   .pr-map .hit{fill:transparent; cursor:help}
-  .ok-c{fill:var(--st-ok)} .markt-c{fill:var(--st-markt)} .weit-c{fill:var(--st-weit)} .rest-c{fill:var(--st-rest)}
+  .ok-c{fill:var(--st-ok)} .markt-c{fill:var(--st-markt)} .weit-c{fill:var(--st-weit)} .rest-c{fill:var(--st-rest)} .erl-c{fill:var(--st-erl)}
+  /* Erlass (Hinweis Dennis 28.11.2026 17:31): Grenze nach 24 h heißt „im Erlass“, lila markiert; „rechtzeitig“ meint die 48 h */
+  .pr-erl-tag{display:inline-block; margin-left:6px; padding:0 5px; border:1px solid var(--st-erl); border-radius:3px; color:var(--st-erl);
+    font-size:10px; font-weight:700; line-height:15px; vertical-align:1px}
+  .pr-cmp tr.erl td.l{box-shadow:inset 3px 0 0 var(--st-erl)}
+  .pr-cmp td.l .sub{display:block; font-size:11px; font-weight:400; color:var(--muted)}
+  line.ref.erl{stroke:var(--st-erl)} text.reflab.erl{fill:var(--st-erl)}
 
   .pr-tag{display:inline-flex; align-items:center; gap:5px; font-weight:700}
   .pr-tag svg{flex:none}
@@ -1209,7 +1215,7 @@ function show(token, R, villages, parsed) {
     STEPS.push(K.ladderStep(villages, RESULT.P, K.LADDER[k++], nNormal()));
     renderFreq();
     if (k < K.LADDER.length) setTimeout(step, 0);
-    else { $("freq-hint").textContent = "Anteil der Paket-Rohstoffe, der rechtzeitig ankommt, je Klickabstand"; renderRecommendation(); renderCompare(); }
+    else { $("freq-hint").textContent = "Anteil der Paket-Rohstoffe, der " + (worte(RESULT && RESULT.P).e ? "im Erlass (bis 24 h)" : "rechtzeitig") + " ankommt, je Klickabstand"; renderRecommendation(); renderCompare(); }
   };
   setTimeout(step, 0);
 }
@@ -1319,7 +1325,7 @@ function needText(n, short) {
 function needSmall(n) {
   const q = needInterval(n);
   if (!q) return "";
-  return q.kind === "voll" ? "für 100 % rechtzeitig" : "100 % nicht erreichbar, höchstens " + pct0(q.top);
+  return q.kind === "voll" ? "für 100 % " + worte(RESULT && RESULT.P).kurz : "100 % nicht erreichbar, höchstens " + pct0(q.top);
 }
 function siteName(s) { return s.name + " " + coord(s) + (s.neu ? " (festgelegt)" : ""); }
 // Flaggen (20.11.2026): Kurzform „Flagge Stufe 8“ oder „Flaggen 8, 7“; je Prägedorf die zugeordnete Stufe
@@ -1367,6 +1373,9 @@ function mengenVergleich(n) {
 }
 // Mengen der gewählten Aufstellung für die Kennzahlen: dieselbe Rechnung wie ihre Münzen
 function mengenGewaehlt(sel) {
+  // mit Handelsrouten: sobald die genaue Routenrechnung da ist, dieselben Mengen wie im Vergleich (28.11.2026)
+  const rv = VGLR && VGLR.res && $("routen-ein").checked ? VGLR.res.find(x => x.k === sel.k) : null;
+  if (rv) return RESULT.pkg ? rv.mengen : rv.mengenEinfach;
   if (!RESULT.pkg) return K.mengenEinfach(RESULT.src, sel.a.r, RESULT.P);
   return sel.pk ? sel.pk.detail.mengen : mengenVergleich(sel.k);
 }
@@ -1525,7 +1534,7 @@ function renderRecommendation() {
       + nf.format(Math.round(a.r.coins - prev.r.coins)) + " mehr, " + mehrRes(a.r.minted - prev.r.minted, false) + ").");
   }
   if (pK) { /* oben begründet */ }
-  else if (complete) satz(n === 1 ? "Ein weiterer Flaggendoppler bringt nichts." : "Damit kommt alles rechtzeitig an, ein weiterer bringt nichts.");
+  else if (complete) satz(n === 1 ? "Ein weiterer Flaggendoppler bringt nichts." : "Damit kommt alles " + worte(RESULT.P).kurz + " an, ein weiterer bringt nichts.");
   else if (nxt) satz("Ein weiterer Flaggendoppler brächte nur " + plus(nxt.gainPct) + " Münzen (" + mehrMuenzen(nxt.coins - a.r.coins)
     + ", " + mehrRes(nxt.minted - a.r.minted, true) + ")", ...schwelleSatz());
   else if (n >= R.ahCount && R.ahCount > 0) satz("Für weitere Prägedörfer fehlen Dörfer mit Adelshof.");
@@ -1644,16 +1653,20 @@ function renderKennzahlen(sel) {
   }
 
   const g3 = kpiGruppe(box, "Transport");
+  const Wk = worte(P);                                  // Erlass: lila „im Erlass“ und „nach dem Erlass“ (28.11.2026)
   if (m) {
-    kpi(g3, "rechtzeitig angekommen", pctf(m.share),
-      [resAnker(menge(sum3(m.A)) + " Rohstoffe", "Rechtzeitig angekommen", m.A,
-        P.ignoreRatio && sum3(m.sov) > 0 ? "Davon bleiben im Prägedorf " + menge(sum3(m.sov)) + " ungeprägt, weil das Verhältnis ignoriert wird." : ""), bis],
+    kpi(g3, Wk.a, pctf(m.share),
+      [resAnker(menge(sum3(m.A)) + " Rohstoffe", Wk.a.charAt(0).toUpperCase() + Wk.a.slice(1), m.A,
+        P.ignoreRatio && sum3(m.sov) > 0 ? "Davon bleiben im Prägedorf " + menge(sum3(m.sov)) + " ungeprägt, weil das Verhältnis ignoriert wird." : ""), Wk.e ? Wk.aSub : bis],
       {mark: "ok"});
-    kpi(g3, "nicht rechtzeitig", pctNicht(m.share),
-      [resAnker(menge(sum3(m.N)) + " Rohstoffe", "Nicht rechtzeitig", m.N, "Prägbar, kommt aber erst nach der Frist an: zu weit weg oder zu selten geklickt."),
-       R.pkg ? "mit Zeitplan" : ""],
-      {mark: "weit", bad: m.share < 0.99});
-  } else kpi(g3, "rechtzeitig angekommen", LADE, [], {mark: "ok"});
+    if (Wk.e) kpi(g3, Wk.b, anteil(sum3(m.B || [0, 0, 0]) / (summeAlle(m) || 1)),
+      [resAnker(menge(sum3(m.B || [0, 0, 0])) + " Rohstoffe", "Nach dem Erlass angekommen", m.B || [0, 0, 0], "Kommt nach den 24 h des Erlasses, aber noch in den 48 h an und wird ohne Erlass-Rabatt geprägt."),
+       Wk.bSub], {mark: "erl"});
+    kpi(g3, Wk.n, pctNicht(m.shareW),
+      [resAnker(menge(sum3(m.N)) + " Rohstoffe", "Nicht rechtzeitig", m.N, "Prägbar, kommt aber erst nach den 48 h an und wird nicht mehr geprägt: zu weit weg oder zu selten geklickt."),
+       Wk.nSub + (R.pkg ? ", mit Zeitplan" : "")],
+      {mark: "weit", bad: m.shareW < 0.99});
+  } else kpi(g3, Wk.a, LADE, [], {mark: "ok"});
   kpi(g3, "90 % / alles angekommen", hrs(share90(sa.d)) + " / " + hrs(sa.d.doneAt), [R.pkg ? "wenn alle Pakete bei 0 h eingelöst werden" : ""]);
   kpi(g3, "Nötige Klickfrequenz", needText(sel.k, true), [needSmall(sel.k)]);
 
@@ -1676,13 +1689,15 @@ function renderBilanz(m) {
   head.append(el("h3", null, "Rohstoffbilanz der Pakete"),
     el("span", null, menge(G) + " Rohstoffe · " + (R.pkg ? "mit Zeitplan und Speichergrenze" : "einfache Rechnung, alle Pakete auf einmal, ohne Speichergrenze")));
   box.appendChild(head);
+  const Wb = worte(P);
   const teile = [
-    ["ok", "rechtzeitig angekommen", m.A, "Kommt bis zum Ende der Frist im Prägedorf an."],
-    ["weit", "nicht rechtzeitig", m.N, "Prägbar, kommt aber erst nach der Frist an."],
+    ["ok", Wb.a, m.A, Wb.e ? "Kommt in den 24 h des Erlasses an und wird mit Erlass-Rabatt geprägt." : "Kommt in den 48 h im Prägedorf an und wird geprägt."],
+    ["erl", Wb.b, m.B || [0, 0, 0], "Kommt nach den 24 h des Erlasses, aber noch in den 48 h an und wird ohne Erlass-Rabatt geprägt."],
+    ["weit", "nicht rechtzeitig", m.N, "Prägbar, kommt aber erst nach den 48 h an und wird nicht mehr geprägt."],
     ["lokal", "im Lieferdorf geprägt", m.L || [0, 0, 0], "Wäre übergelaufen. Das Lieferdorf hat einen Adelshof und prägt es selbst zum Grundpreis."],
     ["markt", "Überlauf", m.O, TEXT_O],
     ["rest", "nicht prägbar", m.S, "Überschuss außerhalb des Prägeverhältnisses, meist Holz und Eisen, weil Lehm das Prägen begrenzt. Bleibt im Dorf."],
-  ].filter(t => (t[0] !== "markt" || R.pkg) && ((t[0] !== "rest" && t[0] !== "lokal") || sum3(t[2]) > G * 5e-4));
+  ].filter(t => (t[0] !== "markt" || R.pkg) && (t[0] !== "erl" || Wb.e) && ((t[0] !== "rest" && t[0] !== "lokal") || sum3(t[2]) > G * 5e-4));
   const bar = el("div", "pr-bar");
   bar.setAttribute("role", "img");
   bar.setAttribute("aria-label", "Rohstoffbilanz: " + teile.map(t => t[1] + " " + menge(sum3(t[2]))).join(", "));
@@ -2787,7 +2802,7 @@ function routenVergleich() {
   if (VGLR && VGLR.key === key) return VGLR;
   VGLR = {key, res: null, fort: 0};
   const msg = {core: CORE_URL, token: RUN, vglRouten: true, src: R.src, P: R.P, configs, rMax: want, nurDt: fest ? [fest / 60] : null, leiter: K.LADDER};
-  const fertig = res => { if (!VGLR || VGLR.key !== key) return; VGLR.res = res; renderCompare(); };
+  const fertig = res => { if (!VGLR || VGLR.key !== key) return; VGLR.res = res; renderCompare(); renderRecommendation(); };
   const direkt = () => setTimeout(() => fertig(configs.map(c => Object.assign({k: c.k}, K.vergleichRouten(R.src, R.P, c.sites, c.pos, want, msg.nurDt, K.LADDER)))), 0);
   if (VWORKER) { VWORKER.terminate(); VWORKER = null; }
   if (typeof Worker === "undefined" || !CORE_URL) { direkt(); return VGLR; }
@@ -2805,7 +2820,7 @@ function routenVergleich() {
 function needTextRouten(stufen) {
   const q = K.noetigMitRouten(stufen);
   if (!q) return "–";
-  if (q.kind === "voll") return q.min === Infinity ? "kein Anfordern nötig, die Routen bringen alles rechtzeitig" : "zusätzlich alle " + ivl(q.min) + " anfordern oder öfter";
+  if (q.kind === "voll") return q.min === Infinity ? "kein Anfordern nötig, die Routen bringen alles " + worte(RESULT && RESULT.P).kurz : "zusätzlich alle " + ivl(q.min) + " anfordern oder öfter";
   return q.min === Infinity ? "100 % nicht erreichbar, Anfordern bringt kaum mehr (höchstens " + pct0(q.top) + ")"
     : "100 % nicht erreichbar, zusätzlich alle " + ivl(q.min) + " anfordern bringt fast alles (höchstens " + pct0(q.top) + ")";
 }
@@ -2849,8 +2864,9 @@ function renderCompare() {
   th.appendChild(hr); t.appendChild(th);
   const tb = el("tbody");
   const row = (label, f, cls) => {
-    const tr = el("tr", cls || null);
-    tr.appendChild(el("td", "l", label));
+    const tr = el("tr", cls || null), tdl = el("td", "l");
+    if (label instanceof Node) tdl.appendChild(label); else tdl.textContent = label;
+    tr.appendChild(tdl);
     A.forEach((x, i) => {
       const c = f(x, i + 1), td = el("td", (kl(i + 1) + " wk").trim());
       if (c instanceof Node) td.appendChild(c); else td.textContent = c;
@@ -2909,30 +2925,30 @@ function renderCompare() {
       return el("span", d > 0.5 ? "up" : d < -0.5 ? "dn" : null, (d >= 0 ? "+" : "−") + fmt(Math.abs(d)) + " " + wort + " (" + (p >= 0 ? "+" : "−") + nf1.format(Math.round(Math.abs(p) * 10) / 10) + " %)");
     };
     if (a != null && b != null) f.appendChild(dz(a - b, b, "Münzen", v => nf.format(Math.round(v))));
-    if (ra != null && rb != null) f.appendChild(dz(ra - rb, rb, "Rohstoffe rechtzeitig", menge));
+    if (ra != null && rb != null) f.appendChild(dz(ra - rb, rb, "Rohstoffe " + worte(R.P).kurz, menge));
     return f;
   }, m === 1 ? "grp" : null));
-  row("Pakete rechtzeitig", (x, n) => {
-    const m = mv[n - 1];
-    if (!m) return "–";
+  // Erlass 1×: „im Erlass“ (bis 24 h) und „nach dem Erlass“ (bis 48 h) lila markiert, „nicht rechtzeitig“ nach 48 h (28.11.2026)
+  const W = worte(R.P);
+  const mengeZeile = (m, v, titel, n, split) => {
     const f = document.createDocumentFragment();
-    f.append(document.createTextNode(pctf(m.share) + " · "), resAnker(menge(sum3(m.A)), "Rechtzeitig angekommen, " + spName(n), m.A));
+    f.append(document.createTextNode((v === m.A ? pctf(m.share) : v === m.N ? pctNicht(m.shareW) : anteil(sum3(v) / (summeAlle(m) || 1))) + " · "),
+      resAnker(menge(sum3(v)), titel + ", " + spName(n), v));
+    if (split) {
+      const sp = el("span", "rsplit");
+      v.forEach((x, r) => { const z = el("span"); z.append(resMarke(r), document.createTextNode(RES_NAME[r] + " " + menge(x))); sp.appendChild(z); });
+      f.appendChild(sp);
+    }
     return f;
-  }, "grp");
-  row("nicht rechtzeitig", (x, n) => {
-    const m = mv[n - 1];
-    if (!m) return "–";
-    const f = document.createDocumentFragment(), split = el("span", "rsplit");
-    f.append(document.createTextNode(pctNicht(m.share) + " · "), resAnker(menge(sum3(m.N)), "Nicht rechtzeitig, " + spName(n), m.N));
-    m.N.forEach((v, r) => { const z = el("span"); z.append(resMarke(r), document.createTextNode(RES_NAME[r] + " " + menge(v))); split.appendChild(z); });
-    f.appendChild(split);
-    return f;
-  });
+  };
+  row(labelErl(W.e ? W.a : "Pakete rechtzeitig", W.aSub, W.e), (x, n) => { const m = mv[n - 1]; return m ? mengeZeile(m, m.A, W.a, n) : "–"; }, W.e ? "grp erl" : "grp");
+  if (W.e) row(labelErl(W.b, W.bSub, true), (x, n) => { const m = mv[n - 1]; return m ? mengeZeile(m, m.B || [0, 0, 0], W.b, n, true) : "–"; }, "erl");
+  row(labelErl(W.n, W.nSub, false), (x, n) => { const m = mv[n - 1]; return m ? mengeZeile(m, m.N, "Nicht rechtzeitig", n, true) : "–"; });
   row("90 % angekommen", (x, n) => hrs(share90(dOf(x, n))), "grp");
   row("alles angekommen", (x, n) => hrs(dOf(x, n).doneAt));
   row(RR ? "Nötige Klickfrequenz zusätzlich" : "Nötige Klickfrequenz", (x, n) => RR ? needTextRouten(rr(n).stufen) : needText(n, false));
-  row("Markt zu klein", (x, n) => String(engpass(dOf(x, n)).m));
-  row("zu weit weg", (x, n) => String(engpass(dOf(x, n)).w));
+  row(W.e ? labelErl("Markt zu klein", "für die 24 h des Erlasses", true) : "Markt zu klein", (x, n) => String(engpass(dOf(x, n)).m), W.e ? "erl" : null);
+  row(W.e ? labelErl("zu weit weg", "für die 24 h des Erlasses", true) : "zu weit weg", (x, n) => String(engpass(dOf(x, n)).w), W.e ? "erl" : null);
   t.appendChild(tb);
   box.appendChild(t);
   const p = el("p", "empty");
@@ -2940,22 +2956,26 @@ function renderCompare() {
   if (R.P.fdCount) text("Die Zahl der Flaggendoppler ist vorgegeben, die Schwelle für einen weiteren gilt deshalb nicht. ");
   else {
     text(pK ? "Regel bei „automatisch“: jede Aufstellung mit ihrer eigenen optimalen Paketzahl; ein weiterer Flaggendoppler nur, wenn er damit mindestens "
-            : "Regel: Ein weiterer Flaggendoppler nur, wenn die Aufstellung mit einem weniger nicht alles rechtzeitig schafft und der weitere mindestens ");
+            : "Regel: Ein weiterer Flaggendoppler nur, wenn die Aufstellung mit einem weniger nicht alles " + worte(R.P).kurz + " schafft und der weitere mindestens ");
     p.appendChild(schwelleLink());
     text(" mehr Münzen bringt. ");
   }
   const zp = R.zeitplan;
-  text(pk ? "Münzen nach Überlauf, Überlauf, „Pakete rechtzeitig“ und „nicht rechtzeitig“ kommen aus dem Gleichschritt mit dem Zeitplan "
+  const nW = worte(R.P), nA = nW.e ? "„im Erlass“, „nach dem Erlass“" : "„Pakete rechtzeitig“";
+  text(pk ? "Münzen nach Überlauf, Überlauf, " + nA + " und „nicht rechtzeitig“ kommen aus dem Gleichschritt mit dem Zeitplan "
           + (pK ? "jeder Aufstellung" : "von " + paketen(pk.chosen)) + "; „nicht rechtzeitig“ zählt die prägbaren Paket-Rohstoffe nach dem Überlauf. "
           + "Münzen ohne Überlauf: derselbe Zeitplan ohne Speichergrenze, was sonst überläuft, wird mitgeschickt. "
           + "Die Zeilen ab „90 % angekommen“ stammen aus der einfachen Rechnung mit allen Paketen bei 0 h. "
-          : "„Münzen, einfache Rechnung“ und alle Zeilen ab „Pakete rechtzeitig“ stammen aus der einfachen Rechnung mit " + nf.format(R.P.pkgPct)
+          : "„Münzen, einfache Rechnung“ und alle Zeilen ab " + (nW.e ? "„im Erlass“" : "„Pakete rechtzeitig“") + " stammen aus der einfachen Rechnung mit " + nf.format(R.P.pkgPct)
           + " % Paketen auf einmal ohne Speichergrenze; danach richtet sich die Empfehlung. Münzen nach Überlauf und der Überlauf kommen aus dem Gleichschritt mit dem Zeitplan von "
           + (zp ? paketen(zp.n) : "den Paketen") + " (wie unter „Zeitplan der Pakete“; eine angeklickte Aufstellung mit ihrem eigenen), Münzen ohne Überlauf aus demselben Zeitplan ohne Speichergrenze. ");
-  text(pk ? "„gegenüber …“ vergleicht die Münzen nach Überlauf und die rechtzeitig angekommenen Paket-Rohstoffe. "
-          : "„gegenüber …“ vergleicht Münzen und rechtzeitig angekommene Paket-Rohstoffe der einfachen Rechnung, wie die Empfehlung. ");
-  if (R.P.decreeN === 1) text("Rechtzeitig heißt hier: bis zum Ende des Erlasses nach 24 h. Was danach bis 48 h ankommt, wird noch geprägt, nur ohne die 10 % des Erlasses; "
-    + "mehr rechtzeitige Rohstoffe bringen deshalb weniger Münzen, als ihre Menge vermuten lässt. ");
+  text(pk ? "„gegenüber …“ vergleicht die Münzen nach Überlauf und die " + nW.kurz + " angekommenen Paket-Rohstoffe. "
+          : "„gegenüber …“ vergleicht Münzen und " + nW.kurz + " angekommene Paket-Rohstoffe der einfachen Rechnung, wie die Empfehlung. ");
+  if (nW.e) text("Lila markiert ist die Grenze des Erlasses: „im Erlass“ kommt in den ersten 24 h an und wird mit Erlass-Rabatt geprägt, „nach dem Erlass“ kommt danach, "
+    + "aber noch in den 48 h, und wird ohne die 10 % des Erlasses geprägt. „nicht rechtzeitig“ heißt immer: erst nach 48 h, wird nicht mehr geprägt. "
+    + "Mehr Rohstoffe im Erlass bringen deshalb weniger Münzen, als ihre Menge vermuten lässt: der größte Teil käme sonst nach dem Erlass an und würde trotzdem geprägt. "
+    + "„Markt zu klein“ und „zu weit weg“ beziehen sich mit Erlass auf die 24 h. ");
+  else text("„rechtzeitig“ heißt: in den 48 h angekommen und geprägt. ");
   if (RR) text("Mit Handelsrouten: je Aufstellung die besten Routen wie unter „Handelsrouten im Account-Manager“ (höchstens " + (+$("routen-max").value || 3)
     + ", Abstand " + (festAbstand() ? "fest " + abstand(festAbstand() / 60) : "frei ab 1 Minute") + ", mit dem Zeitplan der Aufstellung); die Dörfer schicken über die Route, "
     + "solange Rohstoffe und Händler reichen, und alle " + ivl(R.P.intervalMin) + " wird zusätzlich angefordert, was übrig ist. Das gilt für alle Zeilen, auch für die einfache Rechnung. "
@@ -2967,13 +2987,35 @@ function renderCompare() {
 }
 
 /* ---------- Statuszeichen ---------- */
-const STATUS = {ok: "rechtzeitig", markt: "Markt zu klein", weit: "zu weit weg oder zu selten geklickt"};
+/* Wörter je nach Erlass (Hinweis Dennis 28.11.2026 17:31): mit Erlass 1× heißt die Grenze nach 24 h „im Erlass“ und
+   ist lila markiert; „rechtzeitig / nicht rechtzeitig“ meint immer die 48 h des Flaggendopplers. Ohne Erlass (und
+   mit zwei Erlassen) ist beides dieselbe Grenze nach 48 h. */
+function worte(P) {
+  const e = !!(P && P.decreeN === 1);
+  return {e, a: e ? "im Erlass angekommen" : "rechtzeitig angekommen", kurz: e ? "im Erlass" : "rechtzeitig",
+    aSub: e ? "bis 24 h, mit Erlass-Rabatt geprägt" : "bis 48 h",
+    b: "nach dem Erlass angekommen", bSub: "nach 24 h, noch in den 48 h, ohne Erlass-Rabatt geprägt",
+    n: "nicht rechtzeitig", nSub: "nach 48 h, nicht mehr geprägt",
+    markt: e ? "Markt zu klein für den Erlass" : "Markt zu klein", weit: e ? "zu weit weg für den Erlass" : "zu weit weg",
+    weitLang: e ? "zu weit weg für den Erlass oder zu selten geklickt" : "zu weit weg oder zu selten geklickt"};
+}
+const statusWort = st => { const w = worte(RESULT && RESULT.P); return st === "ok" ? w.kurz : st === "markt" ? w.markt : w.weitLang; };
+function labelErl(text, sub, erl) {
+  const f = document.createDocumentFragment();
+  f.append(document.createTextNode(text));
+  if (erl) f.appendChild(el("span", "pr-erl-tag", "Erlass"));
+  if (sub) f.appendChild(el("span", "sub", sub));
+  return f;
+}
+const summeAlle = m => sum3(m.A) + sum3(m.B || [0, 0, 0]) + sum3(m.N);
 function shape(status, cx, cy, r) {
   if (status === "markt") return svgEl("path", {d: `M${cx},${cy - r * 1.15} L${cx + r * 1.1},${cy + r * 0.8} L${cx - r * 1.1},${cy + r * 0.8}Z`, class: "mk markt-c"});
   if (status === "weit") return svgEl("rect", {x: cx - r * 0.9, y: cy - r * 0.9, width: r * 1.8, height: r * 1.8, class: "mk weit-c"});
   // im Lieferdorf geprägt (10.15): Ring in der Farbe von „rechtzeitig“
   if (status === "lokal") return svgEl("circle", {cx, cy, r: r * 0.9, class: "mk lokal-c"});
   // Rest der Rohstoffbilanz (10.14): Raute in neutraler Farbe
+  // nach dem Erlass angekommen (28.11.2026): Raute in Lila
+  if (status === "erl") return svgEl("path", {d: `M${cx},${cy - r * 1.2} L${cx + r * 1.2},${cy} L${cx},${cy + r * 1.2} L${cx - r * 1.2},${cy}Z`, class: "mk erl-c"});
   if (status === "rest") return svgEl("path", {d: `M${cx},${cy - r * 1.2} L${cx + r * 1.2},${cy} L${cx},${cy + r * 1.2} L${cx - r * 1.2},${cy}Z`, class: "mk rest-c"});
   return svgEl("circle", {cx, cy, r, class: "mk ok-c"});
 }
@@ -2985,7 +3027,7 @@ function keyIcon(status) {
 function statusTag(row) {
   const span = el("span", "pr-tag");
   span.appendChild(keyIcon(row.status));
-  span.appendChild(document.createTextNode(row.status === "markt" ? "Markt " + row.need + " nötig" : STATUS[row.status]));
+  span.appendChild(document.createTextNode(row.status === "markt" ? "Markt " + row.need + " nötig" + (worte(RESULT.P).e ? " für den Erlass" : "") : statusWort(row.status)));
   return span;
 }
 
@@ -3014,7 +3056,7 @@ function renderMap() {
   const R = RESULT, a = aufstellung(VIEW), box = $("map");
   const lg = $("map-legend");
   lg.replaceChildren();
-  ["ok", "markt", "weit"].forEach(s => { const sp = el("span"); sp.appendChild(keyIcon(s)); sp.appendChild(document.createTextNode(STATUS[s])); lg.appendChild(sp); });
+  ["ok", "markt", "weit"].forEach(s => { const sp = el("span"); sp.appendChild(keyIcon(s)); sp.appendChild(document.createTextNode(statusWort(s))); lg.appendChild(sp); });
   const ks = svgEl("svg", {width: 16, height: 16, viewBox: "0 0 16 16"});
   ks.appendChild(svgEl("circle", {cx: 8, cy: 8, r: 6, fill: "none", stroke: "currentColor", "stroke-width": 2}));
   const sp = el("span"); sp.appendChild(ks); sp.appendChild(document.createTextNode("Prägedorf")); lg.appendChild(sp);
@@ -3054,8 +3096,8 @@ function renderMap() {
     tt.textContent = s.name + " " + coord(s) + "\n"
       + (r.i === r.site ? "Prägedorf" : "Laufzeit " + hm(r.tau) + " (" + nf1.format(Math.round(r.dist * 10) / 10) + " Felder)") + "\n"
       + "Markt " + marketText(s) + " (" + s.merchants + " Händler), Speicher " + s.b.storage + "\n"
-      + "Paket prägbar " + mio(r.pkgUnits * R.P.unitRes) + ", rechtzeitig " + (r.pkgUnits > 0 ? pct0(r.inTime / r.pkgUnits) : "k. A.")
-      + ", alles nach " + hrs(r.doneAt) + "\n" + (r.status === "markt" ? "Markt " + r.need + " nötig" : STATUS[r.status]);
+      + "Paket prägbar " + mio(r.pkgUnits * R.P.unitRes) + ", " + worte(R.P).kurz + " " + (r.pkgUnits > 0 ? pct0(r.inTime / r.pkgUnits) : "k. A.")
+      + ", alles nach " + hrs(r.doneAt) + "\n" + (r.status === "markt" ? "Markt " + r.need + " nötig" : statusWort(r.status));
     hit.appendChild(tt);
     g.appendChild(hit);
     svg.appendChild(g);
@@ -3112,7 +3154,7 @@ function renderSenders() {
 function renderVillages() {
   const R = RESULT, a = aufstellung(VIEW), box = $("vil");
   const byKey = new Map(a.d.rows.map(r => [R.src[r.i].x + "|" + R.src[r.i].y, r]));
-  const cols = [["dabei", "l"], ["Dorf", "l"], ["Koordinaten", "l"], ["Status", "l", 1], ["rechtzeitig", "", 1], ["alles da nach", "", 1],
+  const cols = [["dabei", "l"], ["Dorf", "l"], ["Koordinaten", "l"], ["Status", "l", 1], [worte(RESULT.P).kurz, "", 1], ["alles da nach", "", 1],
                 ["Laufzeit", "", 1], ["Markt (Händler)", "", 1], ["Speicher", "", 1], ["Überlauf", "", 1], ["Paket prägbar", "", 1], ["Prägedorf", "l"]];
   const sel = gewaehlt(), det = (sel.pk || sel.z || {}).detail, recView = !!det;   // Überlauf auch für die gewählte (10.12)
   const pasBy = new Map(det ? det.passive.map(x => [x.x + "|" + x.y, x]) : []);
@@ -3147,7 +3189,7 @@ function renderVillages() {
   box.replaceChildren(t);
   const e = engpass(a.d);
   $("vil-hint").textContent = "Aufstellung mit " + spMit(VIEW)
-    + " · " + a.d.rows.filter(r => r.status === "ok").length + " rechtzeitig, " + e.m + " Markt zu klein, " + e.w + " zu weit weg"
+    + " · " + a.d.rows.filter(r => r.status === "ok").length + " " + worte(RESULT.P).kurz + ", " + e.m + " " + worte(RESULT.P).markt + ", " + e.w + " " + worte(RESULT.P).weit
     + " · Haken entfernen, um ein Dorf nicht zu berücksichtigen";
   $("reset-off").hidden = !OFF.size;
 }
@@ -3219,8 +3261,8 @@ function renderArrival() {
   const refs = [[48, "Ende Flaggendoppler"]];
   if (P.decreeN === 1) refs.unshift([24, "Ende Erlass"]);
   refs.forEach(([x, lab]) => {
-    svg.appendChild(svgEl("line", {x1: sx(x), x2: sx(x), y1: m.t, y2: m.t + ih, class: "ref"}));
-    const t = svgEl("text", {x: sx(x) + 4, y: m.t + 10, class: "reflab"}); t.textContent = lab; svg.appendChild(t);
+    svg.appendChild(svgEl("line", {x1: sx(x), x2: sx(x), y1: m.t, y2: m.t + ih, class: x === 24 ? "ref erl" : "ref"}));
+    const t = svgEl("text", {x: sx(x) + 4, y: m.t + 10, class: x === 24 ? "reflab erl" : "reflab"}); t.textContent = lab; svg.appendChild(t);
   });
   const ends = [];
   data.forEach(s => {
@@ -3258,7 +3300,7 @@ function renderFreq() {
   const series = shownConfigs().map((k, pos) => [k, spName(k), seriesColor(k, pos)]);
   legend($("freq-legend"), series.map(([k, , color]) => [reiheName(k), color]));
   const {svg, tip, iw, ih} = frame(box, W, H, m);
-  svg.setAttribute("aria-label", "Anteil rechtzeitig angekommener Paket-Rohstoffe je Klickabstand");
+  svg.setAttribute("aria-label", "Anteil " + (worte(RESULT.P).e ? "im Erlass" : "rechtzeitig") + " angekommener Paket-Rohstoffe je Klickabstand");
   const sx = i => m.l + iw * (i + 0.5) / N, sy = y => m.t + ih * (1 - y);
   const sel = L.indexOf(P.intervalMin);
   if (sel >= 0) svg.appendChild(svgEl("rect", {x: sx(sel) - iw / N / 2, y: m.t, width: iw / N, height: ih, fill: "var(--accent-soft)"}));
@@ -3322,12 +3364,13 @@ function renderAssumptions() {
       + "; die stärkste bekommt das Prägedorf mit den meisten Münzen (beste Zuordnung aus der einfachen Rechnung), weitere Prägedörfer die schwächste"
       : "Flagge Stufe " + P.flagLevel + " verdoppelt −" + 2 * K.FLAG_PCT[P.flagLevel] + " %") + (P.decreeN === 2 ? ", alle 48 h zusätzlich −10 % durch zwei Erlasse hintereinander" : P.decree ? ", in den ersten 24 h zusätzlich −10 % durch den Erlass (die Werte addieren sich)" : "") + ". Geprägt wird, was bis zum Ende der 48 h ankommt (Dauermünzprägen).",
     P.routen ? "Handelsrouten: Schon bei der Wahl der Prägedörfer und der Zahl der Flaggendoppler bekommt jedes Lieferdorf eine Dauerroute (alle Händler, Abstand ab Hin- und Rückweg) und wird zusätzlich im eingestellten Abstand angefordert; die Route zählt nur, wenn sie mehr bringt, höchstens für " + ganz(K.ROUTEN_DOERFER) + " Dörfer. Im Testkonto lag das 0,1 bis 0,8 % über der genauen Rechnung. Vergleich und Abschnitt Handelsrouten rechnen mit den gewählten Routen genau; Zeitplan und Kennzahlen des Gleichschritts noch ohne Routen." : "Handelsrouten: ausgeschaltet, gerechnet wird nur mit Anfordern.",
-    "„Pakete rechtzeitig“ zählt die Paket-Rohstoffe, die " + (P.decreeN === 1 ? "innerhalb der 24 h des Erlasses" : "innerhalb der 48 h") + " ankommen. Die laufende Produktion wird nach den Paketen verschickt und zählt nur bei den Münzen.",
+    (P.decreeN === 1 ? "Mit Erlass (lila markiert): „im Erlass angekommen“ zählt die Paket-Rohstoffe, die in den 24 h des Erlasses ankommen, „nach dem Erlass angekommen“ die danach, aber noch in den 48 h (ohne Erlass-Rabatt geprägt). „nicht rechtzeitig“ heißt immer: erst nach 48 h, nicht mehr geprägt."
+      : "„Pakete rechtzeitig“ zählt die Paket-Rohstoffe, die in den 48 h ankommen; „nicht rechtzeitig“ kommt erst danach und wird nicht mehr geprägt.") + " Die laufende Produktion wird nach den Paketen verschickt und zählt nur bei den Münzen.",
     "Jedes Prägedorf braucht einen Adelshof, einen Flaggendoppler und eine Münzkosten-Flagge; ohne weitere Flaggen nimmt der Rechner für alle dieselbe Stufe an. Bis zwei Prägedörfer prüft er jede Kombination, ab drei sucht er mit Startaufstellungen und Tauschen. Das findet sehr gute, aber nicht garantiert die beste Aufstellung.",
-    "„Markt zu klein“: Das Dorf schafft seinen Anteil mit der genannten Marktstufe rechtzeitig. „zu weit weg oder zu selten geklickt“: auch Markt 25 reicht bei diesem Klickabstand nicht.",
+    "„Markt zu klein“: Das Dorf schafft seinen Anteil mit der genannten Marktstufe " + (P.decreeN === 1 ? "in den 24 h des Erlasses" : "in den 48 h") + ". „zu weit weg oder zu selten geklickt“: auch Markt 25 reicht bei diesem Klickabstand nicht." + (P.decreeN === 1 ? " Mit Erlass beziehen sich beide auf die 24 h." : ""),
   );
   const c = w.coin;
-  items.push("Rohstoffbilanz: Paket-Rohstoffe = rechtzeitig angekommen + nicht rechtzeitig + Überlauf + nicht prägbar. Rechtzeitig und nicht rechtzeitig zählen nur die prägbare Paketmenge, die nach dem Überlauf übrig ist; die Pakete gelten als zuerst verschickt. "
+  items.push("Rohstoffbilanz: Paket-Rohstoffe = " + (P.decreeN === 1 ? "im Erlass angekommen + nach dem Erlass angekommen" : "rechtzeitig angekommen") + " + nicht rechtzeitig + Überlauf + nicht prägbar. Diese Teile zählen nur die prägbare Paketmenge, die nach dem Überlauf übrig ist; die Pakete gelten als zuerst verschickt. "
     + (P.ignoreRatio ? "Weil das Rohstoffverhältnis ignoriert wird, gilt das je Rohstoff direkt." : "Gezählt wird in Münzeinheiten und mit den Münzkosten (" + nf.format(c.wood) + " Holz, " + nf.format(c.stone) + " Lehm, " + nf.format(c.iron) + " Eisen) in Rohstoffe umgerechnet. Was außerhalb des Prägeverhältnisses liegt, meist Holz und Eisen, heißt „nicht prägbar“ und bleibt im Dorf.")
     + (RESULT.pkg ? " Berechnung 2 nimmt dafür den Gleichschritt mit Zeitplan und Speichergrenze." : " Berechnung 1 nimmt dafür die einfache Rechnung ohne Speichergrenze, deshalb ohne Überlauf."));
   items.push("Mehrertrag in Rohstoffen (Begründung): Unterschied der bis zum Ende geprägten Rohstoffe beider Aufstellungen, je Rohstoff im Prägeverhältnis. Er folgt aus den Münzen über den tatsächlichen Münzpreis mit Flagge und Erlass.");
