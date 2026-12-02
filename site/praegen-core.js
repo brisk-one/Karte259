@@ -1242,7 +1242,12 @@ const ROUTE_N = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 70, 80
    also höchstens 250 Lieferdörfer mit Route (P.routenDoerfer, sonst ROUTEN_DOERFER). Bis dahin wie bisher (1c: Routen ersetzen das Anfordern).
    Gibt es mehr Lieferdörfer, werden die übrigen weiter angefordert (im Takt der Klicks), und eine Route bekommen
    die Dörfer, denen sie gegenüber dem Anfordern am meisten bringt: Wert = Anfordern aller Lieferdörfer plus die
-   größten positiven Gewinne (Route minus Anfordern) von höchstens 250 Dörfern. */
+   größten positiven Gewinne (Route minus Anfordern) von höchstens 250 Dörfern.
+   Auffüllen (Wunsch Dennis 02.12.2026 13:53): Mit Grenze bekommen so viele Dörfer eine Route, wie gehen (250), nicht nur
+   die mit Gewinn; Routen laufen von selbst, angefordert werden nur die übrigen. Genommen werden die Dörfer, für die eine
+   der Routen etwas bringt, nach Gewinn gegenüber dem Anfordern (der kann negativ sein). Wert = Anfordern aller
+   Lieferdörfer plus die Gewinne dieser Dörfer. Je Routenzahl wird die beste Route dazugenommen, auch wenn der Wert sinkt,
+   solange dadurch mehr Dörfer eine Route bekommen. P.routenAuffuellen = false: wie zuvor nur Dörfer mit Gewinn. */
 const ROUTEN_DOERFER = 250;
 function routenPlan(src, P, sites, cnt, rMax, nurDt) {
   P = mitFlaggen(src, P, sites);
@@ -1253,7 +1258,7 @@ function routenPlan(src, P, sites, cnt, rMax, nurDt) {
   const val = new Map(), ovv = new Map(), info = new Map(), gesch = new Map();
   let ov0 = 0, pkSum = 0, eigen = 0;
   for (const j of sites) { const r = siteRun(src[j], siteP(P, j), cnt, null); eigen += r.coins; pkSum += r.pkgRes; }
-  const leer = new Map(), L = P.routenDoerfer || ROUTEN_DOERFER, grenze = lief.length > L;
+  const leer = new Map(), L = P.routenDoerfer || ROUTEN_DOERFER, grenze = lief.length > L, auff = grenze && P.routenAuffuellen !== false;
   // grenze: mehr Lieferdörfer als Routen möglich, die übrigen werden angefordert (Münzen und Überlauf beim Anfordern)
   const klick = new Float64Array(src.length), klickOv = new Float64Array(src.length);
   for (const i of lief) {
@@ -1285,25 +1290,31 @@ function routenPlan(src, P, sites, cnt, rMax, nurDt) {
   const besteRoute = (i, sel) => { const v = val.get(i); let b = 0, bq = -1; sel.forEach((ci, q) => { if (v[ci] > b) { b = v[ci]; bq = q; } }); return [b, bq]; };
   const wert = sel => {
     if (!grenze) { let s = 0; for (const i of lief) { const v = val.get(i); let b = 0; for (const ci of sel) if (v[ci] > b) b = v[ci]; s += b; } return s; }
-    lief.forEach((i, q) => { const v = val.get(i); let b = 0; for (const ci of sel) if (v[ci] > b) b = v[ci]; gew[q] = Math.max(0, b - klick[i]); });
+    // auff: jedes Dorf, dem eine der Routen etwas bringt, kommt in Frage (Gewinn auch negativ), sonst -Infinity
+    lief.forEach((i, q) => { const v = val.get(i); let b = 0; for (const ci of sel) if (v[ci] > b) b = v[ci];
+      gew[q] = auff ? (b > 0 ? b - klick[i] : -Infinity) : Math.max(0, b - klick[i]); });
     const g = gew.slice().sort();
     let s = klickSumme;
-    for (let q = g.length - 1; q >= Math.max(0, g.length - L) && g[q] > 0; q--) s += g[q];
+    for (let q = g.length - 1; q >= Math.max(0, g.length - L) && (auff ? g[q] > -Infinity : g[q] > 0); q--) s += g[q];
     return s;
   };
   // mit Grenze: die L Dörfer mit dem größten Gewinn
   const mitRoute = sel => {
     if (!grenze) return null;
-    return new Set(lief.map(i => [i, besteRoute(i, sel)[0] - klick[i]]).filter(([, g]) => g > 0)
-      .sort((a, b) => b[1] - a[1]).slice(0, L).map(([i]) => i));
+    return new Set(lief.map(i => { const b = besteRoute(i, sel)[0]; return [i, b - klick[i], b]; })
+      .filter(([, g, b]) => auff ? b > 0 : g > 0).sort((a, b) => b[1] - a[1]).slice(0, L).map(([i]) => i));
   };
+  // auff: Zahl der Dörfer mit Route
+  const anzahl = sel => { let n = 0; for (const i of lief) if (besteRoute(i, sel)[0] > 0) n++; return Math.min(n, L); };
   const out = [];
   let sel = [];
   for (let R = 1; R <= rMax; R++) {
-    // gierig eine Route dazu
-    let best = -1, bw = wert(sel);
+    // gierig eine Route dazu; auff: die beste, auch wenn der Wert sinkt, solange mehr Dörfer eine Route bekommen
+    const w0 = wert(sel), n0 = auff ? anzahl(sel) : 0;
+    let best = -1, bw = auff ? -Infinity : w0;
     cands.forEach((_, ci) => { if (sel.includes(ci)) return; const w = wert(sel.concat([ci])); if (w > bw + 1e-9) { bw = w; best = ci; } });
     if (best < 0) break;
+    if (auff && bw <= w0 + 1e-9 && anzahl(sel.concat([best])) <= n0) break;
     sel = sel.concat([best]);
     // Tausch: jede Route gegen jede andere probieren
     for (let pass = 0; pass < 3; pass++) {
@@ -1312,7 +1323,8 @@ function routenPlan(src, P, sites, cnt, rMax, nurDt) {
         if (sel.includes(ci)) return;
         const t = sel.slice(); t[q] = ci;
         const w = wert(t);
-        if (w > bw + 1e-6) { bw = w; sel = t; besser = true; }
+        // auff: ein Tausch darf nicht weniger Dörfer mit Route lassen
+        if (w > bw + 1e-6 && (!auff || anzahl(t) >= anzahl(sel))) { bw = w; sel = t; besser = true; }
       });
       if (!besser) break;
     }
@@ -1331,11 +1343,14 @@ function routenPlan(src, P, sites, cnt, rMax, nurDt) {
     routes.forEach(r => { r.sends = Math.max(0, Math.floor((P.window - 1e-9) / r.dt) + 1); });
     routes.sort((x, y) => y.coins - x.coins);
     const ohne = lief.filter(i => !routes.some(r => r.dorf.includes(i)));
-    out.push({R, coins: eigen + bw, ov: pkSum > 0 ? ov / pkSum : 0, routes: routes.filter(r => r.dorf.length), ohne,
+    // mit Grenze werden die Dörfer ohne Route angefordert: je Prägedorf eine Gruppe (Wunsch Dennis 02.12.2026 13:53)
+    const anfordern = grenze ? sites.map(j => { const dorf = ohne.filter(i => site[i] === j); return {site: j, dorf, coins: dorf.reduce((a, i) => a + klick[i], 0)}; })
+      .filter(x => x.dorf.length) : [];
+    out.push({R, coins: eigen + bw, ov: pkSum > 0 ? ov / pkSum : 0, routes: routes.filter(r => r.dorf.length), ohne, anfordern,
               mitRoute: lief.length - ohne.length});
   }
   // grenze: Zahl der Lieferdörfer über der Grenze, ohne Route werden sie angefordert
-  return {base: base.coins, baseOv: base.ov, eigen, plans: out, grenze: grenze ? L : 0, lieferdoerfer: lief.length};
+  return {base: base.coins, baseOv: base.ov, eigen, plans: out, grenze: grenze ? L : 0, lieferdoerfer: lief.length, auffuellen: auff};
 }
 
 /* ---------- Handelsrouten und Anfordern zusammen (Wunsch Dennis 17.11.2026) ----------

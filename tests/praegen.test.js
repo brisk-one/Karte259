@@ -1097,7 +1097,8 @@ test("17.11.: Handelsrouten höchstens für die Grenze an Dörfern, die übrigen
   const ohne = K.routenPlan(R.src, R.P, sites, cnt, 3, [5 / 60]);
   assert.equal(ohne.grenze, 0, "62 Lieferdörfer liegen unter 250");
   assert.equal(K.ROUTEN_DOERFER, 250);
-  const L = 20, Pg = Object.assign({}, R.P, {routenDoerfer: L});
+  // wie bis 02.12.2026: nur Dörfer mit Gewinn (routenAuffuellen: false)
+  const L = 20, Pg = Object.assign({}, R.P, {routenDoerfer: L, routenAuffuellen: false});
   const mit = K.routenPlan(R.src, Pg, sites, cnt, 3, [5 / 60]);
   assert.equal(mit.grenze, L);
   assert.equal(mit.lieferdoerfer, R.src.length - 1);
@@ -1111,6 +1112,31 @@ test("17.11.: Handelsrouten höchstens für die Grenze an Dörfern, die übrigen
   // die gewählten Dörfer: größter Gewinn gegenüber dem Anfordern; ein anderes Dorf statt eines gewählten bringt nicht mehr
   const pl = mit.plans[mit.plans.length - 1];
   assert.ok(pl.coins > mit.base, "Routen für die Dörfer, die beim Anfordern nicht hinterherkommen, bringen mehr");
+});
+
+test("02.12.: mit Grenze so viele Dörfer mit Route wie gehen, die übrigen je Prägedorf zum Anfordern von Hand (Dennis 13:53)", () => {
+  const v = konto63(), P = V5({mode: "pct", pkgPct: 150, maxOverflow: 1, fdCount: 1});
+  const R = K.planPct(v, P, []), sites = R.configs[0].sites, cnt = K.toCnt(R.zeitplan.pos, K.lastClick(R.P));
+  const L = 20, Pg = Object.assign({}, R.P, {routenDoerfer: L});
+  const alt = K.routenPlan(R.src, Object.assign({}, Pg, {routenAuffuellen: false}), sites, cnt, 3, [5 / 60]);
+  const neu = K.routenPlan(R.src, Pg, sites, cnt, 3, [5 / 60]);
+  assert.equal(neu.grenze, L);
+  assert.ok(neu.auffuellen && !alt.auffuellen);
+  let vor = 0;
+  neu.plans.forEach(pl => {
+    const dorf = pl.routes.flatMap(r => r.dorf), anf = pl.anfordern.flatMap(a => a.dorf);
+    assert.equal(pl.mitRoute, dorf.length);
+    assert.ok(dorf.length <= L);
+    assert.ok(pl.mitRoute >= vor, "mehr Routen, nicht weniger Dörfer mit Route");
+    vor = pl.mitRoute;
+    assert.deepEqual(anf.slice().sort((a, b) => a - b), pl.ohne.slice().sort((a, b) => a - b), "Anfordern von Hand = Dörfer ohne Route");
+    assert.ok(pl.anfordern.every(a => sites.includes(a.site) && a.dorf.length));
+    // Münzen = eigene + Routen + Anfordern der übrigen
+    near(pl.coins, neu.eigen + pl.routes.reduce((a, r) => a + r.coins, 0) + pl.anfordern.reduce((a, x) => a + x.coins, 0), 1e-6 * pl.coins);
+  });
+  const pl = neu.plans[neu.plans.length - 1], pa = alt.plans[alt.plans.length - 1];
+  assert.equal(pl.mitRoute, L, "62 Lieferdörfer, Grenze 20: alle 20 Plätze belegt");
+  assert.ok(pl.mitRoute >= pa.mitRoute);
 });
 
 test("17.11.: Vergleich rechnet immer mindestens bis 3 Flaggendoppler, Empfehlung bleibt bei der Regel (Dennis 8a)", () => {

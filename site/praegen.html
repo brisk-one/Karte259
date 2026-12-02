@@ -273,6 +273,7 @@
   .pr-rkurve .num{font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap}
   .pr-routen{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px}
   .pr-routen .pr-kg{padding-bottom:10px}
+  .pr-routen .pr-kg.anf{border-style:dashed}                 /* Anfordern von Hand: keine Route */
   .pr-routen .in{padding:8px 12px 0; font-size:12px; display:grid; gap:6px}
   .pr-routen .amt{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:14px; font-weight:700; font-variant-numeric:tabular-nums}
   .pr-routen .amt span{display:inline-flex; align-items:center}
@@ -2171,6 +2172,26 @@ function routenFest(R, d, minuten) {
   if (!m.has(minuten)) m.set(minuten, K.routenPlan(R.src, R.P, d.sites, d.cnt, 8, [minuten / 60]));
   return m.get(minuten);
 }
+/* Gruppe zum Anlegen in der Gruppenverwaltung: Knopf „Koordinaten kopieren“ (mit Leerzeichen getrennt wie im Feld
+   „Koordinaten hinzufügen“, 18:51) und aufklappbare Liste. Für Routen und für „Anfordern von Hand“. */
+function gruppe(idx, wofuer) {
+  const R = RESULT, dorf = idx.slice().sort((a, b) => R.src[a].name.localeCompare(R.src[b].name));
+  const text = dorf.map(i => R.src[i].x + "|" + R.src[i].y).join(" ");
+  const kop = el("div", "kop"), b = el("button", "tw small", "Koordinaten kopieren");
+  b.type = "button";
+  b.setAttribute("aria-label", "Koordinaten der " + dorf.length + " Dörfer von " + wofuer + " kopieren");
+  b.addEventListener("click", async () => {
+    b.textContent = await kopieren(text) ? "Kopiert" : "Fehler";
+    setTimeout(() => { b.textContent = "Koordinaten kopieren"; }, 1500);
+  });
+  kop.append(b, el("span", "sub", "zum Einfügen unter „Koordinaten hinzufügen“ in der Gruppenverwaltung"));
+  const det = el("details"), ol = el("ol");
+  det.appendChild(el("summary", null, "Gruppe: " + dorf.length + (dorf.length === 1 ? " Dorf" : " Dörfer")));
+  det.appendChild(el("pre", null, text));
+  dorf.forEach(i => ol.appendChild(el("li", null, R.src[i].name + " (" + R.src[i].x + "|" + R.src[i].y + ")")));
+  det.appendChild(ol);
+  return [kop, det];
+}
 function renderRouten() {
   const R = RESULT, box = $("routen-body");
   if (!R) return;
@@ -2184,11 +2205,14 @@ function renderRouten() {
   // Vergleich mit dem Anfordern als Unterschied in Münzen, nicht als Prozent: das Anfordern im Takt der Klicks ist nur der
   // Vergleichswert, nicht das Höchstmögliche (Frage Dennis 10.11.2026: „mehr als 100 % ergibt keinen Sinn“)
   const vgl = x => { const d = Math.round(x - base); return d > 0 ? ganz(d) + " mehr als" : d < 0 ? ganz(-d) + " weniger als" : "so viel wie"; };
+  // mit Grenze eindeutig, womit verglichen wird (alle Lieferdörfer anfordern), Wunsch Dennis 02.12.2026 13:53
+  const vglWas = rt.grenze ? " wenn alle " + ganz(rt.lieferdoerfer) + " Lieferdörfer alle " + ivl(P.intervalMin) + " angefordert werden (" : " beim Anfordern alle " + ivl(P.intervalMin) + " (";
+  const vz = d => (d < 0 ? "−" : "+") + ganz(Math.abs(d));
   const lead = el("div", "pr-vlead"), t = el("div", "t");
   // höchstens 250 Handelsrouten (Hinweis Dennis 17.11.2026 14:27): bei mehr Lieferdörfern werden die übrigen angefordert
   const mitText = rt.grenze ? " für " + ganz(pl.mitRoute) + " Dörfer, die übrigen " + ganz(rt.lieferdoerfer - pl.mitRoute) + " Lieferdörfer weiter alle " + ivl(P.intervalMin) + " anfordern: " : " und ohne Anfordern: ";
   t.append(document.createTextNode("Mit " + (pl.R === 1 ? "1 Handelsroute" : pl.R + " Handelsrouten") + (festMin ? " alle " + abstand(festMin / 60) : "") + mitText),
-    el("em", null, ganz(pl.coins) + " Münzen"), document.createTextNode(", " + vgl(pl.coins) + " beim Anfordern alle " + ivl(P.intervalMin) + " (" + ganz(base) + ")."));
+    el("em", null, ganz(pl.coins) + " Münzen"), document.createTextNode(", " + vgl(pl.coins) + vglWas + ganz(base) + ")."));
   lead.appendChild(t);
   if (pl.R < want) lead.appendChild(el("span", "pr-mnote", "Mehr als " + pl.R + " Routen bringen hier nichts mehr."));
   box.appendChild(lead);
@@ -2201,12 +2225,12 @@ function renderRouten() {
     z.append(el("span", null, lab), bk, el("span", "num", ganz(v) + (extra || "")));
     kurve.appendChild(z);
   };
-  const zum = x => { const d = Math.round(x - base); return d ? " · " + (d > 0 ? "+" : "-") + ganz(Math.abs(d)) + " zum Anfordern" : " · wie Anfordern"; };
+  const zum = x => { const d = Math.round(x - base); return d ? " · " + vz(d) + " zum Anfordern" : " · wie Anfordern"; };
   rt.plans.forEach((x, q) => zeile(x.R === 1 ? "1 Route" : x.R + " Routen", x.coins, x === pl ? "on" : null,
-    zum(x.coins) + (q ? " (Route " + x.R + ": +" + ganz(x.coins - rt.plans[q - 1].coins) + ")" : "")));
+    zum(x.coins) + (rt.grenze ? ", " + ganz(x.mitRoute) + " Dörfer mit Route" : "") + (q ? " (Route " + x.R + ": " + vz(Math.round(x.coins - rt.plans[q - 1].coins)) + ")" : "")));
   // Unterschied zur gewählten Zahl Routen in Klammern (Wunsch Dennis 20.11.2026 18:27): „31.612 (−1.000)“
   const zurWahl = Math.round(base - pl.coins);
-  zeile("Anfordern", base, "ref", (zurWahl ? " (" + (zurWahl < 0 ? "−" : "+") + ganz(Math.abs(zurWahl)) + ")" : " (gleich)") + " · Vergleichswert");
+  zeile(rt.grenze ? "Alle anfordern" : "Anfordern", base, "ref", (zurWahl ? " (" + (zurWahl < 0 ? "−" : "+") + ganz(Math.abs(zurWahl)) + ")" : " (gleich)") + " · Vergleichswert");
   box.appendChild(kurve);
   // je Route eine Karte mit allem, was im Account-Manager einzutragen ist (3a)
   const grid = el("div", "pr-routen");
@@ -2219,44 +2243,43 @@ function renderRouten() {
     const wann = el("div");
     wann.append(document.createTextNode("je Dorf alle "), el("b", null, abstand(r.dt)),
       document.createTextNode(" ab Start des Flaggendopplers, bis zu " + ganz(r.sends) + " Lieferungen in 48 h"));
-    // Gruppe: Koordinaten mit Leerzeichen getrennt wie im Feld „Koordinaten hinzufügen“ der Gruppenverwaltung (18:51)
-    const dorf = r.dorf.slice().sort((a, b) => R.src[a].name.localeCompare(R.src[b].name));
-    const text = dorf.map(i => R.src[i].x + "|" + R.src[i].y).join(" ");
-    const kop = el("div", "kop"), b = el("button", "tw small", "Koordinaten kopieren");
-    b.type = "button";
-    b.setAttribute("aria-label", "Koordinaten der " + dorf.length + " Dörfer von Route " + (q + 1) + " kopieren");
-    b.addEventListener("click", async () => {
-      b.textContent = await kopieren(text) ? "Kopiert" : "Fehler";
-      setTimeout(() => { b.textContent = "Koordinaten kopieren"; }, 1500);
-    });
-    kop.append(b, el("span", "sub", "zum Einfügen unter „Koordinaten hinzufügen“ in der Gruppenverwaltung"));
-    const det = el("details"), ol = el("ol");
-    det.appendChild(el("summary", null, "Gruppe: " + dorf.length + (dorf.length === 1 ? " Dorf" : " Dörfer")));
-    det.appendChild(el("pre", null, text));
-    dorf.forEach(i => ol.appendChild(el("li", null, R.src[i].name + " (" + R.src[i].x + "|" + R.src[i].y + ")")));
-    det.appendChild(ol);
+    const [kop, det] = gruppe(r.dorf, "Route " + (q + 1));
     // Menge je Stunde (4a, Dennis 12.11.2026): die feste Menge gilt je Dorf und Lieferung, nicht für die ganze Gruppe
     const summe = r.a[0] + r.a[1] + r.a[2], schnitt = r.sent * summe / P.window, leist = el("div", "pr-rstd");
     leist.append(document.createTextNode("Das sind je Dorf bis zu "), el("b", null, ganz(summe / r.dt) + " Rohstoffe je Stunde"),
       document.createTextNode(". Im Schnitt der " + nfG.format(P.window) + " h schickt die Gruppe " + ganz(schnitt) + " je Stunde"
-        + (dorf.length > 1 ? " (je Dorf " + ganz(schnitt / dorf.length) + ")" : "")
+        + (r.dorf.length > 1 ? " (je Dorf " + ganz(schnitt / r.dorf.length) + ")" : "")
         + (r.skipped ? ", weniger als möglich, weil Händler oder Rohstoffe nicht für jede Lieferung reichen." : ".")));
     inn.append(zz, amt, el("div", "sub", r.n + " Händler je Lieferung"), wann, leist, kop, det,
       el("div", null, "bringt " + ganz(r.coins) + " Münzen" + (r.skipped ? "; " + ganz(r.skipped) + " Lieferungen fallen aus, weil gerade zu wenig Rohstoffe oder Händler da sind (bei kurzen Abständen normal)" : "")));
     g.appendChild(inn);
   });
+  // Dörfer ohne Route (mehr Lieferdörfer als Routen gehen): je Prägedorf eine Gruppe zum Anfordern von Hand (Wunsch Dennis 02.12.2026 13:53)
+  pl.anfordern.forEach(a => {
+    const ziel = R.src[a.site], titel = "Anfordern von Hand" + (pl.anfordern.length > 1 ? ", " + ziel.x + "|" + ziel.y : "");
+    const g = kpiGruppe(grid, titel, "anf"), inn = el("div", "in"), zz = el("div");
+    zz.append(document.createTextNode("Ziel: "), el("b", null, ziel.name + " (" + ziel.x + "|" + ziel.y + ")"));
+    const wie = el("div");
+    wie.append(document.createTextNode("Diese Dörfer haben keine Route. Im Markt des Prägedorfs unter „Rohstoffe anfordern“ diese Gruppe wählen und "),
+      el("b", null, "alle " + ivl(P.intervalMin)), document.createTextNode(" anfordern, wie die Pakete eingelöst werden."));
+    const [kop, det] = gruppe(a.dorf, titel);
+    inn.append(zz, wie, kop, det, el("div", null, "bringt " + ganz(a.coins) + " Münzen beim Anfordern alle " + ivl(P.intervalMin)));
+    g.appendChild(inn);
+  });
   box.appendChild(grid);
   const notes = [];
-  if (rt.grenze) notes.push("Im Account-Manager gehen höchstens " + ganz(rt.grenze) + " Handelsrouten, hier gibt es " + ganz(rt.lieferdoerfer) + " Lieferdörfer. "
-    + "Eine Route bekommen die Dörfer, denen sie gegenüber dem Anfordern am meisten bringt (gerechnet je Dorf: Münzen mit Route minus Münzen beim Anfordern); "
-    + "das sind vor allem Dörfer, deren Händler beim Anfordern im Takt der Klicks nicht hinterherkommen. Die übrigen " + ganz(pl.ohne.length) + " werden weiter angefordert"
-    + (pl.ohne.length ? ", zum Beispiel " + pl.ohne.slice(0, 8).map(i => R.src[i].name).join(", ") + (pl.ohne.length > 8 ? " und " + ganz(pl.ohne.length - 8) + " weitere" : "") : "") + ".");
+  if (rt.grenze && rt.auffuellen) notes.push("Im Account-Manager gehen höchstens " + ganz(rt.grenze) + " Handelsrouten, hier gibt es " + ganz(rt.lieferdoerfer) + " Lieferdörfer. "
+    + "Deshalb bekommen so viele Dörfer eine Route wie möglich (" + ganz(pl.mitRoute) + "), denn Routen laufen von selbst; die übrigen " + ganz(pl.ohne.length)
+    + " stehen unter „Anfordern von Hand“. Eine Route bekommen die Dörfer, denen sie gegenüber dem Anfordern am meisten bringt oder am wenigsten kostet (gerechnet je Dorf: Münzen mit Route minus Münzen beim Anfordern). "
+    + "Weniger als beim Anfordern aller Dörfer kann es werden, weil eine Route eine feste Menge schickt (auf 100 abgerundet) und nur, wenn Rohstoffe und Händler dafür reichen; dafür müssen diese Dörfer nicht mehr angefordert werden.");
+  else if (rt.grenze) notes.push("Im Account-Manager gehen höchstens " + ganz(rt.grenze) + " Handelsrouten, hier gibt es " + ganz(rt.lieferdoerfer) + " Lieferdörfer. "
+    + "Eine Route bekommen die Dörfer, denen sie gegenüber dem Anfordern mehr bringt (gerechnet je Dorf: Münzen mit Route minus Münzen beim Anfordern); die übrigen " + ganz(pl.ohne.length) + " stehen unter „Anfordern von Hand“.");
   else if (pl.ohne.length) notes.push(pl.ohne.length + (pl.ohne.length === 1 ? " Lieferdorf bekommt" : " Lieferdörfer bekommen") + " keine Route (zu wenige Händler oder zu wenig Ertrag für eine eigene Route): "
     + pl.ohne.slice(0, 12).map(i => R.src[i].name).join(", ") + (pl.ohne.length > 12 ? " und " + (pl.ohne.length - 12) + " weitere" : "") + ".");
   if (pctf(pl.ov) === pctf(rt.baseOv)) notes.push("Überlauf mit Routen wie beim Anfordern: " + pctf(pl.ov) + ".");
   else notes.push("Überlauf mit Routen " + pctf(pl.ov) + " statt " + pctf(rt.baseOv) + " beim Anfordern" + (pl.ov > rt.baseOv
     ? ": der Zeitplan der Pakete ist fürs Anfordern geplant, mit Routen werden die Lieferdörfer langsamer leer" + (pl.ov * 100 > P.maxOverflow + 1e-9 ? " und die Grenze von " + nfG.format(P.maxOverflow) + " % wird überschritten" : "")
-    : ": kurze Abstände leeren die Lieferdörfer gleichmäßiger als stündliches Anfordern, deshalb läuft weniger über") + ".");
+    : ": kurze Abstände leeren die Lieferdörfer gleichmäßiger als das Anfordern alle " + ivl(P.intervalMin) + ", deshalb läuft weniger über") + ".");
   if (pl.coins > base + 0.5) notes.push("Warum Routen mehr bringen können als das Anfordern: angefordert wird nur im Takt der Einlöseklicks (alle " + ivl(P.intervalMin)
     + "). Händler, deren Hin- und Rückweg länger dauert, warten bis zum nächsten Klick; eine Route mit kurzem Abstand schickt sie bald nach der Rückkehr wieder los. "
     + "Das Anfordern ist deshalb nur der Vergleichswert, nicht das Höchstmögliche.");
