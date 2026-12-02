@@ -2,7 +2,7 @@
    Freischalten im Browser (einfacher Passwortschutz, kein Schutz gegen Leser des Repos). */
 buildAppbar("angriff", "Angriffsplaner");
 const K = window.Angriff;
-const SPEICHER = "k259-angriff", AUSWAHL = "k259-angriff-auswahl";
+const SPEICHER = "k259-angriff", AUSWAHL = "k259-angriff-auswahl", VORHER = "k259-angriff-vorher";
 
 /* ---------- Info-Texte (Spezifikation 5.1a) ---------- */
 const INFO = {
@@ -36,6 +36,7 @@ const INFO = {
   extra_n: "Wie viele Fakes jedes Dorf eines gewählten Stammesmitglieds bekommt. Diese Ziele sind nachrangig: zuerst bekommen Pflichtziele und weitere Fakeziele ihre Zahl („Fakes je Dorf“ in der Konfig), danach die Stammesmitglieder mit dieser Zahl, soweit Truppen und Abschicksitzungen reichen. Fehlende Fakes hier lösen keinen Hinweis aus.",
   fakes_max_je_dorf: "Obergrenze für alle Fakes aus einem eigenen Dorf, auf alle Ziele zusammen. Gilt auch, wenn Fakes je Herkunftsdorf zählen.",
   fake_verteilung: "Reihum: zuerst bekommt jedes Pflicht- und weitere Fakeziel einen Fake, dann jedes gewählte Dorf der Stammesmitglieder, danach werden die Pflichtziele bis zur vollen Zahl aufgefüllt und zuletzt die Mitglieder bis zu ihrer Zahl. Hauptziele zuerst voll: die Pflichtziele bekommen erst ihre volle Zahl, die Mitglieder nur, was übrig bleibt. Wann Fakes losgehen: in den Sitzungen der Offs und AGs ihres Spielers (10 Minuten Rand); reichen die nicht (z. B. viele Dörfer, wenige Offs), bekommt ein Spieler bis zu zwei zusätzliche reine Fake-Sitzungen von je etwa einer Stunde in seinen Abschickzeiträumen, aber nur, wenn in eine mindestens 10 Fakes fallen (Dennis 13.11.2026). Im Ergebnis stehen sie bei den Sitzungen mit „nur Fakes“.",
+  ohne_fakes: "An: der Plan enthält keine Fakes, auch nicht auf Fakeziele oder AG-Ziele ohne Train. Fakeziele in Abschnitt 3 und die übrigen Fake-Einstellungen bleiben gespeichert und gelten wieder, sobald das Häkchen aus ist.",
   fake_modus: "Zieldorf: jedes Fakeziel bekommt die Zahl darunter (wie bisher). Herkunftsdorf: jedes Dorf der Angreifer schickt die Zahl darunter, verteilt auf die Fakeziele, wenig befakte und nahe zuerst; gedacht für reine Fake-Pläne. Einstellungen je Spieler gehen vor.",
   fake_extra_pop: "Ein Fake braucht mindestens 1 % der Dorfpunkte des abschickenden Dorfs in Bauernhofplätzen. Der Zuschlag fängt Punkte ab, die bis zum Abschicken dazukommen. Fakes laufen mit Katapult- oder Rammentempo und bestehen aus Katapulten und Spähern, jeder mit mindestens einem Späher (Dörfer ohne freien Späher schicken keine Fakes). Eine Ramme nur, wenn im Dorf kein Katapult frei ist; mehr Rammen nur, wenn Katapulte und Späher nicht reichen, höchstens so viele wie beim Spieler eingestellt (Standard 1).",
   extra_fakes: "Dörfer starker Stammesmitglieder der Zielspieler, gegen die der Angreifer mindestens die Moral-Schwelle hätte. Schwache Spieler sind schlechte Fakeziele: hohe Moral, kaum Truppen zum Unterstützen.",
@@ -47,7 +48,7 @@ const INFO = {
   fenster: "Wann abgeschickt werden kann, auf die Minute. Ein Zeitraum über Mitternacht ist erlaubt (Start 22:00, Ende 01:00, Tag beim Ende leer). Weitere Zeiträume kommen über den Knopf dazu. Jeder Angreifer kann unter „Je Angreifer“ eigene Zeiträume bekommen; sie ersetzen für ihn die gemeinsamen. Die Zeiträume sind ein Wunsch: geht ein Ziel nur mit Abschicken außerhalb, plant der Planer es trotzdem, markiert diese Befehle („außerhalb“, „nachts“) und sagt nach der Berechnung, wie die Zeiträume zu erweitern wären. Fakes kommen nur in Sitzungen, in denen ohnehin abgeschickt wird. Je Zeitraum zwei Häkchen: „Offs und AGs“ und „Fakes“, ohne Angabe beides. So gibt es Zeiträume nur für Fakes (etwa morgens) oder nur für Offs und AGs. Fakes bleiben dann in den Teilen der Off-Sitzungen, die in einem Zeitraum mit „Fakes“ liegen; trifft keiner, bekommt der Angreifer eine eigene Fake-Sitzung in seinen Fake-Zeiträumen. Ohne Zeitraum mit „Fakes“ schickt ein Angreifer keine Fakes.",
   jeClean: "Gilt nur für diesen Spieler, statt der Einstellung „Clean-Offs je AG-Ziel“ oben. „Höchstens N je Ziel“: von diesem Spieler kommen je AG-Ziel höchstens N Clean-Offs (0: keine), die Zahl je Ziel bleibt beim Wert oben. „N für meine AG-Ziele“: Ziele, auf die dieser Spieler den AG-Train schickt, bekommen N Clean-Offs (mindestens 1). Ohnehin gilt: Clean-Offs kommen möglichst vom Spieler, der den Train schickt, damit er sein Timing selbst in der Hand hat.",
   jeStark: "Gilt nur für diesen Spieler: seine AG-Ziele bekommen ihre Clean-Offs möglichst von ihm selbst, und seine Offs gehen möglichst auf seine eigenen AG-Ziele, auch seine freien Offs. Fremde Offs vor seinen AGs gibt es dann nur, wenn er selbst keine passende Off hat. Das geht vor Abschickzeitraum und Laufzeit-Richtwert, aber nicht vor „Off vor AG“: kann seine eigene Off nur nach seinem AG losgehen, kommt lieber eine fremde, die vorher losgeht. Das Adeln selbst geht ebenfalls vor (fehlt einem Ziel sonst eine Clean-Off, kommt sie doch von einem anderen).",
-  planDatei: "„Planung speichern“ lädt eine JSON-Datei herunter mit allem, was du im Planer eingegeben und angepasst hast: Konfiguration, Angreifer mit Truppenübersichten, Häkchen, AG-Zahlen, AG-Pala, Offs an/aus, Zeiträume, Ziele mit Zuordnung, Fakeziele und Fakelisten, gewürfelte Variante. „Planung laden …“ liest so eine Datei (sie bleibt auf deinem Rechner, nichts wird hochgeladen), zeigt, was drin ist, und ersetzt nach Bestätigung die aktuelle Planung; danach „Berechnen“. Weltdaten und die Uhrzeit kommen beim Rechnen frisch dazu, der Plan kann sich deshalb leicht ändern, etwa wenn Abschickzeiten inzwischen vorbei sind oder ein Ziel den Besitzer gewechselt hat. Die Datei enthält die Truppenübersichten der Spieler: nur an Leute geben, die sie sehen dürfen. Ohne Datei merkt sich derselbe Browser die Planung ohnehin, auch nach dem Schließen.",
+  planDatei: "„Planung speichern“ lädt eine JSON-Datei herunter mit allem, was du im Planer eingegeben und angepasst hast: Konfiguration, Angreifer mit Truppenübersichten, Häkchen, AG-Zahlen, AG-Pala, Offs an/aus, Zeiträume, Ziele mit Zuordnung, Fakeziele und Fakelisten, gewürfelte Variante. „Planung laden …“ liest so eine Datei (sie bleibt auf deinem Rechner, nichts wird hochgeladen), zeigt, was drin ist, und ersetzt nach Bestätigung die aktuelle Planung; danach „Berechnen“. Weltdaten und die Uhrzeit kommen beim Rechnen frisch dazu, der Plan kann sich deshalb leicht ändern, etwa wenn Abschickzeiten inzwischen vorbei sind oder ein Ziel den Besitzer gewechselt hat. Die Datei enthält die Truppenübersichten der Spieler: nur an Leute geben, die sie sehen dürfen. Ohne Datei merkt sich derselbe Browser die Planung ohnehin, auch nach dem Schließen. „Neuer Plan“ leert alles für einen frischen Plan: Angreifer, Ziele, Fakeziele, Zeiträume und Ergebnis; die Konfiguration bleibt, auf Wunsch auch sie auf Standardwerte. Direkt danach holt „rückgängig“ den alten Plan zurück, solange die Seite offen bleibt.",
   fakeSoll: "Fakes eines Spielers aufstocken: Gesamtzahl eintragen, „Fakes aufstocken“ rechnet neu. Die zusätzlichen Fakes kommen aus seinen Dörfern, reihum, auf die Fakeziele (auch Stammesmitglieder) mit den wenigsten Fakes, auch über „Fakes je Dorf“ hinaus, nie zweimal dasselbe Ziel aus einem Dorf, und nur in seinen Abschicksitzungen (mit 10 Minuten Rand) wie alle Fakes. „Fakes aus einem eigenen Dorf höchstens“ wird für ihn so weit angehoben, wie die Zahl es braucht. Grenzen: Katapulte oder Rammen und Späher in seinen Dörfern, Zahl der Fakeziele, Platz in seinen Sitzungen; reicht es nicht, steht die erreichte Zahl daneben und in den Hinweisen. ↺ rechnet wieder ohne Aufstocken. „Fakes reduzieren“ (13.11.2026) macht das Gegenteil: höchstens so viele Fakes für diesen Spieler. Zuerst fallen ganze zusätzliche Fake-Sitzungen weg (eine Weckzeit weniger), dann je ein Fake auf den Zielen mit den meisten Fakes, bei gleich vielen aus seinem Dorf mit den meisten Fakes; den letzten Fake eines Ziels nimmt der Planer erst, wenn kein Ziel mehr zwei hat. 0 heißt: keine Fakes für ihn. ↺ rechnet wieder ohne Reduzieren. Die Zahl wird mit der Planung gespeichert.",
   offListe: "Für Spieler, von denen du keine Truppenübersicht hast: die Dörfer, aus denen er Offs schickt, als Koordinaten einfügen (eine Truppenübersicht ist dann nicht nötig, beides zusammen geht auch). Jedes Dorf schickt eine Standard-Off: alle Äxte, alle leichten Kavalleristen, alle Rammen und einen Späher. Geplant wird mit einer vollen Off (Laufzeit der Rammen), nur als Off, ohne AGs und ohne Fakes. „all“ bei Axt, LKav und Rammen steht nur im Export für DS Workbench: diese Zeilen in DS-Ultimate über den Workbench-Import einlesen, DS-Ultimate übernimmt den Text in den Link zum Versammlungsplatz. Der DS-Ultimate-JSON nimmt beim Import nur Zahlen, dort stehen 0 (mit „all“ scheiterte der ganze Import). Ob das Spiel aus „all“ alle Truppen macht, ist nicht geprüft: bitte an einem Befehl testen. DS Workbench selbst erwartet Zahlen. Steht ein Dorf auch in der Truppenübersicht, gelten dort die Truppen der Übersicht.",
   agListe: "Für Listen wie „in diesen Dörfern baue ich je 4 AGs“: Koordinaten einfügen, Zahl wählen, übernehmen. Die Zahl ist die AG-Zahl im Dorf insgesamt, wie wenn du sie in der Dorfliste von Hand einträgst; die Dorfliste zeigt dann „Übersicht N, noch M bauen“, ↺ setzt einzeln zurück. Steht in der Übersicht schon so viel oder mehr, gilt die Übersicht. Die Dörfer müssen in seiner Truppenübersicht stehen; was dort fehlt, wird mit Koordinaten genannt.",
@@ -59,40 +60,43 @@ const INFO = {
 };
 
 /* ---------- Einstellungen ---------- */
+/* Gruppen der Konfiguration (Dennis 02.12.2026 17:40: zusammengehörige Einstellungen in eigenem Rahmen) */
+const GRUPPEN = [["ag", "AGs und Trains"], ["off", "Offs"], ["clean", "Clean-Offs vor dem AG"], ["zeit", "Abschicken und Sitzungen"], ["fake", "Fakes"]];
 const FELDER = [
-  {k: "ags_per_target", l: "AGs je Ziel", t: "sel", o: [[4, "4 AGs (86,7 %)"], [5, "5 AGs (100 %)"]]},
-  {k: "train_form", l: "Train-Form", t: "sel", o: [["ganz", "ganzer Train aus einem Dorf"], ["zwei", "2er-Trains"], ["einzeln", "einzeln"]]},
-  {k: "split_full", l: "Off splitten bei ganzen Trains", t: "chk"},
-  {k: "split_two", l: "Off splitten bei 2er-Trains", t: "chk"},
-  {k: "min_send_gap_s", l: "Mindestabstand Abschickvorgänge", t: "num", u: "s", min: 0, max: 600},
-  {k: "send_gap_target_s", l: "Mindestabstandtendenz", t: "num", u: "s", min: 0, max: 600},
-  {k: "zeitraeume", l: "Abschickzeiträume", t: "sel", o: [["wunsch", "Richtwert: notfalls außerhalb"], ["streng", "fest: nur innerhalb"]]},
-  {k: "max_lauf_off_h", l: "Laufzeit Offs höchstens (Richtwert, 0: keine)", t: "num", u: "h", min: 0, max: 240, step: 0.5},
-  {k: "max_lauf_ag_h", l: "Laufzeit AG-Trains höchstens (0: keine)", t: "num", u: "h", min: 0, max: 240, step: 0.5},
-  {k: "lauf_ag_art", l: "AG-Laufzeit-Grenze", t: "sel", o: [["fest", "fest: nie länger"], ["richtwert", "Richtwert: länger, wenn sonst nicht geadelt"]]},
-  {k: "zeit_rangfolge", l: "Rangfolge beim Abwägen", t: "sel", o: [["standard", "Standard: Off vor AG vor kurzen Sitzungen"], ["sitzungen", "kurze Sitzungen zuerst"], ["nachtruhe", "Nachtruhe: lieber ein Ziel weniger"]]},
-  {k: "off_min_pop", l: "Off-Richtwert", t: "num", u: "BH", min: 0, max: 40000, step: 50,
+  {k: "ags_per_target", g: "ag", l: "AGs je Ziel", t: "sel", o: [[4, "4 AGs (86,7 %)"], [5, "5 AGs (100 %)"]]},
+  {k: "train_form", g: "ag", l: "Train-Form", t: "sel", o: [["ganz", "ganzer Train aus einem Dorf"], ["zwei", "2er-Trains"], ["einzeln", "einzeln"]]},
+  {k: "split_full", g: "ag", l: "Off splitten bei ganzen Trains", t: "chk"},
+  {k: "split_two", g: "ag", l: "Off splitten bei 2er-Trains", t: "chk"},
+  {k: "min_send_gap_s", g: "zeit", l: "Mindestabstand Abschickvorgänge", t: "num", u: "s", min: 0, max: 600},
+  {k: "send_gap_target_s", g: "zeit", l: "Mindestabstandtendenz", t: "num", u: "s", min: 0, max: 600},
+  {k: "zeitraeume", g: "zeit", l: "Abschickzeiträume", t: "sel", o: [["wunsch", "Richtwert: notfalls außerhalb"], ["streng", "fest: nur innerhalb"]]},
+  {k: "max_lauf_off_h", g: "off", l: "Laufzeit Offs höchstens (Richtwert, 0: keine)", t: "num", u: "h", min: 0, max: 240, step: 0.5},
+  {k: "max_lauf_ag_h", g: "ag", l: "Laufzeit AG-Trains höchstens (0: keine)", t: "num", u: "h", min: 0, max: 240, step: 0.5},
+  {k: "lauf_ag_art", g: "ag", l: "AG-Laufzeit-Grenze", t: "sel", o: [["fest", "fest: nie länger"], ["richtwert", "Richtwert: länger, wenn sonst nicht geadelt"]]},
+  {k: "zeit_rangfolge", g: "zeit", l: "Rangfolge beim Abwägen", t: "sel", o: [["standard", "Standard: Off vor AG vor kurzen Sitzungen"], ["sitzungen", "kurze Sitzungen zuerst"], ["nachtruhe", "Nachtruhe: lieber ein Ziel weniger"]]},
+  {k: "off_min_pop", g: "off", l: "Off-Richtwert", t: "num", u: "BH", min: 0, max: 40000, step: 50,
    x: "Beispiel: 5.000 Axt + 2.500 LKav × 4 + 250 Rammen × 5 = 16.250 BH"},
-  {k: "off_min_rams", l: "Mindest-Rammen je Off", t: "num", min: 0, max: 5000},
-  {k: "growth", l: "Zuwachs bis zum Abschicken je Tag", t: "pair", a: ["growth_pop_per_day", "BH"], b: ["growth_rams_per_day", "Rammen"]},
-  {k: "clean_per_target", l: "Clean-Offs je AG-Ziel", t: "sel", o: [[1, "1"], [2, "2"], [3, "3"]]},
-  {k: "clean_eigene", l: "Clean-Offs vom Spieler des Trains", t: "sel", o: [["stark", "sehr hoch (vor Zeitraum und Laufzeit)"], ["vorrang", "vor kurzen Sitzungen"], ["nachrang", "nach kurzen Sitzungen"]]},
-  {k: "uebrige_auf_ag", l: "Freie Offs zusätzlich auf AG-Ziele", t: "sel", o: [["alle", "ja, notfalls mit eigener Sitzung"], ["sitzung", "ja, nur in bestehende Sitzungen"], ["erzwingen", "ja, alle, auch außerhalb Zeitraum und Laufzeit"], ["aus", "nein"]]},
-  {k: "rest_offs", l: "Übrige Offs", t: "sel", o: [["frei", "nicht verplanen"], ["nicht_ag", "auf Nicht-AG-Dörfer der Zielspieler"]]},
-  {k: "gap_off_ag_ms", l: "Abstand letzte Clean-Off zum ersten AG", t: "num", u: "ms", min: 0, max: 60000},
-  {k: "gap_clean_ms", l: "Abstand zwischen Clean-Offs", t: "num", u: "ms", min: 0, max: 60000},
-  {k: "off_staffel", l: "Offs vor dem AG staffeln", t: "spanne", a: ["off_staffel_min", "bis"], b: ["off_staffel_max", "min vorher"], min: 0, max: 60, step: 1},
-  {k: "gap_ag_ms", l: "Abstand AGs verschiedener Dörfer", t: "num", u: "ms", min: 0, max: 60000},
-  {k: "off_first", l: "Off vor den AGs abschicken", t: "chkNum", n: "off_first_lead_s", u: "min Vorlauf", f: 60, min: 0, max: 600},
-  {k: "spies_per_off", l: "Späher je Off", t: "num", min: 0, max: 1000},
-  {k: "escort_pop", l: "Begleitschutz je AG", t: "num", u: "BH", min: 0, max: 20000},
-  {k: "fake_modus", l: "Fakes zählen je", t: "sel", o: [["ziel", "Zieldorf"], ["herkunft", "Herkunftsdorf"]]},
-  {k: "fakes_per_village", l: "Fakes je Dorf", t: "num", min: 0, max: 20},
-  {k: "fakes_max_je_dorf", l: "Fakes aus einem eigenen Dorf höchstens", t: "num", min: 1, max: 20},
-  {k: "fake_verteilung", l: "Fakes verteilen", t: "sel", o: [["reihum", "reihum: erst jedes Ziel einen"], ["haupt", "Hauptziele zuerst voll"]]},
-  {k: "fake_extra_pop", l: "Zuschlag Fakelimit", t: "num", u: "BH", min: 0, max: 500},
-  {k: "fake_vorlauf_h", l: "Erste Fakes vor der ersten Off (Richtwert, 0: aus)", t: "spanne", a: ["fake_vorlauf_h", "bis"], b: ["fake_vorlauf_bis_h", "h"], min: 0, max: 48, step: 0.5},
-  {k: "extra_fakes", l: "Zusätzliche Fakeziele aus dem Stamm", t: "chkNum", n: "moral_threshold", u: "% Moral mindestens", f: 0.01, min: 30, max: 100},
+  {k: "off_min_rams", g: "off", l: "Mindest-Rammen je Off", t: "num", min: 0, max: 5000},
+  {k: "growth", g: "off", l: "Zuwachs bis zum Abschicken je Tag", t: "pair", a: ["growth_pop_per_day", "BH"], b: ["growth_rams_per_day", "Rammen"]},
+  {k: "clean_per_target", g: "clean", l: "Clean-Offs je AG-Ziel", t: "sel", o: [[1, "1"], [2, "2"], [3, "3"]]},
+  {k: "clean_eigene", g: "clean", l: "Clean-Offs vom Spieler des Trains", t: "sel", o: [["stark", "sehr hoch (vor Zeitraum und Laufzeit)"], ["vorrang", "vor kurzen Sitzungen"], ["nachrang", "nach kurzen Sitzungen"]]},
+  {k: "uebrige_auf_ag", g: "off", l: "Freie Offs zusätzlich auf AG-Ziele", t: "sel", o: [["alle", "ja, notfalls mit eigener Sitzung"], ["sitzung", "ja, nur in bestehende Sitzungen"], ["erzwingen", "ja, alle, auch außerhalb Zeitraum und Laufzeit"], ["aus", "nein"]]},
+  {k: "rest_offs", g: "off", l: "Übrige Offs", t: "sel", o: [["frei", "nicht verplanen"], ["nicht_ag", "auf Nicht-AG-Dörfer der Zielspieler"]]},
+  {k: "gap_off_ag_ms", g: "clean", l: "Abstand letzte Clean-Off zum ersten AG", t: "num", u: "ms", min: 0, max: 60000},
+  {k: "gap_clean_ms", g: "clean", l: "Abstand zwischen Clean-Offs", t: "num", u: "ms", min: 0, max: 60000},
+  {k: "off_staffel", g: "clean", l: "Offs vor dem AG staffeln", t: "spanne", a: ["off_staffel_min", "bis"], b: ["off_staffel_max", "min vorher"], min: 0, max: 60, step: 1},
+  {k: "gap_ag_ms", g: "ag", l: "Abstand AGs verschiedener Dörfer", t: "num", u: "ms", min: 0, max: 60000},
+  {k: "off_first", g: "clean", l: "Off vor den AGs abschicken", t: "chkNum", n: "off_first_lead_s", u: "min Vorlauf", f: 60, min: 0, max: 600},
+  {k: "spies_per_off", g: "off", l: "Späher je Off", t: "num", min: 0, max: 1000},
+  {k: "escort_pop", g: "ag", l: "Begleitschutz je AG", t: "num", u: "BH", min: 0, max: 20000},
+  {k: "ohne_fakes", g: "fake", l: "Ohne Fakes planen", t: "chk"},
+  {k: "fake_modus", g: "fake", l: "Fakes zählen je", t: "sel", o: [["ziel", "Zieldorf"], ["herkunft", "Herkunftsdorf"]]},
+  {k: "fakes_per_village", g: "fake", l: "Fakes je Dorf", t: "num", min: 0, max: 20},
+  {k: "fakes_max_je_dorf", g: "fake", l: "Fakes aus einem eigenen Dorf höchstens", t: "num", min: 1, max: 20},
+  {k: "fake_verteilung", g: "fake", l: "Fakes verteilen", t: "sel", o: [["reihum", "reihum: erst jedes Ziel einen"], ["haupt", "Hauptziele zuerst voll"]]},
+  {k: "fake_extra_pop", g: "fake", l: "Zuschlag Fakelimit", t: "num", u: "BH", min: 0, max: 500},
+  {k: "fake_vorlauf_h", g: "fake", l: "Erste Fakes vor der ersten Off (Richtwert, 0: aus)", t: "spanne", a: ["fake_vorlauf_h", "bis"], b: ["fake_vorlauf_bis_h", "h"], min: 0, max: 48, step: 0.5},
+  {k: "extra_fakes", g: "fake", l: "Zusätzliche Fakeziele aus dem Stamm", t: "chkNum", n: "moral_threshold", u: "% Moral mindestens", f: 0.01, min: 30, max: 100},
 ];
 
 /* ---------- Zustand ---------- */
@@ -201,6 +205,13 @@ function zahl(input, f) { const v = parseFloat(String(input.value).replace(",", 
 function cfgBauen() {
   const box = $("cfg");
   box.replaceChildren();
+  const rahmen = new Map(GRUPPEN.map(([g, titel]) => {
+    const fs = el("fieldset", "ap-gruppe"), grid = el("div", "ap-cfg");
+    fs.dataset.gruppe = g;
+    fs.append(el("legend", null, titel), grid);
+    box.append(fs);
+    return [g, grid];
+  }));
   FELDER.forEach(F => {
     const f = el("div", "ap-f"), lab = el("div", "lab");
     lab.append(el("span", null, F.l), infoKnopf(F.k));
@@ -221,7 +232,7 @@ function cfgBauen() {
     } else if (F.t === "chk" || F.t === "chkNum") {
       const l = el("label"), c = el("input");
       c.type = "checkbox"; c.checked = !!S.cfg[F.k];
-      c.addEventListener("change", () => { S.cfg[F.k] = c.checked; geaendert(); });
+      c.addEventListener("change", () => { S.cfg[F.k] = c.checked; if (F.k === "ohne_fakes") fakeGruppeAnwenden(); geaendert(); });
       l.append(c, el("span", null, "an"));
       ctl.append(l);
       if (F.t === "chkNum") num(F.n, F.u, F.f, F.min, F.max);
@@ -238,7 +249,19 @@ function cfgBauen() {
     f.append(lab, ctl);
     if (F.x) f.append(el("div", "extra", F.x));
     f.append(hilfeFeld(F.k));
-    box.append(f);
+    f.dataset.feld = F.k;
+    (rahmen.get(F.g) || box).append(f);
+  });
+  fakeGruppeAnwenden();
+}
+/* „Ohne Fakes planen“ (Dennis 02.12.2026): die übrigen Fake-Einstellungen gelten dann nicht, sichtbar gedämpft */
+function fakeGruppeAnwenden() {
+  const g = document.querySelector('#cfg fieldset[data-gruppe="fake"]');
+  if (!g) return;
+  g.querySelectorAll(".ap-f").forEach(f => {
+    const aus = !!S.cfg.ohne_fakes && f.dataset.feld !== "ohne_fakes";
+    f.classList.toggle("ap-aus", aus);
+    f.querySelectorAll("input, select").forEach(i => { i.disabled = aus; });
   });
 }
 
@@ -1159,7 +1182,7 @@ function kernInput(cfgExtra) {
   const ankGut = anks.filter(a => !a.leer && !a.fehler && (a.oa || a.fake));
   if (!ankGut.length || anks.some(a => !a.leer && a.fehler)) fehler.push("Ankunft fehlt oder ist ungültig (Abschnitt 4).");
   else if ((S.ziele.length || S.offZiele.length) && !ankGut.some(a => a.oa)) fehler.push("Kein Ankunftszeitraum mit Häkchen „Offs und AGs“ (Abschnitt 4).");
-  const ohneFakes = ankGut.length > 0 && !ankGut.some(a => a.fake);
+  const ohneFakes = !!S.cfg.ohne_fakes || (ankGut.length > 0 && !ankGut.some(a => a.fake));
   const ank = ankGut.find(a => a.oa) || ankGut[0] || anks[0];
   const fw = K.fensterAusZeilen(S.fen);
   if (fw.fehler.length) fehler.push(fw.fehler.join("; ") + " (Abschnitt 5).");
@@ -1714,6 +1737,7 @@ function auswahlUebernehmen() {
 /* ---------- Start ---------- */
 (async function () {
   laden();
+  neuHinweis();
   hilfeAnwenden();
   cfgBauen();
   zeitFelderBauen();
@@ -1790,6 +1814,34 @@ $("plan-datei").addEventListener("change", e => {
   r.readAsText(f);
 });
 $("plan-nein").addEventListener("click", () => { PLAN_DATEI = null; $("plan-frage").hidden = true; });
+/* Neuer Plan (Dennis 02.12.2026 17:38): alles leeren, Konfiguration bleibt (oder auf Standardwerte). Der alte Stand liegt
+   bis zum nächsten Leeren unter VORHER, „rückgängig“ nach dem Neuladen holt ihn zurück. */
+$("plan-neu").addEventListener("click", () => { $("plan-frage").hidden = true; PLAN_DATEI = null; $("plan-neu-cfg").checked = false; $("plan-neu-frage").hidden = false; $("plan-note").textContent = ""; });
+$("plan-neu-nein").addEventListener("click", () => { $("plan-neu-frage").hidden = true; });
+$("plan-neu-ja").addEventListener("click", () => {
+  clearTimeout(speicherTimer);   // kein verspätetes Speichern der alten Planung
+  const neu = {cfg: $("plan-neu-cfg").checked ? Object.assign({}, K.CFG_DEFAULT) : S.cfg, hilfe: S.hilfe};
+  try {
+    localStorage.setItem(VORHER, JSON.stringify({v: 1, S, geleert: Date.now()}));
+    localStorage.setItem(SPEICHER, JSON.stringify({v: 1, S: neu}));
+    sessionStorage.setItem(VORHER, "1");
+  } catch (e) { $("plan-note").textContent = "Neuer Plan braucht den Browserspeicher, der ist hier gesperrt oder voll (privates Fenster?)."; return; }
+  location.reload();   // derselbe Weg wie beim normalen Öffnen
+});
+/** Nach „Neuer Plan“: Hinweis mit „rückgängig“, solange die Seite nicht neu geöffnet wurde. */
+function neuHinweis() {
+  let frisch = false, alt = null;
+  try { frisch = sessionStorage.getItem(VORHER) === "1"; alt = JSON.parse(localStorage.getItem(VORHER) || "null"); sessionStorage.removeItem(VORHER); } catch (e) { return; }
+  if (!frisch || !alt || alt.v !== 1 || !alt.S) return;
+  const note = $("plan-note"), zurueck = el("button", "tw", "rückgängig");
+  zurueck.type = "button";
+  zurueck.addEventListener("click", () => {
+    clearTimeout(speicherTimer);
+    try { localStorage.setItem(SPEICHER, JSON.stringify({v: 1, S: alt.S})); } catch (e) { return; }
+    location.reload();
+  });
+  note.replaceChildren(document.createTextNode("Neuer Plan: alles geleert (vorher: " + planInhalt(alt.S) + "). "), zurueck);
+}
 $("plan-ja").addEventListener("click", () => {
   if (!PLAN_DATEI) return;
   clearTimeout(speicherTimer);   // kein verspätetes Speichern der alten Planung

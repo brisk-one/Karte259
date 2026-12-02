@@ -63,6 +63,7 @@ const CFG_DEFAULT = {
   spies_per_off: 10,
   escort_pop: 100,            // Begleitschutz je AG in BH
   fakes_per_village: 2,        // Zahl der Fakes je Zieldorf oder je Herkunftsdorf (fake_modus)
+  ohne_fakes: false,          // „Ohne Fakes planen“ (Dennis 02.12.2026): keine Fakes, auch nicht auf AG-Ziele ohne Train
   fake_modus: "ziel",         // "ziel": je Fakeziel (wie bisher), "herkunft": je eigenem Dorf (Dennis 09.11.2026)
   fake_extra_pop: 5,          // Zuschlag auf das Fakelimit, Dorfpunkte steigen bis zum Abschicken
   uebrige_auf_ag: "alle",     // am Ende freie Offs zusätzlich auf die AG-Ziele, wenigste Offs zuerst (Dennis 12.11.2026):
@@ -692,11 +693,18 @@ function nachtGekuerzt(a, teile) {
  * dem es ankommt (zeitraumWahl). input.zielAnk {Ziel-ID: Index in oaTeile} legt das fest, sonst der erste Teil.
  */
 function plan(input) {
+  if (input.cfg && input.cfg.ohne_fakes) input = ohneFakes(input);
   if (input.zielAnk) return planKern(input);
   const OA = oaTeile(input);
   const ids = (input.agTargets || []).map(t => t.id).concat((input.offTargets || []).map(t => t.id));
   if (OA.length < 2 || !ids.length) return planKern(input);
   return zeitraumWahl(input, OA, ids);
+}
+/** „Ohne Fakes planen“ (Dennis 02.12.2026): keine Fakeziele, keine Fakes je Dorf oder Ziel, kein Angreifer mit Fakes. */
+function ohneFakes(input) {
+  return Object.assign({}, input, {fakeTargets: [], extraFakeTargets: [],
+    cfg: Object.assign({}, input.cfg, {fakes_per_village: 0, extra_fakes: false}),
+    attackers: (input.attackers || []).map(a => Object.assign({}, a, {rollen: Object.assign({}, a.rollen, {fake: false})}))});
 }
 /** Wert eines Plans für die Zeitraumwahl: bewertung, Off-Ziele zählen anteilig wie geadelte Ziele. */
 function wahlWert(r) {

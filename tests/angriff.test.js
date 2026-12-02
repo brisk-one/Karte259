@@ -663,6 +663,23 @@ test("v0.6: reiner Fake-Plan über zwei Ankunftszeiträume, Spieler verteilt, al
   });
 });
 
+test("Ohne Fakes planen: keine Fakes, Offs und AGs wie mit Fakes (Dennis 02.12.2026)", () => {
+  const input = szenario({});
+  const mit = K.plan(input);
+  assert.ok(mit.items.some(i => i.kind === "fake"), "Szenario hat Fakes");
+  const ohneIn = Object.assign({}, input, {cfg: Object.assign({}, input.cfg, {ohne_fakes: true})});
+  const ohne = K.plan(ohneIn);
+  assert.ok(!ohne.fehler, ohne.fehler);
+  assert.equal(ohne.items.filter(i => i.kind === "fake").length, 0);
+  assert.deepEqual(K.pruefePlan(ohne, ohneIn), []);
+  assert.equal(ohne.stats.geadelt, mit.stats.geadelt);
+  assert.ok(ohne.items.filter(i => i.kind !== "fake").length > 0);
+  // reiner Fakeplan ohne Fakes: nichts zu planen, kein Absturz
+  const rf = K.plan(Object.assign(reinerFakePlan({}), {cfg: {ohne_fakes: true}}));
+  assert.ok(rf.fehler || rf.items.length === 0);
+  assert.equal(K.CFG_DEFAULT.ohne_fakes, false);
+});
+
 test("Ankunft „jeden Tag“: nur die Uhrzeit zählt, je Tag ein Zeitraum, nur für Fakes (Dennis 22.11.2026 16:02)", () => {
   const tg = Object.assign(K.taeglichAusFeldern({vonZeit: "08:00", bisZeit: "12:00"}), {fake: true});
   const input = reinerFakePlan({});
