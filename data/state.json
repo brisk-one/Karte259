@@ -1,61 +1,61 @@
 {
  "building_info_checked_utc": "2026-11-25T14:55:01+00:00",
- "conquer_last_ts": 1796162895,
+ "conquer_last_ts": 1796167899,
  "counts": {
   "allies": 358,
-  "conquers_total": 76520,
-  "players": 3306,
-  "villages": 50717
+  "conquers_total": 76580,
+  "players": 3307,
+  "villages": 50720
  },
- "data_last_modified": "Tue, 01 Dec 2026 22:09:13 GMT",
+ "data_last_modified": "Tue, 01 Dec 2026 23:35:46 GMT",
  "files": {
   "ally": {
-   "bytes": 8237,
-   "fetched_utc": "2026-12-01T22:55:00+00:00",
-   "last_modified": "Tue, 01 Dec 2026 22:09:13 GMT",
-   "sha1": "dd8e5172b2b743a0f628fd2981ea55c15a1d028a"
+   "bytes": 8239,
+   "fetched_utc": "2026-12-01T23:55:00+00:00",
+   "last_modified": "Tue, 01 Dec 2026 23:35:46 GMT",
+   "sha1": "848319ddeeaf0561955b8c869b7ca98b09c8dcbf"
   },
   "conquer": {
-   "bytes": 774244,
-   "fetched_utc": "2026-12-01T22:55:00+00:00",
-   "last_modified": "Tue, 01 Dec 2026 22:09:13 GMT",
-   "sha1": "eaaec970fb733d986917e52571c83889be290b5d"
+   "bytes": 774832,
+   "fetched_utc": "2026-12-01T23:55:00+00:00",
+   "last_modified": "Tue, 01 Dec 2026 23:35:46 GMT",
+   "sha1": "fa23407e454aefc75aa98b9569775996653e7957"
   },
   "kill_all": {
    "bytes": 27221,
-   "fetched_utc": "2026-12-01T22:55:00+00:00",
-   "last_modified": "Tue, 01 Dec 2026 22:35:46 GMT",
-   "sha1": "51d8776d1ef3308b951003174177b38d478211df"
+   "fetched_utc": "2026-12-01T23:55:00+00:00",
+   "last_modified": "Tue, 01 Dec 2026 23:09:13 GMT",
+   "sha1": "9344665b976dd9855d04625eef4f2468d564d4d8"
   },
   "kill_att": {
    "bytes": 19585,
-   "fetched_utc": "2026-12-01T22:55:00+00:00",
-   "last_modified": "Tue, 01 Dec 2026 22:09:14 GMT",
-   "sha1": "ffff515f30ce5b2bc2d6d4ad97fd361242ebe390"
+   "fetched_utc": "2026-12-01T23:55:00+00:00",
+   "last_modified": "Tue, 01 Dec 2026 23:09:13 GMT",
+   "sha1": "046c5ab0cdecf705143811b47648abea547f8f7b"
   },
   "kill_def": {
    "bytes": 26425,
-   "fetched_utc": "2026-12-01T22:55:00+00:00",
-   "last_modified": "Tue, 01 Dec 2026 22:35:46 GMT",
-   "sha1": "fca83d9f600bc925758ac40cc280df4e436a98ad"
+   "fetched_utc": "2026-12-01T23:55:00+00:00",
+   "last_modified": "Tue, 01 Dec 2026 23:09:13 GMT",
+   "sha1": "70fa7e99fcc41219d5c3cbeae4746644b8532b3c"
   },
   "kill_sup": {
-   "bytes": 12447,
-   "fetched_utc": "2026-12-01T22:55:00+00:00",
-   "last_modified": "Tue, 01 Dec 2026 22:09:14 GMT",
-   "sha1": "0bb3bad806226686f3f91b4874a5605259f3b225"
+   "bytes": 12439,
+   "fetched_utc": "2026-12-01T23:55:00+00:00",
+   "last_modified": "Tue, 01 Dec 2026 23:35:47 GMT",
+   "sha1": "442c16617c8ef5b23010527cdbaa114c6431abcc"
   },
   "player": {
-   "bytes": 58597,
-   "fetched_utc": "2026-12-01T22:55:00+00:00",
-   "last_modified": "Tue, 01 Dec 2026 22:09:13 GMT",
-   "sha1": "e18d1ac113e82d592fe63c0382a2e927bcecbc59"
+   "bytes": 58617,
+   "fetched_utc": "2026-12-01T23:55:00+00:00",
+   "last_modified": "Tue, 01 Dec 2026 23:35:46 GMT",
+   "sha1": "a464652ac78a2fcf81fd56662fe0ec0fc6c629c8"
   },
   "village": {
-   "bytes": 739052,
-   "fetched_utc": "2026-12-01T22:55:00+00:00",
-   "last_modified": "Tue, 01 Dec 2026 22:35:46 GMT",
-   "sha1": "3d0fd7cf4957448a00ad2637154ac9dca938c010"
+   "bytes": 738980,
+   "fetched_utc": "2026-12-01T23:55:00+00:00",
+   "last_modified": "Tue, 01 Dec 2026 23:35:46 GMT",
+   "sha1": "ffe86f189566ad90b2d372208128b05a2962931d"
   }
  },
  "history_since_utc": "2026-09-11T18:49:35+00:00",
@@ -66,9 +66,9 @@
    "loot_vil",
    "scavenge"
   ],
-  "last_deep_scrape_utc": "2026-11-30T23:55:00+00:00",
-  "last_deep_try_utc": "2026-11-30T23:55:00+00:00",
-  "last_full_scrape_utc": "2026-11-30T23:55:00+00:00",
+  "last_deep_scrape_utc": "2026-12-01T23:55:00+00:00",
+  "last_deep_try_utc": "2026-12-01T23:55:00+00:00",
+  "last_full_scrape_utc": "2026-12-01T23:55:00+00:00",
   "page_param": null,
   "page_size": 25,
   "profil_probe_saved": true,
@@ -80,7 +80,7 @@
    "kill_sup": "141bdae873083bc1d27e6ce50e541d9b639b9a75",
    "loot_res": "53b76b21ee57b0f96792e0158af52524e9651556",
    "loot_vil": "969405a34c822ae9d8f124277e34bdd2039bb635",
-   "scavenge": "b86d38b680cc545378140b90bdf5a8a8dbb9d569"
+   "scavenge": "f6a120f3024459fb25183e3751f10cca37d42fbc"
   }
  },
  "unit_info_checked_utc": "2026-11-25T23:55:01+00:00",
