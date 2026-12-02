@@ -1235,16 +1235,24 @@ test("20.11.: Handelsrouten schon in der Suche: Dauerroute je Lieferdorf, höchs
   const Pa = x => K.params(Object.assign({}, basis, x), WELT);
   const ohne = K.plan(v, Pa({})), mit = K.plan(v, Pa({routen: true}));
   assert.equal(Pa({}).routen, false);
-  // Routen nur, wo sie mehr bringen: nie weniger Münzen
-  ohne.configs.forEach((c, q) => { const pl = new K.Planner(K.prepare(v, Pa({routen: true})), Pa({routen: true})); assert.ok(pl.evaluate(c.sites).coins >= c.coins - 1e-6); });
-  assert.ok(mit.configs[0].coins > ohne.configs[0].coins + 1e-6, "Routen bringen hier mehr");
+  // Routen immer, wo sie etwas bringen, egal wie oft angefordert wird (Dennis 02.12.2026 14:08)
+  ohne.configs.forEach(c => {
+    const P = Pa({routen: true}), src = K.prepare(v, P), pl = new K.Planner(src, P), e = pl.evaluate(c.sites);
+    const moeglich = src.filter(s => { const j = pl.assign(s.i, c.sites); return j !== s.i && pl.get(s.i, j).route; }).length;
+    assert.equal(e.mitRoute.size, Math.min(moeglich, K.ROUTEN_DOERFER));
+    assert.ok(moeglich > 0);
+  });
+  // auch bei Anfordern alle 5 min
+  { const P = Pa({routen: true, intervalMin: 5}), src = K.prepare(v, P), pl = new K.Planner(src, P), sites = mit.configs[0].sites;
+    const lief = src.filter(s => pl.assign(s.i, sites) !== s.i && s.merchants > 0).length;
+    assert.ok(pl.evaluate(sites).mitRoute.size >= 0.9 * lief, "fast alle Lieferdörfer mit Route"); }
   // Dorftabelle (details) und Suche zählen gleich
   mit.configs.forEach((c, q) => near(mit.details[q].rows.reduce((t, r) => t + r.coins, 0), c.coins, 1e-6));
   assert.ok(mit.details[0].rows.some(r => r.route));
   // Grenze je Dorf: höchstens 3 Lieferdörfer mit Route
   const P3 = Pa({routen: true}); P3.routenDoerfer = 3;
   const pl3 = new K.Planner(K.prepare(v, P3), P3), e3 = pl3.evaluate(mit.configs[0].sites);
-  assert.ok(e3.mitRoute.size <= 3 && e3.coins <= mit.configs[0].coins + 1e-6 && e3.coins >= ohne.configs[0].coins - 1e-6);
+  assert.equal(e3.mitRoute.size, 3);
   // mit verschiedenen Flaggen nimmt der Gleichschritt dieselbe Zuordnung wie die Suche
   const Pf = Pa({routen: true, flagLevels: [8, 7]}), rf = K.plan(v, Pf);
   if (rf.configs[1]) assert.deepEqual(K.mitFlaggen(K.prepare(v, Pf), Pf, rf.configs[1].sites).siteFlag, rf.configs[1].siteFlag);

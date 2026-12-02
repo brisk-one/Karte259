@@ -142,7 +142,8 @@ function params(input, world) {
     // das Prägedorf mit den meisten Münzen (flaggenZuordnung), weitere Prägedörfer die letzte der Liste (10a)
     flagLevels: null, flagMulti: false,
     // Handelsrouten schon in der Suche (Wunsch Dennis 20.11.2026 18:08 und 18:34: immer automatisch einrechnen): je
-    // Lieferdorf eine Dauerroute (alle Händler, Abstand ab Hin- und Rückweg) plus Anfordern, höchstens routenDoerfer Dörfer
+    // Lieferdorf eine Dauerroute (alle Händler, Abstand ab Hin- und Rückweg) plus Anfordern, höchstens routenDoerfer Dörfer;
+    // seit 02.12.2026 14:08 (Dennis) immer, wo die Route etwas bringt, egal wie oft angefordert wird
     routen: !!input.routen,
     // selbst gewählte Prägedörfer je Zahl Flaggendoppler {k: [[x, y], …]} (Wunsch Dennis 28.11.2026 18:20)
     siteWahl: input.siteWahl && typeof input.siteWahl === "object" && Object.keys(input.siteWahl).length ? input.siteWahl : null,
@@ -270,7 +271,7 @@ function mitFlaggen(src, P, sites) {
         r = {u1: q.u1, u2: q.u2, route: null};
         // mit Handelsrouten wie Planner.get und Planner.mitRoute, damit Suche und Zeitplan dieselbe Zuordnung nehmen
         const ro = basis.routen ? dauerRoute(s, tau, basis) : null;
-        if (ro) { const z = simulateRoute(s, tau, basis, basis.window, null, ro, basis.interval); if (z.coins > q.coins + 1e-9) r.route = {u1: z.u1, u2: z.u2, gain: z.coins - q.coins}; }
+        if (ro) { const z = simulateRoute(s, tau, basis, basis.window, null, ro, basis.interval); if (z.coins > 1e-9) r.route = {u1: z.u1, u2: z.u2, gain: z.coins - q.coins}; }
         t.set(tau, r);
       }
       return {i, j, r};
@@ -407,11 +408,12 @@ Planner.prototype.get = function (i, c) {
   if (!r) {
     const tau = i === c ? 0 : travelHours(this.src[i], this.src[c], this.P);
     r = simulate(this.src[i], tau, this.P, this.P.window);
-    // mit Handelsrouten: dieselbe Rechnung mit Dauerroute plus Anfordern; genommen wird sie, wenn sie mehr bringt
+    // mit Handelsrouten: dieselbe Rechnung mit Dauerroute plus Anfordern. Genommen wird sie immer, wenn sie etwas bringt,
+    // egal wie oft angefordert wird (Dennis 02.12.2026 14:08; bis dahin nur bei Gewinn); gain kann negativ sein
     const ro = this.P.routen ? dauerRoute(this.src[i], tau, this.P) : null;
     if (ro) {
       const q = simulateRoute(this.src[i], tau, this.P, this.P.window, null, ro, this.P.interval);
-      if (q.coins > r.coins + 1e-9) { r = Object.assign({}, r); r.route = q; r.gain = q.coins - r.coins; }
+      if (q.coins > 1e-9) { r = Object.assign({}, r); r.route = q; r.gain = q.coins - r.coins; }
     }
     this.cache.set(key, r);
   }
@@ -438,8 +440,8 @@ Planner.prototype.evaluate = function (sites) {
   if (multi) { const z = flaggenZuordnung(sites, u1, u2, this.P); coins = z.coins; siteFlag = z.siteFlag; }
   return {sites, coins, minted, pkg, inTime, inWin, share: pkg > EPS ? inTime / pkg : 1, doneAt, spread, siteFlag, mitRoute: mit};
 };
-/* Lieferdörfer mit Route: alle, denen die Dauerroute mehr bringt als Anfordern, bei mehr als routenDoerfer (250, je Dorf
-   gezählt) die mit dem größten Gewinn (wie routenPlan). */
+/* Lieferdörfer mit Route: alle, denen die Dauerroute etwas bringt (seit 02.12.2026, vorher nur mit Gewinn gegenüber dem
+   Anfordern), bei mehr als routenDoerfer (250, je Dorf gezählt) die mit dem größten Gewinn, auch negativ (wie routenPlan). */
 Planner.prototype.mitRoute = function (sites) {
   const L = this.P.routenDoerfer || ROUTEN_DOERFER, g = [];
   for (let i = 0; i < this.n; i++) { const r = this.get(i, this.assign(i, sites)); if (r.route) g.push([i, r.gain]); }
