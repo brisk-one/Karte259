@@ -51,7 +51,7 @@ const INFO = {
   planDatei: "„Planung speichern“ lädt eine JSON-Datei herunter mit allem, was du im Planer eingegeben und angepasst hast: Konfiguration, Angreifer mit Truppenübersichten, Häkchen, AG-Zahlen, AG-Pala, Offs an/aus, Zeiträume, Ziele mit Zuordnung, Fakeziele und Fakelisten, gewürfelte Variante. „Planung laden …“ liest so eine Datei (sie bleibt auf deinem Rechner, nichts wird hochgeladen), zeigt, was drin ist, und ersetzt nach Bestätigung die aktuelle Planung; danach „Berechnen“. Weltdaten und die Uhrzeit kommen beim Rechnen frisch dazu, der Plan kann sich deshalb leicht ändern, etwa wenn Abschickzeiten inzwischen vorbei sind oder ein Ziel den Besitzer gewechselt hat. Die Datei enthält die Truppenübersichten der Spieler: nur an Leute geben, die sie sehen dürfen. Ohne Datei merkt sich derselbe Browser die Planung ohnehin, auch nach dem Schließen. „Neuer Plan“ leert alles für einen frischen Plan: Angreifer, Ziele, Fakeziele, Zeiträume und Ergebnis; die Konfiguration bleibt, auf Wunsch auch sie auf Standardwerte. Direkt danach holt „rückgängig“ den alten Plan zurück, solange die Seite offen bleibt.",
   fakeSoll: "Fakes eines Spielers aufstocken: Gesamtzahl eintragen, „Fakes aufstocken“ rechnet neu. Die zusätzlichen Fakes kommen aus seinen Dörfern, reihum, auf die Fakeziele (auch Stammesmitglieder) mit den wenigsten Fakes, auch über „Fakes je Dorf“ hinaus, nie zweimal dasselbe Ziel aus einem Dorf, und nur in seinen Abschicksitzungen (mit 10 Minuten Rand) wie alle Fakes. „Fakes aus einem eigenen Dorf höchstens“ wird für ihn so weit angehoben, wie die Zahl es braucht. Grenzen: Katapulte oder Rammen und Späher in seinen Dörfern, Zahl der Fakeziele, Platz in seinen Sitzungen; reicht es nicht, steht die erreichte Zahl daneben und in den Hinweisen. ↺ rechnet wieder ohne Aufstocken. „Fakes reduzieren“ (13.11.2026) macht das Gegenteil: höchstens so viele Fakes für diesen Spieler. Zuerst fallen ganze zusätzliche Fake-Sitzungen weg (eine Weckzeit weniger), dann je ein Fake auf den Zielen mit den meisten Fakes, bei gleich vielen aus seinem Dorf mit den meisten Fakes; den letzten Fake eines Ziels nimmt der Planer erst, wenn kein Ziel mehr zwei hat. 0 heißt: keine Fakes für ihn. ↺ rechnet wieder ohne Reduzieren. Die Zahl wird mit der Planung gespeichert.",
   offListe: "Für Spieler, von denen du keine Truppenübersicht hast: die Dörfer, aus denen er Offs schickt, als Koordinaten einfügen (eine Truppenübersicht ist dann nicht nötig, beides zusammen geht auch). Jedes Dorf schickt eine Standard-Off: alle Äxte, alle leichten Kavalleristen, alle Rammen und einen Späher. Geplant wird mit einer vollen Off (Laufzeit der Rammen), nur als Off, ohne AGs und ohne Fakes. „all“ bei Axt, LKav und Rammen steht nur im Export für DS Workbench: diese Zeilen in DS-Ultimate über den Workbench-Import einlesen, DS-Ultimate übernimmt den Text in den Link zum Versammlungsplatz. Der DS-Ultimate-JSON nimmt beim Import nur Zahlen, dort stehen 0 (mit „all“ scheiterte der ganze Import). Ob das Spiel aus „all“ alle Truppen macht, ist nicht geprüft: bitte an einem Befehl testen. DS Workbench selbst erwartet Zahlen. Steht ein Dorf auch in der Truppenübersicht, gelten dort die Truppen der Übersicht.",
-  agListe: "Für Listen wie „in diesen Dörfern baue ich je 4 AGs“: Koordinaten einfügen, Zahl wählen, übernehmen. Die Zahl ist die AG-Zahl im Dorf insgesamt, wie wenn du sie in der Dorfliste von Hand einträgst; die Dorfliste zeigt dann „Übersicht N, noch M bauen“, ↺ setzt einzeln zurück. Steht in der Übersicht schon so viel oder mehr, gilt die Übersicht. Die Dörfer müssen in seiner Truppenübersicht stehen; was dort fehlt, wird mit Koordinaten genannt.",
+  agListe: "Für Listen wie „in diesen Dörfern baue ich je 4 AGs“: Koordinaten einfügen, Zahl wählen, übernehmen. Die Zahl ist die AG-Zahl im Dorf insgesamt, wie wenn du sie in der Dorfliste von Hand einträgst; die Dorfliste zeigt dann „Übersicht N, noch M bauen“, „zurücksetzen“ nimmt einzeln wieder die Zahl der Übersicht. Steht in der Übersicht schon so viel oder mehr, gilt die Übersicht. Die Dörfer müssen in seiner Truppenübersicht stehen; was dort fehlt, wird mit Koordinaten genannt.",
   zielFuer: "Mit einem Angreifer gewählt gehören alle Dörfer aus der Liste (oder alle Dörfer des Spielers) ihm als AG-Ziele, auch die schon vorhandenen; die Verteilung springt auf „je Angreifer eigene Ziele“. Bei Off-Zielen bekommen sie nur Offs dieses Spielers. „automatisch“: wie bisher, der Planer verteilt.",
   jeRammen: "Gilt nur für diesen Spieler: so viele Rammen darf ein Fake höchstens enthalten (leer: 1, 0: keine). Katapulte gehen immer vor: eine Ramme ist die langsamste Einheit nur, wenn im Dorf kein Katapult frei ist, und aufgefüllt wird mit Rammen erst, wenn Katapulte und Späher nicht reichen. Jeder Fake hat mindestens einen Späher.",
   jeFake: "Gilt nur für diesen Spieler. „Höchstens N je eigenem Dorf“: jedes seiner Dörfer schickt höchstens N Fakes, etwa bei wenig Katapulten (bei „Fakes zählen je Herkunftsdorf“ genau N, soweit Truppen reichen). „N je Fakeziel“: dieser Spieler schickt N Fakes auf jedes Fakeziel, zusätzlich zu den Fakes der übrigen Spieler nach „Fakes je Dorf“ oben. Fakes bleiben Richtwert: was in keine Abschicksitzung passt, entfällt.",
@@ -102,7 +102,7 @@ const FELDER = [
 /* ---------- Zustand ---------- */
 const leererZeitraum = () => ({vonDatum: "", vonZeit: "", bisDatum: "", bisZeit: ""});
 const neuerAngreifer = () => ({text: "", rollen: {off: true, ag: true, fake: true}, auswahlText: "", fen: [leererZeitraum()], nobles: {}, useOff: {},
-                               cleanModus: "", cleanN: "", fakeModus: "", fakeN: "", rammenMax: "", eigeneStark: false, pala: {}, offListe: ""});
+                               cleanModus: "", cleanN: "", fakeModus: "", fakeN: "", rammenMax: "", eigeneStark: false, pala: {}, offListe: "", agAus: {}});
 let S = {cfg: Object.assign({}, K.CFG_DEFAULT), seed: 1, atts: [neuerAngreifer()], ziele: [], offZiele: [], fakeHaupt: [], fakeN: {}, zart: "ag", zmodus: "auto",
          ank: leererZeitraum(), ankListe: [], fen: [leererZeitraum()], fakeAus: [], fakeText: "", extraAus: [], extraEin: [], wahlKnapp: null, hilfe: false};
 /* Gespeicherte Stände aus der Zeit der Textfelder (ankunft, fenster, fensterText) in die getrennten Felder übernehmen. */
@@ -330,7 +330,9 @@ function analysieren(i) {
   return ANALYSE[i];
 }
 const offEingeplant = (a, d) => a.useOff[d.xy] != null ? a.useOff[d.xy] : (d.c.isOff || d.c.knapp);
-const agZahl = (a, d) => d.vorlage ? 0 : a.nobles[d.xy] != null ? a.nobles[d.xy] : d.units.snob;   // Standard-Off: keine AGs
+const agRoh = (a, d) => d.vorlage ? 0 : a.nobles[d.xy] != null ? a.nobles[d.xy] : d.units.snob;   // Standard-Off: keine AGs
+// Dorf abgewählt (Dennis 02.12.2026 17:56): alle AGs dieses Dorfs bleiben draußen, die Zahl bleibt stehen
+const agZahl = (a, d) => a.agAus && a.agAus[d.xy] ? 0 : agRoh(a, d);
 
 function attBlock(i) {
   const a = S.atts[i];
@@ -497,11 +499,18 @@ function attAnalyse(i) {
       (mehr > 0 ? ", zusammen " + mehr + " AGs mehr (noch zu bauen)" : mehr < 0 ? ", zusammen " + (-mehr) + " AGs weniger" : "") + ": " +
       hand.slice(0, 6).map(d => d.name + " " + a.nobles[d.xy] + " statt " + d.units.snob).join(", ") + (hand.length > 6 ? " …" : ""), "agHand"]);
   }
+  const agWeg = A.dorfer.filter(d => !d.vorlage && a.agAus && a.agAus[d.xy]);
+  if (agWeg.length) {
+    const n = agWeg.reduce((x, d) => x + agRoh(a, d), 0);
+    meld.push(["warn", agWeg.length + (agWeg.length === 1 ? " Dorf" : " Dörfer") + " ohne AGs eingeplant (" + n + " AGs bleiben draußen): " +
+      agWeg.slice(0, 6).map(d => d.name).join(", ") + (agWeg.length > 6 ? " …" : ""), "agWeg"]);
+  }
   if (meld.length) {
     const ul = el("ul", "ap-list");
     meld.forEach(([c, t, art]) => {
       const li = el("li", c, t);
       if (art === "agHand") li.append(" ", knopf("alle auf die Übersicht zurücksetzen", () => { hand.forEach(d => { delete a.nobles[d.xy]; }); attAnalyse(i); geaendert(); }, "tw"));
+      if (art === "agWeg") li.append(" ", knopf("alle wieder einplanen", () => { agWeg.forEach(d => { delete a.agAus[d.xy]; }); attAnalyse(i); geaendert(); }, "tw"));
       ul.append(li);
     });
     box.append(ul);
@@ -521,8 +530,20 @@ function attAnalyse(i) {
     }
     cOff.title = "als Off einplanen";
     cOff.addEventListener("change", () => { a.useOff[d.xy] = cOff.checked; sv(cOff, cOff.checked ? 1 : 0); geaendert(true); });
-    const nAG = el("input", "ap-n"); nAG.type = "number"; nAG.min = 0; nAG.max = 99; nAG.value = agZahl(a, d);
+    const nAG = el("input", "ap-n"); nAG.type = "number"; nAG.min = 0; nAG.max = 99; nAG.value = agRoh(a, d);
     nAG.title = "AGs, die bis zum Abschicken im Dorf stehen";
+    // Häkchen vor der Zahl (Dennis 02.12.2026 17:56): aus heißt, alle AGs dieses Dorfs bleiben draußen
+    const weg = !!(a.agAus && a.agAus[d.xy]);
+    const cAG = el("input"); cAG.type = "checkbox"; cAG.checked = !weg;
+    cAG.title = "AGs aus diesem Dorf einplanen; aus: alle AGs dieses Dorfs bleiben draußen";
+    cAG.setAttribute("aria-label", "AGs aus " + d.name + " einplanen");
+    cAG.style.visibility = agRoh(a, d) > 0 || weg ? "" : "hidden";
+    nAG.disabled = weg;
+    cAG.addEventListener("change", () => {
+      if (!a.agAus) a.agAus = {};
+      if (cAG.checked) delete a.agAus[d.xy]; else a.agAus[d.xy] = true;
+      attAnalyse(i); geaendert();
+    });
     // von Hand abweichend von der Übersicht: markiert, mit Hinweis „noch N bauen“ und Zurücksetzen (Dennis 12.11.2026)
     const agZelle = el("span", "ap-agzelle"), agInfo = el("span", "ap-note");
     const agMarkieren = () => {
@@ -532,12 +553,17 @@ function attAnalyse(i) {
       if (!h) return;
       const diff = a.nobles[d.xy] - d.units.snob;
       agInfo.append(" Übersicht " + d.units.snob + (diff > 0 ? ", noch " + diff + " bauen " : " "));
-      const r = knopf("↺", () => { delete a.nobles[d.xy]; nAG.value = d.units.snob; sv(nAG, d.units.snob); agMarkieren(); attAnalyse(i); geaendert(); }, "tw");
-      r.title = "auf die Übersicht zurücksetzen (" + d.units.snob + ")";
+      const r = knopf("zurücksetzen", () => { delete a.nobles[d.xy]; nAG.value = d.units.snob; sv(nAG, d.units.snob); agMarkieren(); attAnalyse(i); geaendert(); }, "tw ap-klein");
+      r.title = "AG-Zahl wieder aus der Übersicht nehmen (" + d.units.snob + ")";
       agInfo.append(r);
     };
-    nAG.addEventListener("input", () => { const v = parseInt(nAG.value, 10); a.nobles[d.xy] = isNaN(v) ? 0 : Math.max(0, v); sv(nAG, a.nobles[d.xy]); agMarkieren(); geaendert(); });
-    agZelle.append(nAG, agInfo);
+    nAG.addEventListener("input", () => {
+      const v = parseInt(nAG.value, 10); a.nobles[d.xy] = isNaN(v) ? 0 : Math.max(0, v); sv(nAG, a.nobles[d.xy]);
+      cAG.style.visibility = a.nobles[d.xy] > 0 || weg ? "" : "hidden";
+      agMarkieren(); geaendert();
+    });
+    agZelle.append(cAG, nAG, agInfo);
+    if (weg) agZelle.classList.add("ap-agweg");
     agMarkieren();
     // Zustimmungs-Paladin im Dorf (Dennis 12.11.2026): vom Spieler festgelegt, steht im Dorf und läuft nicht mit; jeder ganze
     // Train aus diesem Dorf braucht dann nur 3 AGs
@@ -566,7 +592,7 @@ function attAnalyse(i) {
   tab.tHead.addEventListener("click", merken);
   tab.tHead.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") merken(); });
   sc.append(tab);
-  det.append(sm, el("p", "ap-note", "„Off“: als Off einplanen (vorausgewählt: Offs und knappe Offs). „AGs“: Anzahl, die bis zum Abschicken im Dorf steht, gezielt je Dorf anpassen. „AG-Pala“: Zustimmungs-Paladin steht in diesem Dorf (du legst fest, wo; er bleibt dort und läuft nicht mit), dann schickt das Dorf 3er-Trains, weil 3 AGs reichen. Nur bei ganzen Trains."), sc);
+  det.append(sm, el("p", "ap-note", "„Off“: als Off einplanen (vorausgewählt: Offs und knappe Offs). „AGs“: Häkchen aus nimmt alle AGs dieses Dorfs aus dem Plan; die Zahl ist die Anzahl, die bis zum Abschicken im Dorf steht, gezielt je Dorf anpassen. „AG-Pala“: Zustimmungs-Paladin steht in diesem Dorf (du legst fest, wo; er bleibt dort und läuft nicht mit), dann schickt das Dorf 3er-Trains, weil 3 AGs reichen. Nur bei ganzen Trains."), sc);
   if (A.dorfer.length <= 80) det.open = true;
   box.append(det);
   out.replaceChildren(box);
