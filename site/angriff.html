@@ -12,6 +12,10 @@
   .ap-gruppe{border:1px solid var(--edge-soft); border-radius:var(--radius); padding:6px 12px 12px; margin:0; min-width:0}
   .ap-gruppe legend{font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; font-weight:700; color:var(--accent); padding:0 6px}
   .ap-f.ap-aus{opacity:.45}
+  /* „Ohne Fakes planen“ (02.12.2026): Fake-Knöpfe gedämpft */
+  .ap-fake-aus{opacity:.45}
+  [data-fake-sperre]{cursor:not-allowed}
+  label:has(> input[data-fake-sperre]){opacity:.45; cursor:not-allowed}
   .ap-f{display:grid; gap:3px; align-content:start}
   .ap-f .lab{display:flex; align-items:center; gap:6px; font-size:10px; letter-spacing:.1em; text-transform:uppercase;
     color:var(--muted); font-weight:700}

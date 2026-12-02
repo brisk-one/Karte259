@@ -232,7 +232,18 @@ function cfgBauen() {
     } else if (F.t === "chk" || F.t === "chkNum") {
       const l = el("label"), c = el("input");
       c.type = "checkbox"; c.checked = !!S.cfg[F.k];
-      c.addEventListener("change", () => { S.cfg[F.k] = c.checked; if (F.k === "ohne_fakes") fakeGruppeAnwenden(); geaendert(); });
+      c.addEventListener("change", () => {
+        S.cfg[F.k] = c.checked;
+        if (F.k === "ohne_fakes") {
+          fakeGruppeAnwenden();
+          // „Hinzufügen als Fakeziele“ ist dann gesperrt: auf AG- oder Off-Ziele umstellen
+          if (c.checked && S.zart === "fake") {
+            S.zart = S.offZiele.length && !S.ziele.length ? "off" : "ag";
+            document.querySelectorAll('input[name="zart"]').forEach(x => { x.checked = x.value === S.zart; });
+          }
+        }
+        geaendert();
+      });
       l.append(c, el("span", null, "an"));
       ctl.append(l);
       if (F.t === "chkNum") num(F.n, F.u, F.f, F.min, F.max);
@@ -331,6 +342,7 @@ function attBlock(i) {
   [["off", "Offs"], ["ag", "AGs"], ["fake", "Fakes"]].forEach(([k, t]) => {
     const l = el("label"), c = el("input");
     c.type = "checkbox"; c.checked = a.rollen[k] !== false;
+    if (k === "fake") c.dataset.fake = "1";
     c.addEventListener("change", () => { a.rollen[k] = c.checked; geaendert(); });
     l.append(c, el("span", null, t));
     rollen.append(l);
@@ -375,6 +387,7 @@ function attBlock(i) {
     n.value = a[nKey] == null ? "" : a[nKey]; n.disabled = !sel.value;
     sel.addEventListener("change", () => { a[key] = sel.value; n.disabled = !sel.value; if (sel.value && n.value === "") { n.value = 1; a[nKey] = 1; } geaendert(); });
     n.addEventListener("input", () => { a[nKey] = n.value; geaendert(); });
+    if (key === "fakeModus") { sel.dataset.fake = "1"; n.dataset.fake = "1"; }
     l.append(sel, n);
     eigen.append(l, infoKnopf(info));
   };
@@ -383,7 +396,7 @@ function attBlock(i) {
   // Rammen je Fake höchstens, je Spieler (Dennis 10.11.2026 01:17); leer: 1
   const lr = el("label"); lr.append(el("span", "ap-note", "Rammen je Fake höchstens"));
   const rn = el("input"); rn.type = "number"; rn.min = 0; rn.max = 1000; rn.className = "ap-n"; rn.style.width = "4em"; rn.placeholder = "1";
-  rn.value = a.rammenMax == null ? "" : a.rammenMax; rn.setAttribute("aria-label", "Rammen je Fake höchstens für diesen Spieler");
+  rn.value = a.rammenMax == null ? "" : a.rammenMax; rn.setAttribute("aria-label", "Rammen je Fake höchstens für diesen Spieler"); rn.dataset.fake = "1";
   rn.addEventListener("input", () => { a.rammenMax = rn.value; geaendert(true); });
   lr.append(rn); eigen.append(lr, infoKnopf("jeRammen"));
   // eigene AG-Ziele stark (Dennis 12.11.2026 22:05): Offs unter sich, kaum fremde Offs vor seinen AGs
@@ -443,6 +456,7 @@ function attsBauen() {
   ANALYSE.length = S.atts.length;
   fensterJeBauen();
   S.atts.forEach((a, i) => { box.append(attBlock(i)); attAnalyse(i); });
+  fakeSperreAnwenden();
 }
 function attAnalyse(i) {
   const out = $("att-out-" + i);
@@ -721,6 +735,7 @@ function fakeZieleBauen() {
   const sc = el("div", "ap-scroll");
   sc.append(table([["Koord.", "num"], ["Dorf"], ["Besitzer"], ["Punkte", "num", true], ["Fakes", null, true], ["im Plan", "num", true], [""]], rows));
   tabelleErsetzen(box, sc);
+  fakeSperreAnwenden();
 }
 function zieleBauen() {
   const box = $("ziel-tab");
@@ -955,6 +970,7 @@ function zeitraumListe(box, zeilen, fn, opt) {
           c.setAttribute("aria-label", t + " in " + (opt.name || "Zeitraum") + " " + (i + 1));
           if (k === "oa" && z.taeglich) { c.disabled = true; lab.title = "„jeden Tag“ gilt nur für Fakes"; }
           if (k === "taeglich") lab.title = "Nur die Uhrzeit zählt, an jedem Tag; nur für Fakes";
+          if (k === "fake" || k === "taeglich") c.dataset.fake = "1";
           c.addEventListener("change", () => {
             z[k] = c.checked;
             if (k === "taeglich") { if (c.checked) z.oa = false; zeichnen(); }
@@ -1034,6 +1050,7 @@ function zeitFelderBauen() {
   zeitraumListe($("ankunft-felder"), S.ankListe, () => { ankSync(); geaendert(true); }, {ms: true, haken: "ankunft"});
   zeitraumListe($("fenster-felder"), S.fen, () => { S.atts.forEach((a, i) => attAnalyse(i)); geaendert(true); },
     {haken: "abschick", name: "Abschickzeitraum"});
+  fakeSperreAnwenden();
 }
 function zeitenBauen() {
   ankSync();
@@ -1664,7 +1681,27 @@ function geaendert(leise) {
   if (!leise) { zieleBauen(); }
   zeitenBauen();
   fakesBauen();
+  fakeSperreAnwenden();
   if (ERG) { clearTimeout(rechenTimer); $("calc-hint").textContent = "Eingaben geändert, neu berechnen"; }
+}
+/* „Ohne Fakes planen“ an (Dennis 02.12.2026 17:48): alle Fake-Knöpfe in Angreifern, Zielen, Zeiträumen und Abschnitt 6
+   gesperrt und gedämpft. Gesperrt wird nur, was nicht schon aus anderem Grund aus ist (data-fake-sperre), und nur das
+   wird beim Ausschalten wieder frei. Werte bleiben unverändert. */
+const FAKE_BEREICHE = ["#fakeziel-alle", "#fakeziel-spieler", "#fakeziel-tab", "#fakeziel-leer", 'section[aria-labelledby="h-fake"] .body', "#fake-karte"];
+function fakeSperreAnwenden() {
+  const aus = !!S.cfg.ohne_fakes, titel = "„Ohne Fakes planen“ ist an (Abschnitt 1, Fakes)";
+  const ctl = new Set(document.querySelectorAll('#planer [data-fake], input[name="zart"][value="fake"]'));
+  FAKE_BEREICHE.forEach(q => document.querySelectorAll(q).forEach(b => {
+    if (b.matches("input, select, textarea, button")) ctl.add(b);
+    b.querySelectorAll("input, select, textarea, button").forEach(x => { if (!x.classList.contains("ap-i")) ctl.add(x); });
+  }));
+  ctl.forEach(x => {
+    if (aus && !x.disabled) { x.disabled = true; x.dataset.fakeSperre = "1"; x.title = titel; }
+    else if (!aus && x.dataset.fakeSperre) { x.disabled = false; delete x.dataset.fakeSperre; if (x.title === titel) x.title = ""; }
+  });
+  FAKE_BEREICHE.concat(["#fakeziel-zahl"]).forEach(q => document.querySelectorAll(q).forEach(b => b.classList.toggle("ap-fake-aus", aus)));
+  const h = $("fake-hint");
+  if (h) h.dataset.ohneFakes = aus ? "1" : "";
 }
 
 /* ---------- Karte: Auswahl übernehmen ---------- */
