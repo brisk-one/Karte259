@@ -25,7 +25,7 @@ const INFO = {
   growth: "Wie viele BH und Rammen eine Off je Tag bis zum ersten Abschickzeitraum dazugewinnt. Damit werden knappe Offs vorausgewählt, die bis dahin den Richtwert schaffen. Jede knappe Off lässt sich auch von Hand ein- oder auswählen.",
   ankunft_spanne_h: "Alle AG- und Off-Ziele eines Spielers sollen möglichst innerhalb dieser Spanne ankommen, z. B. bei 2 h alle Angriffe auf einen Spieler zwischen 14 und 16 Uhr, damit er zwischen den Einschlägen nicht umschichten kann. Zählt beim Bündeln gleich viel wie wenige Abschicksitzungen (eine Stunde zu breit wiegt wie eine Sitzung), aber hinter den Abschickzeiträumen: gibst du enge Abschickzeiträume an, gehen die vor. Bei mehreren Ankunftszeiträumen legt der Planer die Ziele eines Spielers möglichst in denselben. 0: Ankunft je Spieler egal. Nicht bei der Rangfolge „kurze Laufzeiten vor Bündeln“.",
   clean_max: "Höchstzahl der Clean-Offs je AG-Ziel, die zusätzlichen freien Offs eingerechnet (Spalte „Clean-Offs“ bei den AG-Zielen; die Off im AG-Train zählt nicht mit). Bei 3 bekommt kein Ziel eine vierte; was dann frei bleibt, steht in der Bilanz als freie Off mit Grund „Höchstzahl“. Nie unter „Clean-Offs je AG-Ziel“. 0: keine Grenze (bis 03.12.2026 immer so). Dieselbe Einstellung steht auch direkt über der Tabelle „AG-Ziele“ im Ergebnis.",
-  clean_pflicht: "Ohne Häkchen bekommt bei zu wenigen Offs jedes Ziel mindestens eine Clean-Off, und eine volle Off im AG-Train (Off splitten) zählt als zweite. Mit Häkchen hat jedes geadelte Ziel die volle Zahl Clean-Offs von oben, die Off im Train zählt nicht mit; reichen die Offs dafür nicht, fallen Ziele weg und werden Fakeziele.",
+  clean_pflicht: "Mit Häkchen hat jedes geadelte Ziel die volle Zahl Clean-Offs von oben, die Off im AG-Train zählt nicht mit; reichen die Offs dafür nicht, fallen Ziele weg und werden Fakeziele. Ohne Häkchen rechnet der Planer beide Varianten: kostet die volle Zahl kein Ziel, nimmt er sie von selbst, sonst fragt er (weniger Clean-Offs je Ziel, jedes mindestens eine, eine volle Off im AG-Train zählt dann als weitere, oder weniger Ziele).",
   clean_per_target: "So viele Offs schlagen vor dem Train ein und räumen das Ziel. Mindestens 1 ist Pflicht, üblich sind 2, später im Spiel 3. Reichen die Offs nicht, fragt der Planer, ob weniger Clean-Offs je Ziel oder weniger Ziele.",
   rest_offs: "Offs, die keine Clean-Off werden: bleiben frei oder gehen als echte Angriffe auf die Nicht-AG-Dörfer der Zielspieler.",
   gap_off_ag_ms: "Gilt für die Ankunft. Standard 200 ms: Off 08:00:10:000, erstes AG 08:00:10:200. Wer seine Off nicht so genau timen kann, stellt mehr ein.",
@@ -1447,6 +1447,8 @@ function besterPlan(liste, rf) {
   });
   return best || liste.find(r => r && r.fehler) || {fehler: "Keine Berechnung möglich"};
 }
+/** Geadelte Ziele mit weniger Clean-Offs als ihr Richtwert; die Off im AG-Train zählt nicht mit. */
+const unterVoll = r => (r.ziele || []).filter(z => z.geadelt && z.clean < z.soll);
 function rechnen() {
   const {fehler, input} = kernInput();
   const res = $("res");
@@ -1466,7 +1468,9 @@ function rechnen() {
     if (lauf !== RECHNEN_LAUF) return null;
     const a = besterPlan(la, rf);
     if (a.fehler) { res.replaceChildren(el("p", "ap-warn", a.fehler)); $("calc-hint").textContent = ""; return null; }
-    if (pflicht || !(a.knapp && a.knapp.unterRichtwert > 0)) return [a, null];
+    // Variante „weniger Ziele“ auch dann, wenn nur die Off im AG-Train ein Ziel auf den Richtwert bringt (Dennis 04.12.2026
+    // 00:51 „1c“): kostet sie kein Ziel, gilt sie von selbst, sonst fragt der Planer mit den Zahlen beider Varianten
+    if (pflicht || !(a.knapp && a.knapp.unterRichtwert > 0) && !unterVoll(a).length) return [a, null];
     return imHintergrund(seeds.map(seed => ({input: mit("weniger_ziele"), seed})), (f, n) => hinweis(" (Variante weniger Ziele)", f, n))
       .then(lb => [a, besterPlan(lb, rf)]);
   }).then(ab => {
@@ -1476,7 +1480,7 @@ function rechnen() {
     if (!b) S.wahlKnapp = null;
     // „weniger Ziele“ adelt genauso viele Ziele, alle mit vollem Richtwert: dann ist sie in jeder Hinsicht besser (Dennis
     // 03.12.2026 12:20: 13 Ziele mit 1 Clean-Off, obwohl es mit 2 genauso viele gewesen wären); umschaltbar wie immer
-    else if (b.stats.geadelt >= a.stats.geadelt && !b.knapp.unterRichtwert) { S.wahlKnapp = "weniger_ziele"; ERG.autoB = true; }
+    else if (b.stats.geadelt >= a.stats.geadelt && !unterVoll(b).length) { S.wahlKnapp = "weniger_ziele"; ERG.autoB = true; }
     zeigen();
     offZieleBauen(); fakeZieleBauen();          // Spalte „im Plan“
     ergSpeichern();
@@ -1620,11 +1624,15 @@ function zeigen() {
   if (b && S.wahlKnapp == null) {
     const w = el("div", "ap-wahl");
     const k = S.cfg.clean_per_target;
-    w.append(el("strong", null, "Zu wenige Offs für " + k + " Clean-Offs je Ziel. Wie willst du vorgehen?"));
+    const nurTrain = !(a.knapp && a.knapp.unterRichtwert > 0);
+    w.append(el("strong", null, (nurTrain ? "Für " + k + " Clean-Offs je Ziel ohne die Off im AG-Train reichen die Offs nicht für alle Ziele."
+      : "Zu wenige Offs für " + k + " Clean-Offs je Ziel.") + " Wie willst du vorgehen?"));
     const opts = el("div", "opts");
-    const unter = a.ziele.filter(z => z.geadelt && z.clean < k).length;
-    const b1 = el("button", "tw", "Weniger Clean-Offs je Ziel: " + a.stats.geadelt + " Ziele, davon " + unter + " mit weniger als " + k + " Clean-Offs (jedes mindestens eine)");
-    const b2 = el("button", "tw", "Weniger Ziele: " + b.stats.geadelt + " Ziele, alle mit " + k + " Clean-Offs; " + b.knapp.gestrichen + " Ziele fallen weg und werden Fakeziele");
+    const unter = a.ziele.filter(z => z.geadelt && z.clean < k), train = unter.filter(z => z.offImTrain).length;
+    const weg = Math.max(b.knapp.gestrichen, a.stats.geadelt - b.stats.geadelt);
+    const b1 = el("button", "tw", "Weniger Clean-Offs je Ziel: " + a.stats.geadelt + " Ziele, davon " + unter.length + " mit weniger als " + k + " Clean-Offs (jedes mindestens eine" +
+      (train ? "; bei " + train + " davon zählt die Off im AG-Train als weitere" : "") + ")");
+    const b2 = el("button", "tw", "Weniger Ziele: " + b.stats.geadelt + " Ziele, alle mit " + k + " Clean-Offs, die Off im AG-Train nicht mitgezählt; " + weg + (weg === 1 ? " Ziel fällt" : " Ziele fallen") + " weg und " + (weg === 1 ? "wird Fakeziel" : "werden Fakeziele"));
     [b1, b2].forEach((x, i) => { x.type = "button"; x.addEventListener("click", () => { S.wahlKnapp = i ? "weniger_ziele" : "weniger_offs"; speichern(); zeigen(); ergSpeichern(); }); });
     opts.append(b1, b2);
     w.append(opts);
@@ -1750,7 +1758,7 @@ function zeigen() {
   const pfL = el("label", "ap-note"), pfC = el("input");
   pfC.type = "checkbox"; pfC.checked = !!S.cfg.clean_pflicht;
   pfL.title = "Mit Häkchen hat jedes geadelte Ziel mindestens so viele Clean-Offs, die Off im AG-Train zählt nicht mit; reichen die Offs nicht, fallen Ziele weg. " +
-    "Ohne Häkchen ist die Zahl ein Richtwert: bei zu wenigen Offs fragt der Planer, und eine volle Off im AG-Train zählt als zweite Clean-Off.";
+    "Ohne Häkchen ist die Zahl ein Richtwert: kostet sie kein Ziel, gilt sie von selbst, sonst fragt der Planer (dann zählt bei „weniger Clean-Offs je Ziel“ eine volle Off im AG-Train als weitere).";
   pfL.append(pfC, " Pflicht, sonst weniger Ziele (Off im AG-Train zählt nicht)");
   const uebernehmen = () => {
     const mn = Math.max(1, Math.min(3, parseInt(minI.value, 10) || 1)), mx = Math.max(0, Math.min(20, parseInt(maxI.value, 10) || 0)), pf = pfC.checked;
