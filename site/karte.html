@@ -265,6 +265,7 @@ canvas{display:block; width:100%; height:100%; position:absolute; inset:0}
 .marks .mk{display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:2px 8px; padding:3px 6px 3px 8px;
   border:1px solid var(--edge-soft, var(--edge)); border-left:6px solid var(--mk); border-radius:var(--radius); background:var(--field, transparent)}
 .marks .mk.hervor{box-shadow:0 0 0 1px var(--mk) inset}
+.marks .mk .mk-nur{grid-column:1 / -1; font-size:11.5px; display:flex; align-items:center; gap:4px; cursor:pointer}
 .marks .mk input[type=color]{width:30px; height:22px; padding:0; border:1px solid var(--edge); border-radius:3px; background:none; cursor:pointer}
 .marks .mk .txt{display:flex; flex-direction:column; min-width:0; line-height:1.25}
 .marks .mk .nm{font-weight:700; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
@@ -478,7 +479,8 @@ canvas{display:block; width:100%; height:100%; position:absolute; inset:0}
       <label title="Kampfsymbole, Pfeile und Namen der Kämpfe ausblenden, damit sie beim Auswählen nicht im Weg sind"><input type="checkbox" id="aw-kaempfe"> Kämpfe ausblenden</label></div>
     <p class="aw-hilfe" id="aw-hilfe"></p>
     <div class="aw-zeile"><span class="aw-zahl" id="aw-zahl">0 Dörfer</span>
-      <button class="tw small" type="button" id="aw-mark" hidden title="Die Dörfer des gesuchten Spielers oder Stammes übernehmen, mit Grenze und Mindestpunkten darunter"></button></div>
+      <button class="tw small" type="button" id="aw-mark" hidden title="Die Dörfer des gesuchten Spielers oder Stammes übernehmen, mit Grenze und Mindestpunkten darunter"></button>
+      <button class="tw small" type="button" id="aw-undo" disabled title="Letzte Änderung der Auswahl rückgängig machen, etwa nach „Hervorgehobene übernehmen“; mehrmals klicken geht weiter zurück">↩ Rückgängig</button></div>
     <!-- Hervorgehobene an einer Trennlinie in zwei Gruppen teilen und ab einer Punktzahl übernehmen (Dennis 16.11.2026 20:49) -->
     <div class="aw-zeile" id="aw-filter" hidden><b>Trennlinie</b>
       <select class="sel" id="aw-trenn" aria-label="Trennlinie für die Hervorgehobenen" title="Teilt die hervorgehobenen Dörfer an einer Linie in zwei Gruppen zum Kopieren">
@@ -582,7 +584,12 @@ const TITEL_FELD={kill_def:"t_def", kill_att:"t_att", loot_res:"t_res", scavenge
 let undoStack=[];
 function pushUndo(fn){ undoStack.push(fn); if(undoStack.length>20) undoStack.shift(); updateUndoBtn(); }
 function doUndo(){ const fn=undoStack.pop(); updateUndoBtn(); if(fn) fn(); }
-function updateUndoBtn(){ const b=$("undo"); if(b) b.disabled=!undoStack.length; }
+function updateUndoBtn(){ const b=$("undo"); if(b) b.disabled=!undoStack.length; const a=$("aw-undo"); if(a) a.disabled=!undoStack.some(f=>f.auswahl); }
+/* Knopf „Rückgängig“ in der Dorfauswahl (Dennis 03.12.2026 11:55): nimmt die letzte Änderung der Auswahl zurück, auch wenn
+   danach etwas anderes auf der Karte geändert wurde (das bleibt) */
+function awUndo(){
+  for(let i=undoStack.length-1; i>=0; i--) if(undoStack[i].auswahl){ const fn=undoStack.splice(i,1)[0]; updateUndoBtn(); fn(); return; }
+}
 function readColors(){
   const cs=getComputedStyle(document.documentElement);
   const v=n=>cs.getPropertyValue(n).trim();
@@ -1928,7 +1935,7 @@ function addSpielerMark(pid, color){
 }
 /* Markierte Spieler und Stämme als eigene Kästen untereinander (Dennis 16.11.2026 20:28): links ein Farbstreifen,
    Farbwähler, Name, Dörfer und Punkte, ×. Spieler zuerst, sie sind hervorgehoben und gehen in „Hervorgehobene übernehmen“. */
-function markKasten(farbe, name, meta, setFarbe, entfernen, hervor){
+function markKasten(farbe, name, meta, setFarbe, entfernen, hervor, filter){
   const k=document.createElement("div"); k.className="mk"+(hervor? " hervor" : ""); k.style.setProperty("--mk", farbe);
   const inp=document.createElement("input"); inp.type="color"; inp.value=farbe; inp.title="Farbe für "+name;
   inp.setAttribute("aria-label", "Farbe für "+name);
@@ -1942,6 +1949,16 @@ function markKasten(farbe, name, meta, setFarbe, entfernen, hervor){
   del.title=name+" entfernen"; del.setAttribute("aria-label", name+" entfernen");
   del.addEventListener("click", entfernen);
   k.append(inp, t, del);
+  // nur in der Dorfauswahl: „nur diese“ (Dennis 03.12.2026 11:56)
+  if(filter && AW.aktiv){
+    const lb=document.createElement("label"), c=document.createElement("input");
+    lb.className="mk-nur"; c.type="checkbox"; c.checked=filter.an();
+    lb.title="Beim Auswählen mit Rechteck, Lasso oder Klick nur Dörfer von "+name+" (und anderen Einträgen mit Häkchen) nehmen";
+    c.setAttribute("aria-label", "nur "+name+" auswählen");
+    c.addEventListener("change", ()=>{ filter.setzen(c.checked); awSpeichern(); renderAuswahl(); drawOverlay(); });
+    lb.append(c, document.createTextNode(" nur diese auswählen"));
+    k.appendChild(lb);
+  }
   return k;
 }
 function renderMarks(){
@@ -1956,8 +1973,9 @@ function renderMarks(){
       const name=P.rows[r][pIdx.name], st=allyOf && allyOf[r]? (tagOf.get(allyOf[r])||"") : "ohne Stamm";
       g.appendChild(markKasten(color, name, st+" · "+nf.format(pCount? pCount[r] : 0)+" Dörfer · "+nf.format(P.rows[r][pIdx.points])+" P.",
         c=>spielerMarks.set(pid, c),
-        ()=>{ const vorher=spielerMarks.get(pid); spielerMarks.delete(pid); neuMalen();
-              pushUndo(()=>{ spielerMarks.set(pid, vorher); neuMalen(); }); }, true));
+        ()=>{ const vorher=spielerMarks.get(pid); spielerMarks.delete(pid); AW.filterSp.delete(pid); neuMalen();
+              pushUndo(()=>{ spielerMarks.set(pid, vorher); neuMalen(); }); }, true,
+        {an:()=>AW.filterSp.has(pid), setzen:x=>{ if(x) AW.filterSp.add(pid); else AW.filterSp.delete(pid); }}));
     }
   }
   if(marks.size){
@@ -1967,8 +1985,9 @@ function renderMarks(){
       g.appendChild(markKasten(color, tag, (a? nf.format(a[4])+" Dörfer" : "")+(markAlly && markAlly.id===id? " · hervorgehoben" : ""),
         c=>marks.set(id, c),
         ()=>{ const vorher=marks.get(id), warAlly=markAlly && markAlly.id===id? markAlly : null;
-              marks.delete(id); if(warAlly) markAlly=null; neuMalen();
-              pushUndo(()=>{ marks.set(id, vorher); if(warAlly) markAlly=warAlly; neuMalen(); }); }, !!(markAlly && markAlly.id===id)));
+              marks.delete(id); AW.filterSt.delete(id); if(warAlly) markAlly=null; neuMalen();
+              pushUndo(()=>{ marks.set(id, vorher); if(warAlly) markAlly=warAlly; neuMalen(); }); }, !!(markAlly && markAlly.id===id),
+        {an:()=>AW.filterSt.has(id), setzen:x=>{ if(x) AW.filterSt.add(id); else AW.filterSt.delete(id); }}));
     }
   }
   sucheKnopf();
@@ -2500,7 +2519,7 @@ $("q").addEventListener("keydown", e=>{ if(e.key==="Escape") $("sugg").hidden=tr
 const AW_PLANER="k259-angriff-auswahl", AW_ENTWURF="k259-karte-auswahl";
 const AW={aktiv:false, ziel:null, fuer:"", werkzeug:"rechteck", wirkung:"add", nurSpieler:true, sel:new Set(),
           zug:null, vorschau:null, panKnopf:false, mitte:null, markRef:undefined, markN:0, eingeklappt:false, kaempfeAus:false,
-          trenn:"", markWert:null, markPunkte:0,
+          trenn:"", markWert:null, markPunkte:0, filterSp:new Set(), filterSt:new Set(),
           start:false, startZiel:null, startFuer:""};
 const AW_HILFE={
   klick:"Klick wählt ein Dorf an oder ab, Ziehen verschiebt die Karte.",
@@ -2510,6 +2529,11 @@ const AW_HILFE={
 const awKey = i => vx[i]*1000+vy[i];
 const awDoerfer = n => n===1? "1 Dorf" : nf.format(n)+" Dörfer";
 const awErlaubt = i => !AW.nurSpieler || vp[i]>=0;
+/* „nur diese“ an markierten Spielern und Stämmen (Dennis 03.12.2026 11:56): ist ein Häkchen gesetzt, nehmen Rechteck, Lasso und
+   Klick beim Hinzufügen nur Dörfer dieser Spieler und Stämme; Entfernen bleibt frei */
+const awFilterAn = () => AW.filterSp.size>0 || AW.filterSt.size>0;
+const awFilterOk = i => { if(!awFilterAn()) return true; const p=vp[i]; if(p<0) return false;
+  return AW.filterSp.has(P.rows[p][pIdx.id]) || (allyOf && AW.filterSt.has(allyOf[p])); };
 /* Hervorgehobene ab einer Punktzahl übernehmen und an einer Trennlinie in zwei Gruppen teilen (Dennis 16.11.2026 20:49, statt
    der vier Richtungen von 19:59). Trennlinie bei X = w: links x ≤ w, rechts x ≥ w+1; bei Y = w: oben y ≤ w, unten y ≥ w+1
    (Y wächst nach unten). Die Linie liegt zwischen w und w+1. */
@@ -2535,7 +2559,7 @@ function awTitel(){
 function awSpeichern(){
   try{ sessionStorage.setItem(AW_ENTWURF, JSON.stringify({ziel:AW.ziel, keys:[...AW.sel], werkzeug:AW.werkzeug,
     wirkung:AW.wirkung, nurSpieler:AW.nurSpieler, kaempfeAus:AW.kaempfeAus,
-    trenn:AW.trenn, markWert:AW.markWert, markPunkte:AW.markPunkte})); }catch(e){ /* ohne Speicher nur für diesen Besuch */ }
+    trenn:AW.trenn, markWert:AW.markWert, markPunkte:AW.markPunkte, filterSp:[...AW.filterSp], filterSt:[...AW.filterSt]})); }catch(e){ /* ohne Speicher nur für diesen Besuch */ }
 }
 function awStart(ziel, fuer){
   if(!zusatzFrei()){ ziel=null; fuer=""; }            // ohne freigeschalteten Angriffsplaner nur Auswahl und Kopieren
@@ -2550,6 +2574,8 @@ function awStart(ziel, fuer){
     else if(["xl", "xr", "yo", "yu"].includes(d.markGrenze)) AW.trenn=d.markGrenze[0];       // Entwurf von 19:59
     if(d.markWert==null || (Number.isInteger(d.markWert) && d.markWert>=0 && d.markWert<=999)) AW.markWert=d.markWert;
     if(Number.isFinite(d.markPunkte) && d.markPunkte>=0) AW.markPunkte=d.markPunkte;
+    AW.filterSp=new Set((Array.isArray(d.filterSp)? d.filterSp : []).filter(x=>spielerMarks.has(x)));
+    AW.filterSt=new Set((Array.isArray(d.filterSt)? d.filterSt : []).filter(x=>marks.has(x)));
     // Entwurf nur zum selben Ziel wiederherstellen, etwa nach dem Neuladen der Seite
     if(d.ziel===AW.ziel && Array.isArray(d.keys)) d.keys.forEach(k=>{ if(byXY.has(k)) AW.sel.add(k); });
   }
@@ -2561,7 +2587,7 @@ function awStart(ziel, fuer){
   // gespeicherte Wahl zu ändern; beim Beenden wieder aufklappen
   AW.eingeklappt = innerWidth<=900 && !$("einst").hidden;
   if(AW.eingeklappt) setLeiste(false, false);
-  awSpeichern(); renderAuswahl(); draw(); saveUrl();
+  awSpeichern(); renderMarks(); renderAuswahl(); draw(); saveUrl();
 }
 function awEnde(){
   if(!AW.aktiv) return;
@@ -2572,6 +2598,7 @@ function awEnde(){
   wrap.classList.remove("aw-zug");
   // Rückgängig-Schritte der Auswahl gehören zum Modus, ohne ihn würden sie unsichtbar wirken
   undoStack=undoStack.filter(f=>!f.auswahl); updateUndoBtn();
+  renderMarks();
   draw(); saveUrl();
 }
 function awHinweis(t){
@@ -2592,6 +2619,7 @@ function awKlick(i){
   const k=awKey(i), neu=new Set(AW.sel);
   if(neu.has(k)) neu.delete(k);
   else if(!awErlaubt(i)){ awHinweis("Barbarendorf: „nur Spielerdörfer“ ist eingeschaltet."); return; }
+  else if(!awFilterOk(i)){ awHinweis("Nicht dabei: bei den markierten Spielern und Stämmen ist „nur diese“ gesetzt."); return; }
   else neu.add(k);
   awAendern(neu);
 }
@@ -2606,7 +2634,7 @@ function awImRechteck(a, b, alle){
   const x0=Math.min(a[0],b[0]), x1=Math.max(a[0],b[0]), y0=Math.min(a[1],b[1]), y1=Math.max(a[1],b[1]), out=[];
   for(let i=0;i<N;i++){
     const x=vx[i]+0.5, y=vy[i]+0.5;
-    if(x>=x0 && x<=x1 && y>=y0 && y<=y1 && (alle || awErlaubt(i))) out.push(i);
+    if(x>=x0 && x<=x1 && y>=y0 && y<=y1 && (alle || (awErlaubt(i) && awFilterOk(i)))) out.push(i);
   }
   return out;
 }
@@ -2618,7 +2646,7 @@ function awImLasso(poly, alle){
   const out=[];
   for(let i=0;i<N;i++){
     const x=vx[i]+0.5, y=vy[i]+0.5;
-    if(x<x0 || x>x1 || y<y0 || y>y1 || !(alle || awErlaubt(i))) continue;
+    if(x<x0 || x>x1 || y<y0 || y>y1 || !(alle || (awErlaubt(i) && awFilterOk(i)))) continue;
     let innen=false;
     for(let a=0, b=poly.length-1; a<poly.length; b=a++){
       const [xa,ya]=poly[a], [xb,yb]=poly[b];
@@ -2873,6 +2901,7 @@ $("aw-spieler").addEventListener("change", e=>{
 });
 $("aw-kaempfe").addEventListener("change", e=>{ AW.kaempfeAus=e.target.checked; awSpeichern(); draw(); });
 $("aw-mark").addEventListener("click", ()=>{ if(marked) awAnwenden(awMarkDoerfer(), "add"); });
+$("aw-undo").addEventListener("click", awUndo);
 ["aw-trenn", "aw-grenzwert", "aw-punkte"].forEach(id=>$(id).addEventListener("input", awFilterLesen));
 // Rechte Maustaste verschiebt im Auswahlmodus, deshalb kein Kontextmenü; die mittlere startet kein Rollen
 wrap.addEventListener("contextmenu", e=>{ if(AW.aktiv) e.preventDefault(); });
