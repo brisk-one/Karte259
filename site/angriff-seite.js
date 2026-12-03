@@ -280,6 +280,7 @@ function fakeGruppeAnwenden() {
 
 /* ---------- 2. Angreifer ---------- */
 const ANALYSE = [];                     // je Angreifer: gelesene Dörfer mit Einordnung
+const DORF_OFFEN = new WeakMap();       // je Angreifer: Dörfertabelle auf- oder zugeklappt, solange die Seite offen ist
 function spalten() {
   const ids = (window._units || []).map(u => u.id);
   return ids.length ? ids.concat(["militia"]) : K.OVERVIEW_COLUMNS;
@@ -509,6 +510,11 @@ function attAnalyse(i) {
   if (!out) return;
   const a = S.atts[i];
   if (!a.text.trim() && !(a.offListe || "").trim()) { ANALYSE[i] = null; fensterJeTitel(i); out.replaceChildren(el("p", "ap-note", "Noch keine Übersicht und keine Off-Dorfliste eingefügt.")); return; }
+  // Dörfertabelle bleibt beim Neuaufbau so stehen, wie sie war: auf- oder zugeklappt, gleicher Scrollstand, gleiche Höhe auf dem
+  // Bildschirm, Fokus auf demselben Feld (Dennis 03.12.2026 12:48: Häkchen bei den AGs klappte die Tabelle zu)
+  const altDet = out.querySelector(".ap-dorfdet"), altSc = altDet && altDet.querySelector(".ap-scroll");
+  const lage = altDet ? {y: altDet.getBoundingClientRect().top, oben: altSc ? altSc.scrollTop : 0, links: altSc ? altSc.scrollLeft : 0} : null;
+  const fokus = out.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
   const A = analysieren(i);
   fensterJeTitel(i);
   $("att-titel-" + i).textContent = "Angreifer " + (i + 1) + ": " + A.name + (A.points ? " (" + nf.format(A.points) + " P)" : "");
@@ -637,7 +643,7 @@ function attAnalyse(i) {
             [cOff, null, cOff.checked ? 1 : 0], [agZelle, null, agZahl(a, d)], [cPala, null, cPala.checked ? 1 : 0], [d.c.fakeMin != null ? nf.format(d.c.fakeMin) : "?", "num", d.c.fakeMin],
             [ausSet ? (imAus ? "ja" : "nein") : "alle", null, imAus ? 1 : 0], zurueckZelle(d)];
   });
-  const det = el("details"), sm = el("summary", null, "Dörfer (" + A.dorfer.length + "), AG-Anzahl und Offs anpassen");
+  const det = el("details", "ap-dorfdet"), sm = el("summary", null, "Dörfer (" + A.dorfer.length + "), AG-Anzahl und Offs anpassen");
   const sc = el("div", "ap-scroll");
   const sortWahl = a.sortDorf && a.sortDorf.col >= 0 && a.sortDorf.col < 12 ? a.sortDorf : {col: 0, dir: "asc"};
   const tab = table([["Dorf", null, "text"], ["Koord.", "num", true], ["Off-BH", "num", true], ["Rammen", "num", true], ["Einordnung", null, true], ["Fehlt", null, true],
@@ -650,9 +656,17 @@ function attAnalyse(i) {
   tab.tHead.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") merken(); });
   sc.append(tab);
   det.append(sm, el("p", "ap-note", "„Off“: als Off einplanen (vorausgewählt: Offs und knappe Offs). „AGs“: Häkchen aus nimmt alle AGs dieses Dorfs aus dem Plan; die Zahl ist die Anzahl, die bis zum Abschicken im Dorf steht, gezielt je Dorf anpassen. „AG-Pala“: Zustimmungs-Paladin steht in diesem Dorf (du legst fest, wo; er bleibt dort und läuft nicht mit), dann schickt das Dorf 3er-Trains, weil 3 AGs reichen. Nur bei ganzen Trains."), sc);
-  if (A.dorfer.length <= 80) det.open = true;
+  const offen = DORF_OFFEN.get(a);
+  det.open = offen != null ? offen : A.dorfer.length <= 80;
+  det.addEventListener("toggle", () => DORF_OFFEN.set(a, det.open));
   box.append(det);
   out.replaceChildren(box);
+  if (lage) {
+    sc.scrollTop = lage.oben; sc.scrollLeft = lage.links;
+    const dy = det.getBoundingClientRect().top - lage.y;
+    if (Math.abs(dy) >= 1) scrollBy(0, dy);
+  }
+  if (fokus) { const f = [...out.querySelectorAll("[aria-label]")].find(e => e.getAttribute("aria-label") === fokus); if (f) f.focus({preventScroll: true}); }
 }
 
 /* ---------- 3. Ziele: AG-Ziele und Fakeziele (Fakeziele seit 10.11.2026, Dennis) ---------- */
