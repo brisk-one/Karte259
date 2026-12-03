@@ -52,6 +52,7 @@ const CFG_DEFAULT = {
   growth_rams_per_day: 20,
   clean_per_target: 2,        // Richtwert Clean-Offs je AG-Ziel, mindestens 1 ist Pflicht
   clean_max: 0,               // Clean-Offs je Ziel höchstens, mit zusätzlichen (Dennis 03.12.2026 17:03); 0: keine Grenze
+  ankunft_spanne_h: 2,        // Ankunft je Zielspieler möglichst innerhalb dieser Spanne (Dennis 03.12.2026 17:06, 17:14 2c); 0: egal
   clean_knapp: "weniger_offs",// zu wenige Offs: "weniger_offs" (alle Ziele, manche unter dem Richtwert) oder "weniger_ziele"
   rest_offs: "frei",          // "frei" oder "nicht_ag" (echte Angriffe auf Nicht-AG-Dörfer der Zielspieler)
   gap_off_ag_ms: 200,         // letzte Clean-Off zum ersten AG
@@ -98,11 +99,14 @@ const FRUEH_ANTEIL = 0.25;                  // Fake-Vorlauf: etwa so viele der F
 const FRUEH_BONUS_S = 72000;                // dafür bei der Wahl ein Vorteil von 20 h Rammenlaufzeit (weite Dörfer laufen früh)
 const ZU_LANG = 150000;                     // Laufzeit über dem Richtwert: unter „innerhalb der Abschickzeiträume“
 // Clean-Off vor dem ersten AG abschicken, wenn es irgendwie geht (Dennis 12.11.2026 22:00): über Abschickzeitraum und
-// Laufzeit-Richtwert (bis dahin 100000, darunter)
-const OFF_ZUERST = 1e8;
+// Laufzeit-Richtwert (bis dahin 100000, darunter). Seit 03.12.2026 17:14 (Dennis: „Off vor AG ist sehr unwichtig“) in
+// Standard und Nachtruhe nur noch hinter den Abschickzeiträumen (OFF_ZUERST_NACH), über dem Laufzeit-Richtwert; und es
+// genügt eine Clean-Off vor dem ersten AG (Dennis 17:16), die übrigen dürfen danach losgehen. 1e8 nur noch in „laufzeit“.
+const OFF_ZUERST = 1e8, OFF_ZUERST_NACH = 200000;
 // Spieler mit „eigene AG-Ziele stark“ (Dennis 12.11.2026 22:05): seine Offs auf seine Ziele, fremde Offs selten vor seine
-// AGs; über Abschickzeitraum und Laufzeit-Richtwert, aber unter „Off vor AG“ (Dennis 13.11.2026 00:16, 1b: lieber eine
-// fremde Off vor seinem AG als seine eigene danach). Je Rangfolge in R.stark, immer unter R.offZuerst.
+// AGs; über Abschickzeitraum und Laufzeit-Richtwert, bis 03.12.2026 unter „Off vor AG“ (Dennis 13.11.2026 00:16, 1b: lieber
+// eine fremde Off vor seinem AG als seine eigene danach). Seit „Off vor AG“ hinter den Zeiträumen steht (03.12.2026) bleibt
+// stark über den Zeiträumen und damit auch über „Off vor AG“.
 const EIGENE_STARK = 5e7;
 const FAKE_SITZUNG_MS = 30 * 60000;        // reine Fake-Spieler: eine Sitzung von höchstens 2 × 30 min
 const FAKE_EXTRA_SITZUNGEN = 2, FAKE_EXTRA_KOSTEN = 21600, FAKE_EXTRA_MIN = 10;   // zusätzliche Fake-Sitzungen je Spieler (Dennis 13.11.2026, 1a)
@@ -126,10 +130,10 @@ const ANKUNFT_RAT_MS = 60 * 60000;
 // als 20 Sitzungen, so bleibt „innerhalb der Zeiträume“ vor dem Bündeln, auch wenn eine Sitzung jetzt 240 statt 60 kostet.
 // Gemessen mit Dennis' Plan vom 03.12. (lokal, zehn Seeds): Sitzungen im Mittel 15,9 → 10,3, außerhalb 22,2 → 19,2.
 const RANGFOLGE = {
-  standard:  {aus: 5000, ausMin: 1, nacht: 3,  sitzung: 240, minute: 1, eng: 0.5, ausFlow: 300000, ausFlowMin: 200, anker: 600,  kopplungMax: 1800,     nachtSperre: false, fuellNurAnker: false, offZuerst: OFF_ZUERST, stark: EIGENE_STARK, fremdVor: 2400,  fremdNach: 600,  block: 600, blockMax: 100000},
-  sitzungen: {aus: 1000, ausMin: 1, nacht: 3,  sitzung: 240, minute: 3, eng: 0.5, ausFlow: 300000, ausFlowMin: 200, anker: 4000, kopplungMax: Infinity, nachtSperre: false, fuellNurAnker: true,  offZuerst: 100000, stark: 30000,     fremdVor: 60000, fremdNach: 6000, block: 600, blockMax: 100000},
-  nachtruhe: {aus: 5000, ausMin: 1, nacht: 20, sitzung: 240, minute: 1, eng: 0.5, ausFlow: 300000, ausFlowMin: 200, anker: 600,  kopplungMax: 1800,     nachtSperre: true,  fuellNurAnker: false, offZuerst: OFF_ZUERST, stark: EIGENE_STARK, fremdVor: 2400,  fremdNach: 600,  block: 600, blockMax: 100000},
-  laufzeit:  {aus: 1000, ausMin: 1, nacht: 3,  sitzung: 60,  minute: 1, eng: 0.5, ausFlow: 300000, ausFlowMin: 200, anker: 600,  kopplungMax: 1800,     nachtSperre: false, fuellNurAnker: false, offZuerst: OFF_ZUERST, stark: EIGENE_STARK, fremdVor: 2400,  fremdNach: 600,  block: 0,   blockMax: 0},
+  standard:  {aus: 5000, ausMin: 1, nacht: 3,  sitzung: 240, minute: 1, eng: 0.5, ausFlow: 300000, ausFlowMin: 200, anker: 600,  kopplungMax: 1800,     nachtSperre: false, fuellNurAnker: false, offZuerst: OFF_ZUERST_NACH, stark: EIGENE_STARK, fremdVor: 2400,  fremdNach: 600,  block: 600, blockMax: 100000, ank: 4},
+  sitzungen: {aus: 1000, ausMin: 1, nacht: 3,  sitzung: 240, minute: 3, eng: 0.5, ausFlow: 300000, ausFlowMin: 200, anker: 4000, kopplungMax: Infinity, nachtSperre: false, fuellNurAnker: true,  offZuerst: 100000, stark: 30000,     fremdVor: 60000, fremdNach: 6000, block: 600, blockMax: 100000, ank: 4},
+  nachtruhe: {aus: 5000, ausMin: 1, nacht: 20, sitzung: 240, minute: 1, eng: 0.5, ausFlow: 300000, ausFlowMin: 200, anker: 600,  kopplungMax: 1800,     nachtSperre: true,  fuellNurAnker: false, offZuerst: OFF_ZUERST_NACH, stark: EIGENE_STARK, fremdVor: 2400,  fremdNach: 600,  block: 600, blockMax: 100000, ank: 4},
+  laufzeit:  {aus: 1000, ausMin: 1, nacht: 3,  sitzung: 60,  minute: 1, eng: 0.5, ausFlow: 300000, ausFlowMin: 200, anker: 600,  kopplungMax: 1800,     nachtSperre: false, fuellNurAnker: false, offZuerst: OFF_ZUERST, stark: EIGENE_STARK, fremdVor: 2400,  fremdNach: 600,  block: 0,   blockMax: 0, ank: 0, offEine: false},
 };
 // Außerhalb zählt vor allem, dass es außerhalb ist; die Minuten wenig, sonst zöge jeder Befehl einzeln an den Rand des
 // Zeitraums und es entstünden viele kleine Sitzungen. kopplungMax: Bündeln bleibt unter „Off vor AG“ (100.000).
@@ -783,7 +787,7 @@ function zielWert(r, id) {
   its.forEach(it => { const k = it.att + ":" + it.aktion; if (!vorg.has(k)) vorg.set(k, it); });
   const v = [...vorg.values()];
   return {geadelt: z ? (z.geadelt ? 1 - Math.min(0.99, (z.offFehlt || 0) * 0.01) : 0) : oz && oz.soll ? Math.min(oz.ist, oz.soll) / oz.soll : 0,
-          aussen: v.filter(it => it.ausserhalb).length, nachtAussen: v.filter(it => it.ausserhalb && it.nachtSenden).length, sitzungen: 0, dauerMin: 0};
+          aussen: v.filter(it => it.ausserhalb).length, nachtAussen: v.filter(it => it.ausserhalb && it.nachtSenden).length, sitzungen: 0, dauerMin: 0, buendel: 0};
 }
 /** Zeitraum je Ziel suchen (Dennis 19.11.2026, 1c): erst je Teil alle Ziele dort, dann je Ziel der Teil, in dem es am besten
     abschneidet, dann einzelne Ziele umsetzen, solange der ganze Plan besser wird (bewertung: geadelt, außerhalb, nachts,
@@ -1275,7 +1279,7 @@ function planKern(input) {
       const w = att.get(o.att).wunsch, tr = travelS(world, "ram", dist(o, t)) * 1000;
       if (w.length && ivAbstand(w, sendIv(tr, pos * cfg.gap_clean_ms, t)) === 0 && !ivIntersect(agSet(t, nClean), zeitBasis(AZ(t), abNach(o, w), tr, pos * cfg.gap_clean_ms)).length) c += R.ausFlow;
     }
-    if (cfg.off_first && !offZuerst(o, t, pos, nClean)) c += R.offZuerst;
+    if (cfg.off_first && !offZuerst(o, t, pos, nClean) && !(R.offEine !== false && (cleanOffs.get(t.id) || []).some((x, i) => i < pos && offZuerst(x, t, i, nClean)))) c += R.offZuerst;
     // Stark bündeln (03.12.2026): können die AGs dieses Ziels in den Zeiträumen ihrer Spieler losgehen, aber nicht zusammen mit
     // dieser Off in ihrem Zeitraum, müsste einer von beiden hinaus; zählt wie ein Befehl außerhalb. So bekommen nahe AGs nahe
     // Offs und weite Offs gehen zu weiten AGs, statt dass eine weite Off die Ankunft so spät legt, dass das AG außerhalb startet.
@@ -1554,8 +1558,11 @@ function planKern(input) {
   const reiheOk = (t, liste, alt) => {
     if (!offBasis(t, liste, liste.length).length) return false;
     if (cfg.off_first) {
-      const vorher = new Set(alt.filter((o, i) => !offZuerst(o, t, i, alt.length)));
-      if (liste.some((o, i) => !offZuerst(o, t, i, liste.length) && !vorher.has(o))) return false;
+      // eine Clean-Off vor dem ersten AG genügt (Dennis 03.12.2026 17:16); „laufzeit“: wie bisher jede, die vorher war
+      if (R.offEine === false) {
+        const vorher = new Set(alt.filter((o, i) => !offZuerst(o, t, i, alt.length)));
+        if (liste.some((o, i) => !offZuerst(o, t, i, liste.length) && !vorher.has(o))) return false;
+      } else if (alt.some((o, i) => offZuerst(o, t, i, alt.length)) && !liste.some((o, i) => offZuerst(o, t, i, liste.length))) return false;
     }
     const akt = agAktionen(t, trains.get(t.id), liste.length).concat(liste.map((o, i) => ({att: o.att, rel: i * cfg.gap_clean_ms - travelS(world, "ram", dist(o, t)) * 1000})));
     for (let i = 0; i < akt.length; i++) for (let j = i + 1; j < akt.length; j++) if (akt[i].att === akt[j].att && Math.abs(akt[i].rel - akt[j].rel) < gapSicher) return false;
@@ -1622,7 +1629,8 @@ function planKern(input) {
     });
     return out;
   };
-  const zeitCtx = {A, ANK, OA, AZ, att, gapMs: cfg.min_send_gap_s * 1000, zielMs: (cfg.send_gap_target_s || 0) * 1000, rng, world, R, streng, anker, seed: cfg.seed | 0 || 1};
+  const zeitCtx = {A, ANK, OA, AZ, att, gapMs: cfg.min_send_gap_s * 1000, zielMs: (cfg.send_gap_target_s || 0) * 1000, rng, world, R, streng, anker, seed: cfg.seed | 0 || 1,
+    spanneMs: Math.max(0, +cfg.ankunft_spanne_h || 0) * 3600000};
   // Stark bündeln (Dennis 03.12.2026 15:29, 1b): Clean-Offs desselben Spielers zwischen zwei Zielen tauschen, wenn der Spieler
   // dadurch weniger, kürzere oder mehr Sitzungen in seinen Zeiträumen hat. Bewertet mit der vorläufigen Zeitplanung: die
   // übrigen Ziele bleiben, die beiden betroffenen bekommen ihre beste neue Ankunft. Jedes Ziel behält seine Zahl an Offs;
@@ -1684,11 +1692,12 @@ function planKern(input) {
         const o = liste[i], tr = trMs(o, t);
         feas = ivIntersect(feas, o.zusatz && o.zusatzStreng ? zeitBasis(AZ(t), abNach(o, att.get(o.att).wunsch), tr, offs[i]) : tset(o, tr, offs[i], t));
         if (gesperrt(o, tr, offs[i], t)) return null;
-        if (cfg.off_first && !offZuerst(o, t, i, liste.length)) nichtZuerst++;
-        if (cfg.off_first && !offZuerst(alt[i], t, i, alt.length)) vorher++;
+        if (cfg.off_first && offZuerst(o, t, i, liste.length)) nichtZuerst++;
+        if (cfg.off_first && offZuerst(alt[i], t, i, alt.length)) vorher++;
         rel.push({att: o.att, rel: offs[i] - tr});
       }
-      if (!feas.length || nichtZuerst > vorher) return null;
+      // „Off vor AG“: war eine Clean-Off vor dem ersten AG, bleibt eine (Dennis 03.12.2026 17:16: eine genügt)
+      if (!feas.length || (vorher > 0 && nichtZuerst === 0)) return null;
       // Laufzeit-Richtwert: nicht mehr Offs darüber als vorher
       const zuLang = l => l.filter(o => trMs(o, t) > maxOffS * 1000).length;
       if (zuLang(liste) > zuLang(alt)) return null;
@@ -1725,8 +1734,18 @@ function planKern(input) {
         while (i < basis.length || j < z.length) arr[k++] = j >= z.length || (i < basis.length && basis[i] <= z[j]) ? basis[i++] : z[j++];
         return sitzK(arr) + z.reduce((c, x) => c + ausK(a, x), 0);
       };
+      // Ankunft je Zielspieler (03.12.2026): Kosten der Streuung eines Besitzers, mit geänderten Blockbeginnen in „neu“
+      const spanne = zeitCtx.spanneMs, proBes = new Map();
+      if (R.ank && spanne > 0) ziele.forEach(t => { if (t.owner == null) return; if (!proBes.has(t.owner)) proBes.set(t.owner, []); proBes.get(t.owner).push(t.id); });
+      const ankKost = (o, neu) => {
+        const l = proBes.get(o);
+        if (!l || l.length < 2) return 0;
+        let lo = Infinity, hi = -Infinity;
+        l.forEach(id => { const x = neu && neu.has(id) ? neu.get(id) : T.get(id); if (x == null) return; if (x < lo) lo = x; if (x > hi) hi = x; });
+        return hi > lo ? Math.max(0, hi - lo - spanne) / 60000 * R.ank : 0;
+      };
       // beste Ankunft eines Blocks bei festen übrigen: Raster, Anlegen an Befehle desselben Spielers, Feinschritte
-      const besteLage = (x, basen, T0) => {
+      const besteLage = (x, basen, T0, ziel, neu) => {
         const kand = new Set();
         if (T0 != null && ivHas(x.feas, T0)) kand.add(T0);
         x.feas.forEach(([l, u]) => { const n = Math.max(1, Math.min(48, Math.round((u - l) / 600000))); for (let i = 0; i <= n; i++) kand.add(Math.round((l + (u - l) * i / n) / 1000) * 1000); });
@@ -1734,7 +1753,12 @@ function planKern(input) {
           const arr = basen.get(a), step = Math.max(1, Math.ceil(arr.length / 24));
           for (let i = 0; i < arr.length; i += step) rels.forEach(r => [arr[i] - r - zielMs, arr[i] - r + zielMs].forEach(c => { c = Math.round(c / 1000) * 1000; if (ivHas(x.feas, c)) kand.add(c); }));
         });
-        const wert = c => { let k = 0; x.je.forEach((rels, a) => { k += kostenMit(a, basen.get(a), rels.map(r => c + r)); }); return k; };
+        const wert = c => {
+          let k = 0;
+          x.je.forEach((rels, a) => { k += kostenMit(a, basen.get(a), rels.map(r => c + r)); });
+          if (ziel && ziel.owner != null) k += ankKost(ziel.owner, new Map([...(neu || []), [ziel.id, c]]));
+          return k;
+        };
         let bT = null, bK = Infinity;
         kand.forEach(c => { const k = wert(c); if (k < bK - 1e-9) { bK = k; bT = c; } });
         return {T: bT, k: bK};
@@ -1769,15 +1793,17 @@ function planKern(input) {
               const basen = new Map([...A2].map(a => [a, sendsOhne(a, ohne)]));
               // erst t2 an seiner Stelle oder bester Lage ohne t1, dann t1, dann t2 noch einmal
               const mit = (b, x, Tx) => { const m = new Map(); b.forEach((arr, a) => { const n = arr.slice(); (x.je.get(a) || []).forEach(r => n.push(Tx + r)); m.set(a, n.sort((p, q) => p - q)); }); return m; };
-              let T2 = ivHas(x2.feas, T.get(t2.id)) ? T.get(t2.id) : besteLage(x2, basen, null).T;
-              let T1 = besteLage(x1, mit(basen, x2, T2), T.get(t1.id)).T;
-              T2 = besteLage(x2, mit(basen, x1, T1), T2).T;
+              let T2 = ivHas(x2.feas, T.get(t2.id)) ? T.get(t2.id) : besteLage(x2, basen, null, t2, null).T;
+              let T1 = besteLage(x1, mit(basen, x2, T2), T.get(t1.id), t1, new Map([[t2.id, T2]])).T;
+              T2 = besteLage(x2, mit(basen, x1, T1), T2, t2, new Map([[t1.id, T1]])).T;
               if (T1 == null || T2 == null) { zurueck(); continue; }
               let k = 0;
               const b2 = mit(mit(basen, x1, T1), x2, T2);
               A2.forEach(a => { k += kostenMit(a, b2.get(a), []); });
               let alt = 0;
               A2.forEach(a => { alt += kostenMit(a, sendsOhne(a, new Set()), []); });
+              const besitzer = new Set([t1.owner, t2.owner].filter(o => o != null)), neuT = new Map([[t1.id, T1], [t2.id, T2]]);
+              besitzer.forEach(o => { k += ankKost(o, neuT); alt += ankKost(o, null); });
               if (k < alt - 1e-6) {
                 cleanOffs.set(t1.id, N1); cleanOffs.set(t2.id, N2);
                 INF.set(t1.id, x1); INF.set(t2.id, x2); T.set(t1.id, T1); T.set(t2.id, T2);
@@ -2367,19 +2393,26 @@ function planKern(input) {
       agFehlt: agFehlt.get(t.id) || 0, offFehlt: offFehlt.get(t.id) || 0, assignee: t.assignee != null ? t.assignee : null};
     const offs = b.items.filter(i => i.kind === "clean"), ags = b.items.filter(i => i.kind === "ag");
     const ersteAG = Math.min(...ags.map(i => i.sendMs));
-    // „Off vor AG“ gilt für die nötigen Clean-Offs; zusätzliche dürfen danach losgehen (kommen trotzdem vorher an)
+    // „Off vor AG“ gilt für die nötigen Clean-Offs; zusätzliche dürfen danach losgehen (kommen trotzdem vorher an). Seit
+    // 03.12.2026 17:16 (Dennis) genügt eine Clean-Off vor dem ersten AG; „laufzeit“ wie bisher alle nötigen
     const lead = cfg.off_first_lead_s * 1000, noetig = offs.filter(o => !o.zusatz);
-    const zuerst = noetig.every(o => o.sendMs + lead <= ersteAG);
-    zusatzNachAG += offs.filter(o => o.zusatz && o.sendMs + lead > ersteAG).length;
+    const zuerst = R.offEine === false ? noetig.every(o => o.sendMs + lead <= ersteAG) : offs.some(o => o.sendMs + lead <= ersteAG);
+    if (R.offEine === false) zusatzNachAG += offs.filter(o => o.zusatz && o.sendMs + lead > ersteAG).length;
     if (cfg.off_first && !zuerst) {
-      const spaet = noetig.filter(o => o.sendMs + lead > ersteAG), d = Math.max(...spaet.map(o => o.sendMs)) - ersteAG;
+      const spaet = (R.offEine === false ? noetig : offs).filter(o => o.sendMs + lead > ersteAG);
+      const d = R.offEine === false ? Math.max(...spaet.map(o => o.sendMs)) - ersteAG : Math.min(...spaet.map(o => o.sendMs)) - ersteAG;
       // Grund (Dennis 22:00, „wenn möglich immer“): gibt es überhaupt eine Off, die früh genug losgehen kann?
       const n = offs.length, basis = agSet(t, n);
       const kann = villages.some(o => o.offHier && !offImTrain.has(o.id) && offZuerst(o, t, 0, n) &&
         ivIntersect(basis, tset(o, travelS(world, "ram", dist(o, t)) * 1000, 0, t)).length);
+      // seit 03.12.2026 gehen die Abschickzeiträume vor: könnte eine solche Off nur außerhalb los, sagt der Hinweis das
+      const kannInnen = villages.some(o => o.offHier && !offImTrain.has(o.id) && offZuerst(o, t, 0, n) && att.get(o.att).wunsch.length &&
+        ivIntersect(agInnen(t, n), zeitBasis(AZ(t), abNach(o, att.get(o.att).wunsch), travelS(world, "ram", dist(o, t)) * 1000, 0)).length);
       warnings.push({art: "reihenfolge", ziel: t.id, text: "Ziel " + t.x + "|" + t.y + ": " + (d >= 0
         ? "erster AG geht " + dauerText(d) + " vor der Clean-Off los" : "Clean-Off geht nur " + dauerText(-d) + " vor dem ersten AG los (Vorlauf " + dauerText(lead) + ")") +
-        (!kann ? "; keine Off läuft lang genug, um vor dem AG loszugehen" : "; die Offs, die vorher losgehen könnten, sind für andere Ziele nötig")});
+        (!kann ? "; keine Off läuft lang genug, um vor dem AG loszugehen" : R.offZuerst < R.ausFlow && !kannInnen
+          ? "; die Offs, die vorher losgehen könnten, müssten außerhalb deiner Abschickzeiträume los (die gehen vor)"
+          : "; die Offs, die vorher losgehen könnten, sind für andere Ziele nötig")});
     }
     return {id: t.id, x: t.x, y: t.y, geadelt: true, clean: offs.length, zusatz: offs.filter(o => o.zusatz).length, ags: ags.length, offZuerst: zuerst, T: b.T,
             soll: richtwert(t), offFehlt: Math.max(0, richtwertEff(t) - offs.filter(o => !o.zusatz).length), offImTrain: traegtOff(t), assignee: t.assignee != null ? t.assignee : null,
@@ -2430,7 +2463,7 @@ function planKern(input) {
           fakeAufstocken: fakeAufstocken.map(x => ({att: x.a.id, soll: x.soll, ist: x.ist, vorher: x.vorher, grund: x.grund})),
           fakeReduziert: fakeReduziert.map(x => ({att: x.a.id, max: x.max, vorher: x.vorher, ist: x.ist})),
           fakeDoerfer: Object.fromEntries([...fakeDoerfer].map(([a, z]) => [a, z])),
-          bewertung: bewertung(items, zielInfo, att, world),
+          bewertung: bewertung(items, zielInfo, att, world, Math.max(0, +cfg.ankunft_spanne_h || 0) * 3600000),
           // Ankunftsteil je AG- und Off-Ziel (Häkchen je Zeitraum, 19.11.2026): {Ziel-ID: {from, to, nr}}
           ankZiel: Object.fromEntries(zielInfo.map(z => z.id).concat(offZielInfo.map(z => z.id)).map(id => { const a = AZ0({id}); return [id, {from: a.from, to: a.to, nr: a.nr}]; })),
           oaTeile: OA.map(a => ({from: a.from, to: a.to, nr: a.nr}))};
@@ -2560,6 +2593,18 @@ function zeitenPlanen(blocks, ctx) {
   const proAtt = new Map();
   kern.forEach(b => b.aktionen.forEach(x => { if (!proAtt.has(x.att)) proAtt.set(x.att, new Set()); proAtt.get(x.att).add(b); }));
   const T = new Map();
+  // Ankunft je Zielspieler bündeln (Dennis 03.12.2026 17:06, 17:14): alle AG- und Off-Ziele eines Besitzers möglichst innerhalb
+  // ctx.spanneMs; jede Minute darüber kostet R.ank (4: eine Stunde zu breit wiegt wie eine Sitzung, beides gleich wichtig)
+  const spanne = ctx.spanneMs || 0, besitzerVon = b => (b.art === "ag" || b.art === "offziel") && b.ziel && b.ziel.owner != null ? b.ziel.owner : null;
+  const proBesitzer = new Map();
+  if (R.ank && spanne > 0) kern.forEach(b => { const o = besitzerVon(b); if (o == null) return; if (!proBesitzer.has(o)) proBesitzer.set(o, []); proBesitzer.get(o).push(b); });
+  const ankK = (b, tNeu) => {
+    const o = besitzerVon(b), l = o != null && proBesitzer.get(o);
+    if (!l || l.length < 2) return 0;
+    let lo = tNeu, hi = tNeu;
+    l.forEach(x => { if (x === b) return; const t = T.get(x); if (t == null) return; if (t < lo) lo = t; if (t > hi) hi = t; });
+    return Math.max(0, hi - lo - spanne) / 60000 * R.ank;
+  };
   const sendsVon = (a, ersatz, tNeu) => {
     const arr = [];
     proAtt.get(a).forEach(b => {
@@ -2588,7 +2633,7 @@ function zeitenPlanen(blocks, ctx) {
     let c = 0;
     b.relJe.forEach((rel, a) => { c += sitzK(basen ? mischen(basen.get(a), rel, tNeu) : sendsVon(a, b, tNeu)); });
     b.aktionen.forEach(x => { c += ausK(x.att, tNeu + x.rel); });
-    return c;
+    return c + ankK(b, tNeu);
   };
   const basenOhne = b => {
     const m = new Map();
@@ -2603,6 +2648,7 @@ function zeitenPlanen(blocks, ctx) {
     let c = 0;
     proAtt.forEach((_, a) => { c += sitzK(sendsVon(a, null, null)); });
     kern.forEach(b => b.aktionen.forEach(x => { c += ausK(x.att, T.get(b) + x.rel); }));
+    proBesitzer.forEach(l => { const ts = l.map(b => T.get(b)).filter(t => t != null); if (ts.length > 1) c += Math.max(0, Math.max(...ts) - Math.min(...ts) - spanne) / 60000 * R.ank; });
     return c;
   };
   const raster = ctx.schnell ? 60000 : 30000, fein = ctx.schnell ? 10 : 30;
@@ -2809,7 +2855,7 @@ function zeitHinweise(items, att, world) {
 }
 
 /** Kennzahlen für den Vergleich von Plänen (nur Offs und AGs). */
-function bewertung(items, ziele, att, world) {
+function bewertung(items, ziele, att, world, spanneMs) {
   const kern = items.filter(it => it.kind !== "fake");
   const vorg = new Map();
   kern.forEach(it => { const k = it.att + ":" + it.aktion; if (!vorg.has(k)) vorg.set(k, it); });
@@ -2819,16 +2865,30 @@ function bewertung(items, ziele, att, world) {
     sitzungenAus(arr).forEach(([x, y]) => { sitz++; dauer += (y - x) / 60000; });
   });
   const v = [...vorg.values()];
+  // Ankunft je Zielspieler (03.12.2026): Stunden, die die Ankünfte eines Besitzers über die Spanne hinaus streuen (je Ziel die
+  // erste Ankunft); buendel = Sitzungen plus diese Stunden, beides gleich gewichtet
+  let streu = 0;
+  if (spanneMs > 0) {
+    const ersteJe = new Map();
+    kern.forEach(it => { if (it.t && it.t.owner != null && (it.kind === "ag" || it.kind === "clean" || it.kind === "offziel")) { const x = ersteJe.get(it.t.id); if (!x || it.arrivalMs < x.ms) ersteJe.set(it.t.id, {o: it.t.owner, ms: it.arrivalMs}); } });
+    const jeO = new Map();
+    ersteJe.forEach(({o, ms}) => { const r = jeO.get(o); jeO.set(o, r ? [Math.min(r[0], ms), Math.max(r[1], ms)] : [ms, ms]); });
+    jeO.forEach(([lo, hi]) => { streu += Math.max(0, hi - lo - spanneMs) / 3600000; });
+  }
   return {geadelt: ziele.filter(z => z.geadelt).length, aussen: v.filter(it => it.ausserhalb).length,
-          nachtAussen: v.filter(it => it.ausserhalb && it.nachtSenden).length, sitzungen: sitz, dauerMin: Math.round(dauer)};
+          nachtAussen: v.filter(it => it.ausserhalb && it.nachtSenden).length, sitzungen: sitz, dauerMin: Math.round(dauer),
+          streuungStd: Math.round(streu * 10) / 10, buendel: sitz + streu};
 }
 /** true, wenn Bewertung a besser ist als b, je Rangfolge. */
 function besser(a, b, rangfolge) {
-  const reihe = rangfolge === "nachtruhe" ? ["nachtAussen", "geadelt", "aussen", "sitzungen", "dauerMin"]
-              : rangfolge === "sitzungen" ? ["geadelt", "aussen", "sitzungen", "dauerMin", "nachtAussen"]
-              : ["geadelt", "aussen", "nachtAussen", "sitzungen", "dauerMin"];
+  // buendel (03.12.2026): Sitzungen plus Stunden zu breiter Ankunft je Zielspieler; „laufzeit“ zählt nur Sitzungen wie bisher
+  const reihe = rangfolge === "nachtruhe" ? ["nachtAussen", "geadelt", "aussen", "buendel", "dauerMin"]
+              : rangfolge === "sitzungen" ? ["geadelt", "aussen", "buendel", "dauerMin", "nachtAussen"]
+              : rangfolge === "laufzeit" ? ["geadelt", "aussen", "nachtAussen", "sitzungen", "dauerMin"]
+              : ["geadelt", "aussen", "nachtAussen", "buendel", "dauerMin"];
+  const wert = (z, k) => k === "buendel" && z[k] == null ? z.sitzungen : z[k];
   for (const k of reihe) {
-    const x = k === "geadelt" ? -a[k] : a[k], y = k === "geadelt" ? -b[k] : b[k];
+    const x = k === "geadelt" ? -wert(a, k) : wert(a, k), y = k === "geadelt" ? -wert(b, k) : wert(b, k);
     if (x !== y) return x < y;
   }
   return false;

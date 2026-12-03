@@ -1208,8 +1208,8 @@ function offVorAG(cfg, stark, variante) {
 }
 const cleanAuf = (r, ziel) => r.items.filter(i => i.kind === "clean" && i.t.id === ziel);
 
-test("Off vor AG geht vor Abschickzeitraum, zusätzliche Offs dürfen nach dem AG los (Dennis 12.11.2026 22:00)", () => {
-  const input = offVorAG({}), r = K.plan(input);
+test("Off vor AG geht vor Abschickzeitraum, zusätzliche Offs dürfen nach dem AG los (Dennis 12.11.2026 22:00; seit 03.12.2026 nur „laufzeit“)", () => {
+  const input = offVorAG({zeit_rangfolge: "laufzeit"}), r = K.plan(input);
   assert.deepEqual(K.pruefePlan(r, input), []);
   assert.equal(r.stats.geadelt, 2);
   // je Ziel die Off, die vor dem AG losgeht, obwohl außerhalb des Zeitraums; kein Hinweis „AG vor der Clean-Off“
@@ -1225,7 +1225,7 @@ test("Off vor AG geht vor Abschickzeitraum, zusätzliche Offs dürfen nach dem A
   assert.equal(cleanAuf(rs, 901)[0].v.id, 2);
   assert.ok(rs.warnings.some(w => w.art === "reihenfolge" && /^Ziel 470\|500: erster AG geht 20 Min\. vor der Clean-Off los; die Offs, die vorher/.test(w.text)), rs.warnings.map(w => w.text).join(" | "));
   // freie Offs gehen als zusätzliche auch nach dem AG los; die nötige Clean-Off bleibt vorn
-  const ia = offVorAG({uebrige_auf_ag: "alle"}), ra = K.plan(ia);
+  const ia = offVorAG({uebrige_auf_ag: "alle", zeit_rangfolge: "laufzeit"}), ra = K.plan(ia);
   assert.deepEqual(K.pruefePlan(ra, ia), []);
   const z = ra.items.filter(i => i.zusatz);
   assert.equal(z.length, 2);
@@ -1235,13 +1235,35 @@ test("Off vor AG geht vor Abschickzeitraum, zusätzliche Offs dürfen nach dem A
   assert.equal(ra.freieOffs.length, 0);
 });
 
+test("Off vor AG hinter den Abschickzeiträumen, eine Clean-Off vor dem AG genügt (Dennis 03.12.2026 17:14, 17:16)", () => {
+  // Standard: die Off im Zeitraum nach dem AG statt der Off außerhalb davor; Hinweis nennt den Grund
+  const input = offVorAG({}), r = K.plan(input);
+  assert.deepEqual(K.pruefePlan(r, input), []);
+  assert.equal(r.stats.geadelt, 2);
+  [[901, 2], [902, 23]].forEach(([z, dorf]) => { const c = cleanAuf(r, z); assert.equal(c.length, 1); assert.equal(c[0].v.id, dorf); assert.ok(!c[0].ausserhalb); });
+  assert.ok(r.warnings.some(w => w.art === "reihenfolge" && /^Ziel 470\|500: erster AG geht 20 Min\. vor der Clean-Off los; die Offs, die vorher losgehen könnten, müssten außerhalb/.test(w.text)), r.warnings.map(w => w.text).join(" | "));
+  // zwei Clean-Offs je Ziel, Zeitraum weit: eine davon vor dem AG genügt, die zweite darf danach (kein Hinweis)
+  const i2 = offVorAG({clean_per_target: 2}), w2 = K.parseFenster("03.11.2026 00:00 bis 08:00").fenster;
+  i2.windows = w2;
+  const r2 = K.plan(i2);
+  assert.deepEqual(K.pruefePlan(r2, i2), []);
+  r2.ziele.filter(z => z.geadelt).forEach(z => {
+    const ag = Math.min(...r2.items.filter(i => i.kind === "ag" && i.t.id === z.id).map(i => i.sendMs));
+    assert.ok(r2.items.some(i => i.kind === "clean" && i.t.id === z.id && i.sendMs + 120000 <= ag), "mindestens eine vor dem AG");
+    assert.ok(z.offZuerst);
+  });
+  assert.ok(!r2.warnings.some(w => w.art === "reihenfolge"));
+  assert.equal(K.RANGFOLGE.standard.offZuerst < K.RANGFOLGE.standard.ausFlow, true);
+});
+
 test("Je Spieler: eigene AG-Ziele stark (Dennis 12.11.2026 22:05, Rangfolge 13.11.2026 00:16)", () => {
   // ohne: Betas Off im Zeitraum auf Alphas Ziel
   const r0 = K.plan(offVorAG({}, false, "stark"));
   assert.equal(cleanAuf(r0, 901)[0].v.id, 24);
   assert.ok(!cleanAuf(r0, 901)[0].ausserhalb);
-  // mit: Alphas eigene Off, auch außerhalb des Zeitraums (stark geht vor Zeitraum)
-  const input = offVorAG({}, true, "stark"), r = K.plan(input);
+  // mit: Alphas eigene Off, auch außerhalb des Zeitraums (stark geht vor Zeitraum); Rangfolge „laufzeit“ (Off vor AG über
+  // dem Zeitraum wie bis 03.12.2026); Standard am Ende
+  const input = offVorAG({zeit_rangfolge: "laufzeit"}, true, "stark"), r = K.plan(input);
   assert.deepEqual(K.pruefePlan(r, input), []);
   assert.equal(r.stats.geadelt, 2);
   assert.equal(cleanAuf(r, 901)[0].v.id, 4);
@@ -1250,7 +1272,7 @@ test("Je Spieler: eigene AG-Ziele stark (Dennis 12.11.2026 22:05, Rangfolge 13.1
   assert.equal(cleanAuf(r, 902)[0].v.id, 3);
   assert.ok(!r.warnings.some(w => w.art === "reihenfolge"));
   // Konfig „sehr hoch“ für alle (Dennis 13.11.2026 00:52): dieselbe Wahl ohne Häkchen
-  const ig = offVorAG({clean_eigene: "stark"}, false, "stark"), rg = K.plan(ig);
+  const ig = offVorAG({clean_eigene: "stark", zeit_rangfolge: "laufzeit"}, false, "stark"), rg = K.plan(ig);
   assert.deepEqual(K.pruefePlan(rg, ig), []);
   assert.equal(cleanAuf(rg, 901)[0].v.id, 4);
   assert.equal(cleanAuf(rg, 902)[0].v.id, 3);
@@ -1258,6 +1280,11 @@ test("Je Spieler: eigene AG-Ziele stark (Dennis 12.11.2026 22:05, Rangfolge 13.1
   const ia = offVorAG({uebrige_auf_ag: "alle"}, true, "stark"), ra = K.plan(ia);
   assert.deepEqual(K.pruefePlan(ra, ia), []);
   ra.items.filter(i => i.zusatz && i.att === 101).forEach(i => assert.equal(i.t.id, 901));
+  // Standard (03.12.2026): stark und Zeitraum gehen vor „Off vor AG“: auf Betas Ziel Betas eigene Off im Zeitraum
+  const is = offVorAG({}, true, "stark"), rs = K.plan(is);
+  assert.deepEqual(K.pruefePlan(rs, is), []);
+  assert.equal(cleanAuf(rs, 902)[0].v.id, 23);
+  assert.ok(!cleanAuf(rs, 902)[0].ausserhalb && !cleanAuf(rs, 901)[0].ausserhalb);
 });
 
 test("AG-Laufzeit: feste Grenze, Standard 7 h (Dennis 12.11.2026)", () => {
@@ -1348,6 +1375,31 @@ test("Clean-Offs je Ziel höchstens, mit zusätzlichen (Dennis 03.12.2026 17:03)
   const pflicht = K.plan(szenario({clean_per_target: 2, uebrige_auf_ag: "aus"}));
   assert.equal(r2.stats.geadelt, pflicht.stats.geadelt);
   assert.ok(cleanJe(r2).every(n => n <= 2) && Math.min(...cleanJe(r2)) >= Math.min(...cleanJe(pflicht)));
+});
+
+test("Ankunft je Zielspieler gebündelt, Spanne einstellbar (Dennis 03.12.2026 17:06, 17:14 2c: Standard 2 h)", () => {
+  assert.equal(K.CFG_DEFAULT.ankunft_spanne_h, 2);
+  // ein Angreifer mit sechs AG-Dörfern und 14 Offs, sechs Ziele von zwei Besitzern, Ankunft 08 bis 22 Uhr, Abschicken offen
+  const v = (id, x, y, units) => ({id, name: "G" + id, x, y, pts: 10000, units, nobles: units.snob});
+  const dorf = () => {
+    const vs = [[500, 500], [505, 500], [510, 500], [500, 510], [505, 510], [510, 510]].map(([x, y], i) => v(10 + i, x, y, DEFF(4)));
+    for (let i = 0; i < 14; i++) vs.push(v(30 + i, 498 + (i % 7) * 3, 496 + Math.floor(i / 7) * 18, OFF()));
+    return vs;
+  };
+  const ziele = [[480, 500, 900], [482, 505, 900], [478, 495, 900], [481, 515, 901], [479, 520, 901], [483, 490, 901]].map(([x, y, o], i) => ({id: 950 + i, x, y, owner: o}));
+  const eingabe = (seed, sp) => ({world: W, cfg: {seed, ankunft_spanne_h: sp, uebrige_auf_ag: "aus", clean_per_target: 1, max_lauf_ag_h: 0},
+    attackers: [{id: 201, name: "Gamma", points: 5e5, villages: dorf()}], agTargets: ziele, fakeTargets: [],
+    arrival: K.parseAnkunft("03.11.2026 08:00:00:000 bis 22:00:00:000"), windows: K.parseFenster("02.11.2026 12:00 bis 03.11.2026 22:00").fenster, now: Date.UTC(2026, 10, 2, 11, 0)});
+  const spannen = r => [900, 901].map(o => { const a = r.ziele.filter(z => z.geadelt && ziele.find(t => t.id === z.id).owner === o)
+    .map(z => Math.min(...r.items.filter(i => i.t.id === z.id && i.kind !== "fake").map(i => i.arrivalMs))); return (Math.max(...a) - Math.min(...a)) / 3600000; });
+  [1, 2].forEach(seed => {
+    const i2 = eingabe(seed, 2), r2 = K.plan(i2), r0 = K.plan(eingabe(seed, 0));
+    assert.deepEqual(K.pruefePlan(r2, i2), []);
+    assert.equal(r2.stats.geadelt, 6); assert.equal(r0.stats.geadelt, 6);
+    assert.ok(spannen(r2).every(h => h <= 2.5), "mit 2 h: " + spannen(r2).map(h => h.toFixed(2)).join("/"));
+    assert.ok(spannen(r0).some(h => h > 3), "ohne: " + spannen(r0).map(h => h.toFixed(2)).join("/"));
+    assert.ok(r2.bewertung.streuungStd <= 0.5 && r2.bewertung.buendel >= r2.bewertung.sitzungen);
+  });
 });
 
 test("Stark bündeln ist Standard: weniger Sitzungen als „laufzeit“, nicht mehr außerhalb, gleich viele Ziele (Dennis 03.12.2026 15:29)", () => {
