@@ -1467,14 +1467,50 @@ function rechnen() {
   }).then(ab => {
     if (!ab || lauf !== RECHNEN_LAUF) return;
     const [a, b0] = ab, b = b0 && !b0.fehler ? b0 : null;
-    ERG = {a, b, input, ms: Math.round(performance.now() - t0), varianten: VARIANTEN};
+    ERG = {a, b, input, ms: Math.round(performance.now() - t0), varianten: VARIANTEN, berechnet: Date.now(), eingabe: eingabeKennung(input)};
     if (!b) S.wahlKnapp = null;
     // „weniger Ziele“ adelt genauso viele Ziele, alle mit vollem Richtwert: dann ist sie in jeder Hinsicht besser (Dennis
     // 03.12.2026 12:20: 13 Ziele mit 1 Clean-Off, obwohl es mit 2 genauso viele gewesen wären); umschaltbar wie immer
     else if (b.stats.geadelt >= a.stats.geadelt && !b.knapp.unterRichtwert) { S.wahlKnapp = "weniger_ziele"; ERG.autoB = true; }
     zeigen();
     offZieleBauen(); fakeZieleBauen();          // Spalte „im Plan“
+    ergSpeichern();
   });
+}
+/* Ergebnis über das Neuladen hinaus (Dennis 03.12.2026 20:31): die letzte Berechnung liegt in IndexedDB (strukturierte
+   Kopie, Größe kein Problem wie im localStorage) und erscheint beim Öffnen wieder; „Neuer Plan“ und „Plan laden“ löschen
+   sie. Haben sich die Eingaben seitdem geändert (Kennung der Eingabe ohne Uhrzeit), sagt der Hinweis das. */
+const ERG_DB = "k259-angriff-erg";
+const fnv = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16).toUpperCase().padStart(8, "0"); };
+/** Kennung eines Plans: Dorf, Ziel, Art und Abschickzeit aller Befehle. */
+function planKennung(r) { return fnv(r.items.map(i => i.v.id + ">" + i.t.id + ":" + i.kind + "@" + i.sendMs).sort().join(",")).slice(0, 6); }
+/** Kennung der Eingabe ohne die Uhrzeit der Berechnung. */
+function eingabeKennung(input) { try { return fnv(JSON.stringify(Object.assign({}, input, {now: 0, world: null}))); } catch (e) { return ""; } }
+function ergDb() {
+  return new Promise((ok, nein) => {
+    try { const q = indexedDB.open(ERG_DB, 1); q.onupgradeneeded = () => q.result.createObjectStore("erg"); q.onsuccess = () => ok(q.result); q.onerror = () => nein(q.error); }
+    catch (e) { nein(e); }
+  });
+}
+function ergSpeichern() {
+  if (!ERG || !ERG.a) return;
+  const kopie = {a: ERG.a, b: ERG.b, input: ERG.input, ms: ERG.ms, varianten: ERG.varianten, nachjustiert: ERG.nachjustiert, autoB: ERG.autoB, berechnet: ERG.berechnet, eingabe: ERG.eingabe};
+  ergDb().then(db => {
+    try { const tx = db.transaction("erg", "readwrite"); tx.objectStore("erg").put({v: 1, erg: kopie, wahlKnapp: S.wahlKnapp}, "letzte"); tx.oncomplete = tx.onerror = tx.onabort = () => db.close(); }
+    catch (e) { db.close(); }
+  }).catch(() => {});
+}
+function ergLoeschen() {
+  return ergDb().then(db => new Promise(ok => {
+    try { const tx = db.transaction("erg", "readwrite"); tx.objectStore("erg").delete("letzte"); tx.oncomplete = tx.onerror = tx.onabort = () => { db.close(); ok(); }; }
+    catch (e) { db.close(); ok(); }
+  })).catch(() => {});
+}
+function ergLaden() {
+  return ergDb().then(db => new Promise(ok => {
+    try { const q = db.transaction("erg", "readonly").objectStore("erg").get("letzte"); q.onsuccess = () => { db.close(); ok(q.result || null); }; q.onerror = () => { db.close(); ok(null); }; }
+    catch (e) { db.close(); ok(null); }
+  })).catch(() => null);
 }
 /* Plan in den Reiter „DS Ultimate Config“ übergeben (Dennis 03.12.2026 20:13): als DS-Ultimate-Plan (wie der Export) in
    dessen Speicher; ein früher vom Angriffsplaner übergebener Plan wird ersetzt, sonst das erste leere Feld oder ein neues.
@@ -1518,9 +1554,11 @@ function nachjustieren() {
     const va = ankunft(alt), vn = ankunft(r);
     Object.keys(vn).forEach(id => { if (va[id] != null) verschoben.push(Math.abs(vn[id] - va[id]) / 60000); });
     S.wahlKnapp = null;
-    ERG = {a: r, b: null, input, ms: Math.round(performance.now() - t0), nachjustiert: {n: verschoben.filter(x => x >= 0.5).length, max: Math.round(Math.max(0, ...verschoben))}};
+    ERG = {a: r, b: null, input, ms: Math.round(performance.now() - t0), nachjustiert: {n: verschoben.filter(x => x >= 0.5).length, max: Math.round(Math.max(0, ...verschoben))},
+      berechnet: Date.now(), eingabe: eingabeKennung(input)};
     zeigen();
     offZieleBauen(); fakeZieleBauen();
+    ergSpeichern();
   });
 }
 const KURZ = {spear: "Speer", sword: "Schwert", axe: "Axt", archer: "Bogen", spy: "Späher", light: "LKav", marcher: "BBogen",
@@ -1544,7 +1582,7 @@ function zeigen() {
     const unter = a.ziele.filter(z => z.geadelt && z.clean < k).length;
     const b1 = el("button", "tw", "Weniger Clean-Offs je Ziel: " + a.stats.geadelt + " Ziele, davon " + unter + " mit weniger als " + k + " Clean-Offs (jedes mindestens eine)");
     const b2 = el("button", "tw", "Weniger Ziele: " + b.stats.geadelt + " Ziele, alle mit " + k + " Clean-Offs; " + b.knapp.gestrichen + " Ziele fallen weg und werden Fakeziele");
-    [b1, b2].forEach((x, i) => { x.type = "button"; x.addEventListener("click", () => { S.wahlKnapp = i ? "weniger_ziele" : "weniger_offs"; speichern(); zeigen(); }); });
+    [b1, b2].forEach((x, i) => { x.type = "button"; x.addEventListener("click", () => { S.wahlKnapp = i ? "weniger_ziele" : "weniger_offs"; speichern(); zeigen(); ergSpeichern(); }); });
     opts.append(b1, b2);
     w.append(opts);
     res.replaceChildren(w);
@@ -1554,9 +1592,13 @@ function zeigen() {
   const r = b && S.wahlKnapp === "weniger_ziele" ? b : a;
   ERG.r = r;
   const verst = K.pruefePlan(r, ERG.input);
+  const wann = ERG.berechnet ? K.fmtZeit(ERG.berechnet).slice(0, 6) + " " + K.fmtZeit(ERG.berechnet).slice(11, 16) : "";
   $("calc-hint").textContent = r.stats.geadelt + " von " + r.stats.ziele + " Zielen geadelt · " + r.items.length + " Befehle · " +
     (ERG.nachjustiert ? "Zeiten nachjustiert, Dörfer und Ziele wie vorher, " + ERG.nachjustiert.n + (ERG.nachjustiert.n === 1 ? " Ziel" : " Ziele") + " verschoben (höchstens " + ERG.nachjustiert.max + " min) · "
-      : ERG.varianten ? "bester von " + ERG.varianten + " Plänen (Zufallswert " + (r.cfg && r.cfg.seed) + ") · " : "") + nf.format(Math.round(ERG.ms / 100) / 10) + " s";
+      : ERG.varianten ? "bester von " + ERG.varianten + " Plänen (Zufallswert " + (r.cfg && r.cfg.seed) + ") · " : "") + nf.format(Math.round(ERG.ms / 100) / 10) + " s" +
+    // Kennung (Dennis 03.12.2026 20:31: „ist das der gleiche Plan?“): gleiche Kennung, gleiche Befehle
+    " · Kennung " + planKennung(r) + (wann ? " · berechnet " + wann : "") +
+    (ERG.wiederhergestellt ? " · nach dem Neuladen wiederhergestellt" + (ERG.veraltet ? ", Eingaben seitdem geändert: neu berechnen oder Zeiten nachjustieren" : "") : "");
   $("nachjust").disabled = false;
   // Kennzahlen
   const sum = el("div", "ap-sum");
@@ -1594,7 +1636,8 @@ function zeigen() {
   box.append(vb);
   // Ziele; Zeitraum je Ziel, wenn Offs und AGs mehrere Zeiträume haben (19.11.2026)
   const zrMehr = (r.oaTeile || []).length > 1;
-  const zrText = id => { const a = r.ankZiel && r.ankZiel[id]; return a ? "Zeitraum " + a.nr + " (" + K.fmtZeit(a.from).slice(0, 16) + (a.to > a.from ? " bis " + K.fmtZeit(a.to).slice(11, 16) : "") + ")" : ""; };
+  // kompakt (Dennis 03.12.2026 20:31): Nummer und Zeitraum ohne Jahr
+  const zrText = id => { const a = r.ankZiel && r.ankZiel[id]; return a ? a.nr + ": " + K.fmtZeit(a.from).slice(0, 6) + " " + K.fmtZeit(a.from).slice(11, 16) + (a.to > a.from ? " bis " + K.fmtZeit(a.to).slice(11, 16) : "") : ""; };
   if (zrMehr) {
     const je = new Map();
     Object.entries(r.ankZiel || {}).forEach(([id, a]) => je.set(a.nr, (je.get(a.nr) || 0) + 1));
@@ -1615,19 +1658,22 @@ function zeigen() {
     ag.forEach(i => { const x = agAktion.get(i.aktion); if (x) x.n++; else agAktion.set(i.aktion, {i, n: 1}); });
     const tipAg = ag.map(i => K.fmtZeit(i.arrivalMs, true).slice(11) + " · " + dorfText(i)).join("\n");
     const ersteClean = cl.length ? cl[0].arrivalMs : z.T, ersteAg = ag.length ? ag[0].arrivalMs : null;
+    const kurz = ms => { const t = K.fmtZeit(ms, true); return t.slice(0, 6) + " " + t.slice(11); };   // ohne Jahr
     return [[koord(z.x * 1000 + z.y), "num", z.x * 1000 + z.y], [d ? spielerName(d.p) : ""], [z.geadelt ? "geadelt" : "nicht", z.geadelt ? "up" : "down"],
-            [z.geadelt ? String(z.clean) + (z.zusatz ? " (davon " + z.zusatz + " zusätzlich)" : "") : "", z.geadelt && cl.length ? "num ap-tip" : "num", z.geadelt ? z.clean : -1, z.geadelt ? tipClean : ""],
+            [z.geadelt ? String(z.clean) + (z.zusatz ? " (" + z.zusatz + " zusätzl.)" : "") : "", z.geadelt && cl.length ? "num ap-tip" : "num", z.geadelt ? z.clean : -1, z.geadelt ? tipClean : ""],
             [z.geadelt ? String(z.ags) : "", "num", z.geadelt ? z.ags : -1],
-            [z.geadelt ? K.fmtZeit(ersteClean, true) : "", "num", ersteClean || 0],
-            [z.geadelt && ersteAg ? K.fmtZeit(ersteAg, true) + (agAktion.size > 1 ? " (" + agAktion.size + " Trains)" : "") : "", z.geadelt && ag.length ? "num ap-tip" : "num", ersteAg || 0, z.geadelt ? tipAg : ""],
+            [z.geadelt ? kurz(ersteClean) : "", "num", ersteClean || 0],
+            [z.geadelt && ersteAg ? kurz(ersteAg) + (agAktion.size > 1 ? " (" + agAktion.size + " Trains)" : "") : "", z.geadelt && ag.length ? "num ap-tip" : "num", ersteAg || 0, z.geadelt ? tipAg : ""],
             [z.geadelt ? (z.offZuerst ? "ja" : "nein") : "", z.geadelt && !z.offZuerst ? "down" : ""],
-            [z.grund || ""]].concat(zrMehr ? [[zrText(z.id)]] : []);
+            [z.grund || "", "l ap-grund"]].concat(zrMehr ? [[zrText(z.id)]] : []);
   });
   const zsec = el("div"), zsc = el("div");
   zsc.style.overflowX = "auto";                     // am Handy waagrecht scrollen statt abschneiden
   // alle Spalten sortierbar (Dennis 13.11.2026 09:13)
-  zsc.append(table([["Ziel", "num", true], ["Besitzer", null, "text"], ["Ergebnis", null, "text"], ["Clean-Offs", "num", true], ["AGs", "num", true],
-    ["Erste Clean-Off kommt an", "num", true], ["Erstes AG kommt an", "num", true], ["Off vor AG abgeschickt", null, "text"], ["Grund", null, "text"]].concat(zrMehr ? [["Ankunft", null, "text"]] : []), zrows));
+  const ztab = table([["Ziel", "num", true], ["Besitzer", null, "text"], ["Ergebnis", null, "text"], ["Clean-Offs", "num", true], ["AGs", "num", true],
+    ["Erste Clean-Off kommt an", "num", true], ["Erstes AG kommt an", "num", true], ["Off vor AG abge\u00ADschickt", null, "text"], ["Grund", "l", "text"]].concat(zrMehr ? [["Ankunfts\u00ADzeitraum", null, "text"]] : []), zrows);
+  ztab.classList.add("ap-ziele");   // Köpfe umbrechen, Grund umbrechen (Dennis 03.12.2026 20:31)
+  zsc.append(ztab);
   zsec.append(el("h3", null, "AG-Ziele"));
   // Ankunft je Zielspieler (Dennis 03.12.2026 17:06): erste und letzte Ankunft je Besitzer der geadelten Ziele, über der Spanne rot
   const jeBes = new Map();
@@ -2113,6 +2159,15 @@ function auswahlUebernehmen() {
   auswahlUebernehmen();
   zieleBauen(); zeitenBauen(); fakesBauen();
   $("res").replaceChildren(el("p", "empty", IDS ? "Noch nicht berechnet." : "Dorf-IDs fehlen, Export nicht möglich."));
+  const alt = await ergLaden();
+  if (alt && alt.v === 1 && alt.erg && alt.erg.a && !ERG) {
+    ERG = Object.assign(alt.erg, {wiederhergestellt: true});
+    if (alt.wahlKnapp !== undefined) S.wahlKnapp = alt.wahlKnapp;
+    const k = kernInput();
+    ERG.veraltet = !k.fehler.length && !!ERG.eingabe && eingabeKennung(k.input) !== ERG.eingabe;
+    zeigen();
+    offZieleBauen(); fakeZieleBauen();
+  }
 })();
 
 $("zusatz-sperren").addEventListener("click", () => { zusatzSperren(); location.href = "./"; });
@@ -2174,7 +2229,7 @@ $("plan-neu-ja").addEventListener("click", () => {
     localStorage.setItem(SPEICHER, JSON.stringify({v: 1, S: neu}));
     sessionStorage.setItem(VORHER, "1");
   } catch (e) { $("plan-note").textContent = "Neuer Plan braucht den Browserspeicher, der ist hier gesperrt oder voll (privates Fenster?)."; return; }
-  location.reload();   // derselbe Weg wie beim normalen Öffnen
+  ergLoeschen().then(() => location.reload());   // derselbe Weg wie beim normalen Öffnen, ohne die alte Berechnung
 });
 /** Nach „Neuer Plan“: Hinweis mit „rückgängig“, solange die Seite nicht neu geöffnet wurde. */
 function neuHinweis() {
@@ -2195,7 +2250,7 @@ $("plan-ja").addEventListener("click", () => {
   clearTimeout(speicherTimer);   // kein verspätetes Speichern der alten Planung
   try { localStorage.setItem(SPEICHER, JSON.stringify({v: 1, S: PLAN_DATEI.S})); }
   catch (e) { $("plan-note").textContent = "Laden braucht den Browserspeicher, der ist hier gesperrt oder voll (privates Fenster?)."; return; }
-  location.reload();   // derselbe Weg wie beim normalen Öffnen, mit allen Umstellungen alter Stände
+  ergLoeschen().then(() => location.reload());   // derselbe Weg wie beim normalen Öffnen, mit allen Umstellungen alter Stände
 });
 $("help-all").addEventListener("click", () => { S.hilfe = !S.hilfe; hilfeAnwenden(); speichern(); });
 $("cfg-reset").addEventListener("click", () => { S.cfg = Object.assign({}, K.CFG_DEFAULT); cfgBauen(); S.atts.forEach((a, i) => attAnalyse(i)); geaendert(); });
