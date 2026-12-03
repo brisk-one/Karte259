@@ -1385,26 +1385,120 @@ function kernInput(cfgExtra) {
   return {fehler, input: {world: W, cfg: Object.assign({}, S.cfg, {seed: S.seed}, cfgExtra || {}, ohneFakes ? {fakes_per_village: 0, extra_fakes: false} : {}), attackers, agTargets, offTargets, fakeTargets,
           extraFakeTargets, arrival: ank, arrivals: ankGut, windows: fwOA, windowsFake: fwF, now: Date.now()}};
 }
+/* Rechnen im Hintergrund (Dennis 03.12.2026 18:18, 1c): jede Berechnung rechnet VARIANTEN Zufallswerte in Web Workern
+   (so viele gleichzeitig, wie der Rechner Kerne hat) und nimmt den besten Plan nach der Rangfolge; die Seite bleibt
+   bedienbar. Ohne Worker (alter Browser, Datei lokal geöffnet) nacheinander im Vordergrund. Ein neuer Klick bricht die
+   laufende Berechnung ab. */
+const VARIANTEN = 4;
+const CORE_URL = (document.querySelector('script[src*="angriff-core.js"]') || {}).src;
+let RECHNER = [], RECHEN_TOKEN = 0, RECHNEN_LAUF = 0;   // Token je Worker-Auftrag; Lauf je Klick (Berechnen, Nachjustieren)
+function rechnerStopp() { RECHNER.forEach(w => w.terminate()); RECHNER = []; }
+/** jobs [{input, seed}] → Promise mit den Ergebnissen in Reihenfolge; fortschritt(fertig, gesamt) nach jedem Job. */
+function imHintergrund(jobs, fortschritt) {
+  const token = ++RECHEN_TOKEN;
+  rechnerStopp();
+  const aus = new Array(jobs.length);
+  let fertig = 0, naechster = 0;
+  const direkt = () => new Promise(ok => {
+    const eins = () => {
+      if (token !== RECHEN_TOKEN) return;
+      if (naechster >= jobs.length) return ok(aus);
+      const i = naechster++, j = jobs[i];
+      try { aus[i] = K.plan(j.seed != null ? Object.assign({}, j.input, {cfg: Object.assign({}, j.input.cfg, {seed: j.seed})}) : j.input); }
+      catch (e) { aus[i] = {fehler: String(e)}; }
+      fortschritt(++fertig, jobs.length);
+      setTimeout(eins, 20);
+    };
+    setTimeout(eins, 20);
+  });
+  if (typeof Worker === "undefined" || !CORE_URL) return direkt();
+  const n = Math.max(1, Math.min(jobs.length, (navigator.hardwareConcurrency || 2) - 1));
+  try { for (let i = 0; i < n; i++) RECHNER.push(new Worker("angriff-worker.js")); } catch (e) { rechnerStopp(); return direkt(); }
+  return new Promise(ok => {
+    const geben = w => {
+      if (naechster >= jobs.length) return;
+      const i = naechster++;
+      w.idx = i;
+      w.postMessage({core: CORE_URL, token, input: jobs[i].input, seed: jobs[i].seed});
+    };
+    RECHNER.forEach(w => {
+      w.onmessage = e => {
+        const m = e.data;
+        if (m.token !== token || token !== RECHEN_TOKEN) return;
+        aus[w.idx] = m.error ? {fehler: "Fehler beim Rechnen: " + m.error.split("\n")[0]} : m.r;
+        fortschritt(++fertig, jobs.length);
+        if (fertig === jobs.length) { rechnerStopp(); ok(aus); } else geben(w);
+      };
+      w.onerror = e => { e.preventDefault(); if (token !== RECHEN_TOKEN) return; rechnerStopp(); naechster = fertig; direkt().then(ok); };
+      geben(w);
+    });
+  });
+}
+/** bester Plan aus mehreren Zufallswerten nach der Rangfolge (geadelt, außerhalb, nachts, Sitzungen und Ankunft, Dauer) */
+function besterPlan(liste, rf) {
+  let best = null, bw = null;
+  liste.forEach(r => {
+    if (!r || r.fehler) return;
+    const w = K.wahlWert(r);
+    if (!best || (w && K.besser(w, bw, rf))) { best = r; bw = w; }
+  });
+  return best || liste.find(r => r && r.fehler) || {fehler: "Keine Berechnung möglich"};
+}
 function rechnen() {
   const {fehler, input} = kernInput();
   const res = $("res");
   if (fehler.length) {
     const ul = el("ul", "ap-list");
     fehler.forEach(f => ul.append(el("li", "warn", f)));
-    res.replaceChildren(ul); ERG = null; return;
+    res.replaceChildren(ul); ERG = null; $("nachjust").disabled = true; return;
   }
-  const t0 = performance.now();
-  const a = K.plan(Object.assign({}, input, {cfg: Object.assign({}, input.cfg, {clean_knapp: "weniger_offs"})}));
-  let b = null;
-  if (a.fehler) { res.replaceChildren(el("p", "ap-warn", a.fehler)); return; }
-  if (a.knapp && a.knapp.unterRichtwert > 0) b = K.plan(Object.assign({}, input, {cfg: Object.assign({}, input.cfg, {clean_knapp: "weniger_ziele"})}));
-  ERG = {a, b, input, ms: Math.round(performance.now() - t0)};
-  if (!b) S.wahlKnapp = null;
-  // „weniger Ziele“ adelt genauso viele Ziele, alle mit vollem Richtwert: dann ist sie in jeder Hinsicht besser (Dennis
-  // 03.12.2026 12:20: 13 Ziele mit 1 Clean-Off, obwohl es mit 2 genauso viele gewesen wären); umschaltbar wie immer
-  else if (b.stats.geadelt >= a.stats.geadelt && !b.knapp.unterRichtwert) { S.wahlKnapp = "weniger_ziele"; ERG.autoB = true; }
-  zeigen();
-  offZieleBauen(); fakeZieleBauen();          // Spalte „im Plan“
+  const t0 = performance.now(), rf = input.cfg.zeit_rangfolge, lauf = ++RECHNEN_LAUF;
+  const seeds = Array.from({length: VARIANTEN}, (_, i) => S.seed + i);
+  const mit = knapp => Object.assign({}, input, {cfg: Object.assign({}, input.cfg, {clean_knapp: knapp})});
+  const hinweis = (teil, f, n) => { $("calc-hint").textContent = "rechnet im Hintergrund" + teil + ": Variante " + f + " von " + n + " …"; };
+  hinweis("", 0, VARIANTEN);
+  imHintergrund(seeds.map(seed => ({input: mit("weniger_offs"), seed})), (f, n) => hinweis("", f, n)).then(la => {
+    if (lauf !== RECHNEN_LAUF) return null;
+    const a = besterPlan(la, rf);
+    if (a.fehler) { res.replaceChildren(el("p", "ap-warn", a.fehler)); $("calc-hint").textContent = ""; return null; }
+    if (!(a.knapp && a.knapp.unterRichtwert > 0)) return [a, null];
+    return imHintergrund(seeds.map(seed => ({input: mit("weniger_ziele"), seed})), (f, n) => hinweis(" (Variante weniger Ziele)", f, n))
+      .then(lb => [a, besterPlan(lb, rf)]);
+  }).then(ab => {
+    if (!ab || lauf !== RECHNEN_LAUF) return;
+    const [a, b0] = ab, b = b0 && !b0.fehler ? b0 : null;
+    ERG = {a, b, input, ms: Math.round(performance.now() - t0), varianten: VARIANTEN};
+    if (!b) S.wahlKnapp = null;
+    // „weniger Ziele“ adelt genauso viele Ziele, alle mit vollem Richtwert: dann ist sie in jeder Hinsicht besser (Dennis
+    // 03.12.2026 12:20: 13 Ziele mit 1 Clean-Off, obwohl es mit 2 genauso viele gewesen wären); umschaltbar wie immer
+    else if (b.stats.geadelt >= a.stats.geadelt && !b.knapp.unterRichtwert) { S.wahlKnapp = "weniger_ziele"; ERG.autoB = true; }
+    zeigen();
+    offZieleBauen(); fakeZieleBauen();          // Spalte „im Plan“
+  });
+}
+/* Zeiten nachjustieren (Dennis 03.12.2026 18:18, 1c): Dörfer, Ziele und Ankunftszeitraum je Ziel des angezeigten Plans
+   bleiben, nur die Zeiten rücken (höchstens 30 min je Ziel, sonst im ganzen Zeitraum), damit geänderte Abstände oder
+   Zeiträume passen. Fakes werden neu verteilt. */
+function nachjustieren() {
+  if (!ERG || !ERG.r) return;
+  const {fehler, input} = kernInput();
+  if (fehler.length) { rechnen(); return; }
+  const alt = ERG.r, t0 = performance.now(), lauf = ++RECHNEN_LAUF;
+  const knapp = ERG.b && alt === ERG.b ? "weniger_ziele" : "weniger_offs";
+  const job = {input: Object.assign({}, input, {fest: K.festAusPlan(alt), cfg: Object.assign({}, input.cfg, {clean_knapp: knapp, seed: alt.cfg ? alt.cfg.seed : S.seed})})};
+  $("calc-hint").textContent = "Zeiten werden nachjustiert …";
+  imHintergrund([job], () => {}).then(([r]) => {
+    if (lauf !== RECHNEN_LAUF) return;
+    if (!r || r.fehler) { $("calc-hint").textContent = (r && r.fehler) || "Nachjustieren nicht möglich"; return; }
+    const verschoben = [];
+    const ankunft = x => { const m = {}; x.items.filter(i => i.kind === "ag").forEach(i => { m[i.t.id] = Math.min(m[i.t.id] || Infinity, i.arrivalMs); }); return m; };
+    const va = ankunft(alt), vn = ankunft(r);
+    Object.keys(vn).forEach(id => { if (va[id] != null) verschoben.push(Math.abs(vn[id] - va[id]) / 60000); });
+    S.wahlKnapp = null;
+    ERG = {a: r, b: null, input, ms: Math.round(performance.now() - t0), nachjustiert: {n: verschoben.filter(x => x >= 0.5).length, max: Math.round(Math.max(0, ...verschoben))}};
+    zeigen();
+    offZieleBauen(); fakeZieleBauen();
+  });
 }
 const KURZ = {spear: "Speer", sword: "Schwert", axe: "Axt", archer: "Bogen", spy: "Späher", light: "LKav", marcher: "BBogen",
               heavy: "SKav", ram: "Ramme", catapult: "Kata", knight: "Paladin", snob: "AG"};
@@ -1437,7 +1531,10 @@ function zeigen() {
   const r = b && S.wahlKnapp === "weniger_ziele" ? b : a;
   ERG.r = r;
   const verst = K.pruefePlan(r, ERG.input);
-  $("calc-hint").textContent = r.stats.geadelt + " von " + r.stats.ziele + " Zielen geadelt · " + r.items.length + " Befehle · " + ERG.ms + " ms";
+  $("calc-hint").textContent = r.stats.geadelt + " von " + r.stats.ziele + " Zielen geadelt · " + r.items.length + " Befehle · " +
+    (ERG.nachjustiert ? "Zeiten nachjustiert, Dörfer und Ziele wie vorher, " + ERG.nachjustiert.n + (ERG.nachjustiert.n === 1 ? " Ziel" : " Ziele") + " verschoben (höchstens " + ERG.nachjustiert.max + " min) · "
+      : ERG.varianten ? "bester von " + ERG.varianten + " Plänen (Zufallswert " + (r.cfg && r.cfg.seed) + ") · " : "") + nf.format(Math.round(ERG.ms / 100) / 10) + " s";
+  $("nachjust").disabled = false;
   // Kennzahlen
   const sum = el("div", "ap-sum");
   const anzahl = k => r.items.filter(i => i.kind === k).length;
@@ -2079,11 +2176,8 @@ document.querySelectorAll('input[name="zart"]').forEach(r => r.addEventListener(
 $("fake-karte").addEventListener("click", () => zurKarte("fake"));
 document.querySelectorAll('input[name="zmodus"]').forEach(r => r.addEventListener("change", () => { S.zmodus = r.value; geaendert(); }));
 $("fake-text").addEventListener("input", () => { S.fakeText = $("fake-text").value; geaendert(true); });
-$("calc").addEventListener("click", () => {
-  S.wahlKnapp = null;
-  // Zeitraum je Ziel suchen dauert (19.11.2026): erst den Hinweis zeigen, dann rechnen
-  if (S.ankListe.filter(z => z.oa).length > 1) { $("calc-hint").textContent = "rechnet, Zeitraum je Ziel wird gesucht …"; setTimeout(rechnen, 30); }
-  else rechnen();
-});
-$("reroll").addEventListener("click", () => { S.seed = (S.seed % 100000) + 1; S.wahlKnapp = null; speichern(); rechnen(); });
+$("calc").addEventListener("click", () => { S.wahlKnapp = null; rechnen(); });
+// neu würfeln: die nächsten VARIANTEN Zufallswerte (jede Berechnung probiert VARIANTEN auf einmal)
+$("reroll").addEventListener("click", () => { S.seed = ((S.seed + VARIANTEN - 1) % 100000) + 1; S.wahlKnapp = null; speichern(); rechnen(); });
+$("nachjust").addEventListener("click", nachjustieren);
 document.querySelectorAll(".ap-help[data-help]").forEach(h => { if (!h.textContent) h.textContent = INFO[h.dataset.help] || ""; });

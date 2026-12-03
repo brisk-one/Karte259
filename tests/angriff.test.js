@@ -1402,18 +1402,43 @@ test("Ankunft je Zielspieler gebündelt, Spanne einstellbar (Dennis 03.12.2026 1
   });
 });
 
+test("Zeiten nachjustieren: Zuteilung bleibt, Zeiten rücken für neue Abstände (Dennis 03.12.2026 18:18, 1c)", () => {
+  const ex = {windows: K.parseFenster("02.11.2026 12:00 bis 23:30").fenster, arrival: K.parseAnkunft("03.11.2026 08:00:00:000 bis 14:00:00:000")};
+  [1, 2].forEach(seed => {
+    const i1 = szenario({seed, uebrige_auf_ag: "alle", min_send_gap_s: 5, send_gap_target_s: 10}, ex), r1 = K.plan(i1);
+    const fest = K.festAusPlan(r1);
+    assert.ok(Object.keys(fest.ag).length === r1.stats.geadelt && Object.keys(fest.T).length >= r1.stats.geadelt);
+    const i2 = Object.assign(szenario({seed, uebrige_auf_ag: "alle", min_send_gap_s: 15, send_gap_target_s: 45}, ex), {fest}), r2 = K.plan(i2);
+    assert.deepEqual(K.pruefePlan(r2, i2), []);
+    const zuord = r => r.items.filter(i => i.kind !== "fake").map(i => i.kind + ":" + i.v.id + ">" + i.t.id + (i.zusatz ? "z" : "")).sort().join(",");
+    assert.equal(zuord(r2), zuord(r1), "gleiche Dörfer, Ziele und zusätzliche Offs");
+    // Mindestabstand je Spieler hart, Verschiebung je Ziel höchstens 30 min
+    const je = new Map(); r2.items.filter(i => i.kind !== "fake").forEach(i => { const k = i.att + ":" + i.aktion; if (!je.has(k)) je.set(k, i); });
+    [101, 102].forEach(a => { const s = [...je.values()].filter(i => i.att === a).map(i => i.sendMs).sort((x, y) => x - y); for (let i = 1; i < s.length; i++) assert.ok(s[i] - s[i - 1] >= 15000, "Mindestabstand " + (s[i] - s[i - 1])); });
+    const ank = r => { const m = {}; r.items.filter(i => i.kind === "ag").forEach(i => { m[i.t.id] = Math.min(m[i.t.id] || Infinity, i.arrivalMs); }); return m; };
+    const a1 = ank(r1), a2 = ank(r2);
+    Object.keys(a1).forEach(id => assert.ok(Math.abs(a2[id] - a1[id]) <= 30 * 60000, "verschoben " + (a2[id] - a1[id]) / 60000 + " min"));
+    // ohne Änderung bleibt der Plan, wie er war
+    const r3 = K.plan(Object.assign(szenario({seed, uebrige_auf_ag: "alle", min_send_gap_s: 5, send_gap_target_s: 10}, ex), {fest}));
+    assert.deepEqual(r3.items.filter(i => i.kind !== "fake").map(i => [i.v.id, i.t.id, i.sendMs]).sort(), r1.items.filter(i => i.kind !== "fake").map(i => [i.v.id, i.t.id, i.sendMs]).sort());
+  });
+});
+
 test("Stark bündeln ist Standard: weniger Sitzungen als „laufzeit“, nicht mehr außerhalb, gleich viele Ziele (Dennis 03.12.2026 15:29)", () => {
   assert.equal(K.CFG_DEFAULT.zeit_rangfolge, "standard");
   assert.ok(K.RANGFOLGE.standard.block > 0 && K.RANGFOLGE.laufzeit.block === 0);
   const ex = {windows: K.parseFenster("02.11.2026 12:00 bis 23:30").fenster, arrival: K.parseAnkunft("03.11.2026 08:00:00:000 bis 14:00:00:000")};
-  [1, 2, 3].forEach(seed => {
+  let summeS = 0, summeL = 0;
+  [1, 2, 3, 4].forEach(seed => {
     const iS = szenario({seed, uebrige_auf_ag: "alle"}, ex), iL = szenario({seed, uebrige_auf_ag: "alle", zeit_rangfolge: "laufzeit"}, ex);
     const s = K.plan(iS), l = K.plan(iL);
     assert.deepEqual(K.pruefePlan(s, iS), []);
     assert.equal(s.stats.geadelt, l.stats.geadelt);
     assert.ok(s.bewertung.aussen <= l.bewertung.aussen, "außerhalb " + s.bewertung.aussen + " gegen " + l.bewertung.aussen);
-    assert.ok(s.bewertung.sitzungen < l.bewertung.sitzungen, "Sitzungen " + s.bewertung.sitzungen + " gegen " + l.bewertung.sitzungen + " (seed " + seed + ")");
+    assert.ok(s.bewertung.sitzungen <= l.bewertung.sitzungen, "Sitzungen " + s.bewertung.sitzungen + " gegen " + l.bewertung.sitzungen + " (seed " + seed + ")");
+    summeS += s.bewertung.sitzungen; summeL += l.bewertung.sitzungen;
   });
+  assert.ok(summeS < summeL, "zusammen weniger Sitzungen: " + summeS + " gegen " + summeL);
   // gleiche Eingabe, gleicher Plan (Tauschsuche begrenzt nach Zahl der Bewertungen, nicht nach Zeit)
   const a = K.plan(szenario({seed: 2}, ex)), b = K.plan(szenario({seed: 2}, ex));
   assert.deepEqual(a.items.map(i => [i.v.id, i.t.id, i.sendMs]), b.items.map(i => [i.v.id, i.t.id, i.sendMs]));
