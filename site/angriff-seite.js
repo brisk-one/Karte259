@@ -7,7 +7,7 @@ const SPEICHER = "k259-angriff", AUSWAHL = "k259-angriff-auswahl", VORHER = "k25
 /* ---------- Info-Texte (Spezifikation 5.1a) ---------- */
 const INFO = {
   ags_per_target: "Jedes AG senkt die Zustimmung um 20 bis 35. Mit 4 AGs klappt die Eroberung aus 100 Zustimmung in 86,7 % der Fälle, mit 5 immer.",
-  train_form: "Ganzer Train: alle AGs eines Ziels aus einem Dorf, im Spiel hintereinander gereiht, das Spiel schickt sie im Abstand von 200 ms. Ein Abschickvorgang, aber der Verteidiger kann Deff in die 200-ms-Lücken timen (tabben). 2er-Trains: höchstens 2 AGs je Dorf und Ziel. Einzeln: jedes AG aus einem anderen Dorf. Je kleiner der Train, desto schwerer zu tabben, aber desto mehr Abschickvorgänge und genaueres Timen.",
+  train_form: "Ganzer Train: alle AGs eines Ziels aus einem Dorf, im Spiel hintereinander gereiht, das Spiel schickt sie im Abstand von 200 ms. Ein Abschickvorgang, aber der Verteidiger kann Deff in die 200-ms-Lücken timen (tabben). Ganze Trains, Rest aus mehreren Dörfern (03.12.2026): erst ganze Trains aus einem Dorf, dann werden die übrigen AGs (Dörfer mit weniger als einem ganzen Train und Reste wie bei 13 AGs der 13.) zu Trains aus mehreren Dörfern, auch 3 + 1, mit gemeinsamer Ankunft wie bei „einzeln“. So bleibt kein AG liegen, nur weil sein Dorf keinen ganzen Train hat. 2er-Trains: höchstens 2 AGs je Dorf und Ziel. Einzeln: jedes AG aus einem anderen Dorf. Je kleiner der Train, desto schwerer zu tabben, aber desto mehr Abschickvorgänge und genaueres Timen.",
   split_full: "Schickt ein Off-Dorf einen Train, läuft seine Off im Train mit. Aus: komplett mit dem ersten AG. An: gleichmäßig auf alle AGs verteilt, damit jedes AG genug Truppen gegen getabbte Deff hat. Sinnvoll, wenn das Dorf genau einen Train an AGs hat.",
   split_two: "Die Off des Dorfs geht Hälfte und Hälfte mit beiden AGs. So ist der 2er-Train kaum zu tabben.",
   send_gap_target_s: "Richtwert für den Abstand zwischen zwei Abschickvorgängen innerhalb einer Sitzung. Der Planer bündelt die Befehle in möglichst wenige, kurze Sitzungen und hält dabei möglichst diesen Abstand, damit nicht alle 3 Sekunden ein Befehl raus muss. Der Mindestabstand bleibt die harte Grenze.",
@@ -66,7 +66,7 @@ const INFO = {
 const GRUPPEN = [["ag", "AGs und Trains"], ["off", "Offs"], ["clean", "Clean-Offs vor dem AG"], ["zeit", "Abschicken und Sitzungen"], ["fake", "Fakes"]];
 const FELDER = [
   {k: "ags_per_target", g: "ag", l: "AGs je Ziel", t: "sel", o: [[4, "4 AGs (86,7 %)"], [5, "5 AGs (100 %)"]]},
-  {k: "train_form", g: "ag", l: "Train-Form", t: "sel", o: [["ganz", "ganzer Train aus einem Dorf"], ["zwei", "2er-Trains"], ["einzeln", "einzeln"]]},
+  {k: "train_form", g: "ag", l: "Train-Form", t: "sel", o: [["ganz", "ganzer Train aus einem Dorf"], ["gemischt", "ganze Trains, Rest aus mehreren Dörfern"], ["zwei", "2er-Trains"], ["einzeln", "einzeln"]]},
   {k: "split_full", g: "ag", l: "Off splitten bei ganzen Trains", t: "chk"},
   {k: "split_two", g: "ag", l: "Off splitten bei 2er-Trains", t: "chk"},
   {k: "min_send_gap_s", g: "zeit", l: "Mindestabstand Abschickvorgänge", t: "num", u: "s", min: 0, max: 600},
@@ -617,7 +617,10 @@ function attAnalyse(i) {
       cAG.style.visibility = a.nobles[d.xy] > 0 || weg ? "" : "hidden";
       agMarkieren(); geaendert();
     });
-    agZelle.append(cAG, nAG, agInfo);
+    // Häkchen und Zahl bleiben rechts wie in den anderen Zeilen, der Hinweis steht darunter (Dennis 03.12.2026 12:41)
+    const agReihe = el("span", "ap-agreihe");
+    agReihe.append(cAG, nAG);
+    agZelle.append(agReihe, agInfo);
     if (weg) agZelle.classList.add("ap-agweg");
     agMarkieren();
     // Zustimmungs-Paladin im Dorf (Dennis 12.11.2026): vom Spieler festgelegt, steht im Dorf und läuft nicht mit; jeder ganze

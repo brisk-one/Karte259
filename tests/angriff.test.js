@@ -718,6 +718,24 @@ test("Truppen unterwegs: Offs und AGs eines Dorfs erst ab der Rückkehr, Fakes a
   assert.deepEqual(K.pruefePlan(rs, spaet), []);
 });
 
+test("Train-Form „ganze Trains, Rest aus mehreren Dörfern“: Reste werden zu Trains (Dennis 03.12.2026 12:39, 1a)", () => {
+  const mk = form => {
+    const inp = szenario({train_form: form});
+    const set = (id, n) => inp.attackers.forEach(a => a.villages.forEach(v => { if (v.id === id) { v.nobles = n; v.units = Object.assign({}, v.units, {snob: n}); } }));
+    set(1, 5); set(2, 3); set(21, 2); set(10, 2);   // 12 AGs, nur ein Dorf mit einem ganzen Train
+    return inp;
+  };
+  const ganz = K.plan(mk("ganz")), inp = mk("gemischt"), r = K.plan(inp);
+  assert.equal(ganz.stats.geadelt, 1);
+  assert.equal(r.stats.geadelt, 3, "alle 12 AGs genutzt");
+  assert.deepEqual(K.pruefePlan(r, inp), []);
+  const ags = id => r.items.filter(i => i.kind === "ag" && i.t.id === id);
+  const ziele = r.ziele.filter(z => z.geadelt);
+  assert.ok(ziele.some(z => new Set(ags(z.id).map(i => i.v.id)).size === 1), "ein ganzer Train aus einem Dorf");
+  assert.ok(ziele.some(z => new Set(ags(z.id).map(i => i.v.id)).size > 1), "Rest aus mehreren Dörfern");
+  ziele.forEach(z => assert.equal(ags(z.id).length, 4));
+});
+
 test("Weniger Clean-Offs: Ziele mit voller Off im Train bekommen die knappen Clean-Offs zuletzt (Dennis 03.12.2026 12:20)", () => {
   const inp = szenario({split_full: true, clean_per_target: 2});
   inp.attackers.forEach(a => { a.villages = a.villages.filter(v => ![8, 22, 23].includes(v.id)); });   // Offs knapp

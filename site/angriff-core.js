@@ -42,7 +42,7 @@ const WORLD_DEFAULT = {
 
 const CFG_DEFAULT = {
   ags_per_target: 4,          // 4 oder 5
-  train_form: "ganz",         // "ganz" (alle AGs eines Ziels aus einem Dorf), "zwei" (2er-Trains), "einzeln"
+  train_form: "ganz",         // "ganz" (alle AGs eines Ziels aus einem Dorf), "gemischt" (ganze Trains, Rest aus mehreren Dörfern), "zwei" (2er-Trains), "einzeln"
   split_full: false,          // ganzer Train mit Off: Off gleichmäßig auf alle AGs statt komplett beim ersten
   split_two: true,            // 2er-Train mit Off: Hälfte und Hälfte
   min_send_gap_s: 3,          // Mindestabstand zwischen Abschickvorgängen je Angreifer
@@ -925,6 +925,9 @@ function planKern(input) {
 
   /* ---- 1. AGs auf Ziele ---- */
   const form = cfg.train_form === "zwei" ? "zwei" : cfg.train_form === "einzeln" ? "einzeln" : "ganz";
+  // „ganze Trains, Rest aus mehreren Dörfern“ (Dennis 03.12.2026 12:39, 1a): erst ganze Trains wie „ganz“, dann bekommen die
+  // übrigen Ziele Trains aus den restlichen AGs mehrerer Dörfer (auch 3 + 1), mit gemeinsamer Ankunft wie bei „einzeln“
+  const gemischt = cfg.train_form === "gemischt";
   if (palaOhne.length) warnings.push({art: "pala", text: "Zustimmungs-Pala ohne Wirkung (nur bei ganzen Trains): " + palaOhne.slice(0, 6).join(", ") + (palaOhne.length > 6 ? " …" : "")});
   const capJeDorf = form === "ganz" ? k : form === "zwei" ? 2 : 1;
   // ganze Trains je Dorf; mit Zustimmungs-Paladin im Dorf alle zu 3 AGs
@@ -1012,6 +1015,43 @@ function planKern(input) {
   };
 
   function agZuteilen() {
+    const z = agZuteilenGanz();
+    if (!gemischt) return z;
+    // Rest: je Dorf die AGs, die nach den ganzen Trains übrig sind
+    const rest = new Map(agVillages.map(v => [v.id, v.nobles]));
+    z.zuteilung.forEach(gr => gr.forEach(g => rest.set(g.v.id, rest.get(g.v.id) - g.n)));
+    const offen = z.aktiv.filter(t => !z.zuteilung.has(t.id)), quellen = agVillages.filter(v => rest.get(v.id) > 0);
+    if (!offen.length || !quellen.length) return z;
+    const S = 0, T = 1, vBase = 2, tBase = 2 + quellen.length;
+    const fl = new Fluss(tBase + offen.length);
+    const kanten = [];
+    quellen.forEach((v, i) => fl.add(S, vBase + i, rest.get(v.id), 0));
+    offen.forEach((t, j) => {
+      fl.add(tBase + j, T, k, 0);
+      quellen.forEach((v, i) => {
+        if (t.assignee != null && t.assignee !== v.att) return;
+        if (verboten.has(v.id + ":" + t.id)) return;
+        const d = dist(v, t);
+        if (d > world.snob_max_dist + 1e-9) return;
+        const tr = travelS(world, "snob", d);
+        if (agFest && tr > maxAgS) return;
+        if (!tset(v, tr * 1000, offsetErstesAG(clean), t).length) return;
+        if (gesperrt(v, tr * 1000, offsetErstesAG(clean), t)) return;
+        let cost = rng() * 3600 + tr / 10;
+        if (knappOffs && v.offHier) cost += 3600;
+        cost += zeitKosten(v, tr * 1000, offsetErstesAG(clean), t) + zuLangKosten(tr, maxAgS);
+        kanten.push({e: fl.add(vBase + i, tBase + j, Math.min(k, rest.get(v.id)), Math.round(cost)), v, t});
+      });
+    });
+    fl.run(S, T);
+    kanten.forEach(({e, v, t}) => {
+      if (e.flow <= 0) return;
+      if (!z.zuteilung.has(t.id)) z.zuteilung.set(t.id, []);
+      z.zuteilung.get(t.id).push({v, n: e.flow, pala: false});
+    });
+    return z;
+  }
+  function agZuteilenGanz() {
     const aktiv = ziele.filter(t => !ausgeschlossen.has(t.id));
     const S = 0, T = 1, vBase = 2, tBase = 2 + agVillages.length;
     const fl = new Fluss(tBase + aktiv.length);
@@ -1054,12 +1094,12 @@ function planKern(input) {
       const g = z1.zuteilung.get(t.id) || [];
       const n = g.reduce((s, x) => s + x.n, 0);
       if (!n) { ausgeschlossen.set(t.id, "kein freies AG in Reichweite und Abschickzeitraum" + (agFest ? " (AG-Laufzeit höchstens " + fmtStd(cfg.max_lauf_ag_h) + " h)" : "")); agFehlt.set(t.id, k); }
-      else if (form === "ganz" ? !g.length : n < k) teil.push({t, n});
+      else if (form === "ganz" && !gemischt ? !g.length : n < (g.length === 1 && g[0].pala ? PALA_AGS : k)) teil.push({t, n});
     });
     // Unvollständige Ziele einzeln streichen (das mit den wenigsten AGs), damit die übrigen ihre AGs bekommen
     if (teil.length) {
       teil.sort((a, b) => a.n - b.n || a.t.id - b.t.id);
-      ausgeschlossen.set(teil[0].t.id, "zu wenige freie AGs aus " + (form === "ganz" ? "einem Dorf" : "verschiedenen Dörfern") + " in Reichweite");
+      ausgeschlossen.set(teil[0].t.id, "zu wenige freie AGs aus " + (form === "ganz" && !gemischt ? "einem Dorf" : "verschiedenen Dörfern") + " in Reichweite");
       agFehlt.set(teil[0].t.id, k - teil[0].n);
       continue;
     }
