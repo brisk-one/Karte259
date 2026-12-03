@@ -1041,7 +1041,9 @@ test("Laufzeit-Richtwerte für Offs und AGs: überschritten nur, wenn nötig, da
 test("Fake-Vorlauf: erste Fakes etwa so viele Stunden vor der ersten Off, der Rest in den Sitzungen (Dennis 11.11.2026, 1.1a und 1.2a)", () => {
   // Zeiträume ab 10 Uhr, damit 2 h vor der ersten Off noch im Zeitraum liegen (seit 13.11.2026 nur dort)
   const weit = {windows: K.parseFenster("02.11.2026 10:00 bis 20:00\n02.11.2026 22:00 bis 23:30").fenster};
-  const input = szenario({fakes_per_village: 3, fake_vorlauf_h: 2}, weit);
+  // Rangfolge „laufzeit“ (bis 03.12.2026 Standard): stark bündeln zieht die erste Off hier vor, die frühesten Fakes können
+  // nicht früher (geprüft unten über den Hinweis)
+  const input = szenario({fakes_per_village: 3, fake_vorlauf_h: 2, zeit_rangfolge: "laufzeit"}, weit);
   const r = K.plan(input);
   assert.deepEqual(K.pruefePlan(r, input), []);
   const t0 = Math.min(...r.items.filter(i => i.kind !== "fake").map(i => i.sendMs));
@@ -1052,6 +1054,11 @@ test("Fake-Vorlauf: erste Fakes etwa so viele Stunden vor der ersten Off, der Re
   // Toleranz 1,25 h: gestaffelte Offs (seit 13.11.2026) ziehen die erste Off bis zu 15 Minuten vor
   assert.ok(t0 - erste >= 1.25 * 3600000 && t0 - erste <= 3 * 3600000, "erste Fakes rund 2 h vorher: " + (t0 - erste) / 3600000);
   assert.ok(r.warnings.some(w => w.art === "vorlauf" && /Fake-Vorlauf 2 h/.test(w.text)));
+  // Standard (stark bündeln): der Hinweis nennt den tatsächlichen Vorlauf
+  const rb = K.plan(szenario({fakes_per_village: 3, fake_vorlauf_h: 2}, weit));
+  const t0b = Math.min(...rb.items.filter(i => i.kind !== "fake").map(i => i.sendMs)), ersteB = Math.min(...rb.items.filter(i => i.kind === "fake").map(i => i.sendMs));
+  const vorB = ((t0b - ersteB) / 3600000).toFixed(1).replace(".", ",").replace(",0", "");
+  assert.ok(rb.warnings.some(w => w.art === "vorlauf" && w.text.includes("(" + vorB + " h vorher)")), rb.warnings.filter(w => w.art === "vorlauf").map(w => w.text).join(" | ") + " / " + vorB);
   // ohne Vorlauf kein Fake so früh
   const r0 = K.plan(szenario({fakes_per_village: 3}, weit));
   const t00 = Math.min(...r0.items.filter(i => i.kind !== "fake").map(i => i.sendMs));
@@ -1323,6 +1330,36 @@ test("Abschickzeitraum vor eigenen Clean-Offs: Off, die nur außerhalb zu den AG
   assert.deepEqual(K.pruefePlan(r, input), []);
   assert.equal(r.stats.geadelt, 3);
   assert.ok(new Set(r.items.filter(i => i.ausserhalb && i.kind === "clean").map(i => i.aktion)).size <= 1);
+});
+
+test("Stark bündeln ist Standard: weniger Sitzungen als „laufzeit“, nicht mehr außerhalb, gleich viele Ziele (Dennis 03.12.2026 15:29)", () => {
+  assert.equal(K.CFG_DEFAULT.zeit_rangfolge, "standard");
+  assert.ok(K.RANGFOLGE.standard.block > 0 && K.RANGFOLGE.laufzeit.block === 0);
+  const ex = {windows: K.parseFenster("02.11.2026 12:00 bis 23:30").fenster, arrival: K.parseAnkunft("03.11.2026 08:00:00:000 bis 14:00:00:000")};
+  [1, 2, 3].forEach(seed => {
+    const iS = szenario({seed, uebrige_auf_ag: "alle"}, ex), iL = szenario({seed, uebrige_auf_ag: "alle", zeit_rangfolge: "laufzeit"}, ex);
+    const s = K.plan(iS), l = K.plan(iL);
+    assert.deepEqual(K.pruefePlan(s, iS), []);
+    assert.equal(s.stats.geadelt, l.stats.geadelt);
+    assert.ok(s.bewertung.aussen <= l.bewertung.aussen, "außerhalb " + s.bewertung.aussen + " gegen " + l.bewertung.aussen);
+    assert.ok(s.bewertung.sitzungen < l.bewertung.sitzungen, "Sitzungen " + s.bewertung.sitzungen + " gegen " + l.bewertung.sitzungen + " (seed " + seed + ")");
+  });
+  // gleiche Eingabe, gleicher Plan (Tauschsuche begrenzt nach Zahl der Bewertungen, nicht nach Zeit)
+  const a = K.plan(szenario({seed: 2}, ex)), b = K.plan(szenario({seed: 2}, ex));
+  assert.deepEqual(a.items.map(i => [i.v.id, i.t.id, i.sendMs]), b.items.map(i => [i.v.id, i.t.id, i.sendMs]));
+  // weitere Durchgänge mit enger Ankunft: angezeigt wird weiter der ganze Ankunftszeitraum
+  const n = K.plan(szenario({seed: 5, uebrige_auf_ag: "alle"}, ex));
+  Object.values(n.ankZiel).forEach(z => assert.deepEqual([z.from, z.to], [ex.arrival.from, ex.arrival.to]));
+});
+
+test("Stark bündeln: Tausch von Clean-Offs macht den Plan nie schlechter (außerhalb, nachts, Sitzungen)", () => {
+  // Zeitraum 18 bis 20 Uhr: Tausche, die eine Off außerhalb schieben würden, bleiben weg
+  const ex = {windows: K.parseFenster("02.11.2026 18:00 bis 20:00").fenster};
+  [3, 4].forEach(seed => {
+    const ohne = K.plan(Object.assign(szenario({clean_eigene: "vorrang", seed}, ex), {_tauschMax: 0}));
+    const mit = K.plan(szenario({clean_eigene: "vorrang", seed}, ex));
+    assert.ok(mit.bewertung.aussen <= ohne.bewertung.aussen, "außerhalb " + mit.bewertung.aussen + " gegen " + ohne.bewertung.aussen);
+  });
 });
 
 test("Clean-Offs mit mehr Rammen kommen zuerst an (Dennis 12.11.2026)", () => {
