@@ -54,6 +54,8 @@ const CFG_DEFAULT = {
   clean_max: 0,               // Clean-Offs je Ziel höchstens, mit zusätzlichen (Dennis 03.12.2026 17:03); 0: keine Grenze
   ankunft_spanne_h: 2,        // Ankunft je Zielspieler möglichst innerhalb dieser Spanne (Dennis 03.12.2026 17:06, 17:14 2c); 0: egal
   clean_knapp: "weniger_offs",// zu wenige Offs: "weniger_offs" (alle Ziele, manche unter dem Richtwert) oder "weniger_ziele"
+  clean_pflicht: false,       // Richtwert der Clean-Offs ist Pflicht, die Off im AG-Train zählt nicht mit; sonst weniger Ziele
+                              // (Dennis 03.12.2026 21:34: Ziele mit nur einer Clean-Off sind zu wenig); erzwingt "weniger_ziele"
   rest_offs: "frei",          // "frei" oder "nicht_ag" (echte Angriffe auf Nicht-AG-Dörfer der Zielspieler)
   gap_off_ag_ms: 200,         // letzte Clean-Off zum ersten AG
   gap_clean_ms: 200,          // zwischen Clean-Offs
@@ -1405,11 +1407,12 @@ function planKern(input) {
   // Train mit voller Off (Off splitten bei ganzen Trains): die Off kommt mit dem AG an. Variante „weniger Clean-Offs“ (Dennis
   // 03.12.2026 12:20): diese Ziele bekommen die knappen Clean-Offs zuletzt und zählen mit einer weniger als erfüllt
   const traegtOff = t => (trains.get(t.id) || []).some(g => g.carriesOff);
-  const richtwertEff = t => cfg.clean_knapp === "weniger_offs" && traegtOff(t) ? Math.max(1, richtwert(t) - 1) : richtwert(t);
+  const knappArt = cfg.clean_pflicht ? "weniger_ziele" : cfg.clean_knapp;
+  const richtwertEff = t => knappArt === "weniger_offs" && traegtOff(t) ? Math.max(1, richtwert(t) - 1) : richtwert(t);
   const auffuellen = () => {
     for (let pos = 1; pos < 3; pos++) {
       zielListe.filter(t => trains.has(t.id)).map(t => ({t, r: rng()}))
-        .sort((a, b) => (cfg.clean_knapp === "weniger_offs" ? traegtOff(a.t) - traegtOff(b.t) : 0) || a.r - b.r).map(x => x.t).forEach(t => {
+        .sort((a, b) => (knappArt === "weniger_offs" ? traegtOff(a.t) - traegtOff(b.t) : 0) || a.r - b.r).map(x => x.t).forEach(t => {
         const liste = cleanOffs.get(t.id);
         if (liste.length !== pos || pos >= richtwert(t)) return;
         let basis = agSet(t, pos + 1);
@@ -1428,7 +1431,7 @@ function planKern(input) {
   // Zu wenige Offs: der Spieler wählt, ob Ziele unter dem Richtwert bleiben oder Ziele wegfallen (Dennis 16:48)
   const unterRichtwert = () => zielListe.filter(t => trains.has(t.id) && cleanOffs.get(t.id).length < richtwertEff(t));
   const knapp = {unterRichtwert: unterRichtwert().length, gestrichen: 0};
-  if (cfg.clean_knapp === "weniger_ziele" && !fest) {
+  if (knappArt === "weniger_ziele" && !fest) {
     for (let unter = unterRichtwert(); unter.length; unter = unterRichtwert()) {
       unter.sort((a, b) => cleanOffs.get(a.id).length - cleanOffs.get(b.id).length || a.id - b.id);
       const weg = unter[0];

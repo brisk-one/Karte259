@@ -768,6 +768,25 @@ test("Weniger Clean-Offs: Ziele mit voller Off im Train bekommen die knappen Cle
   b.ziele.filter(z => z.geadelt).forEach(z => assert.ok(z.clean >= 2));
 });
 
+test("Mindestzahl Clean-Offs ist Pflicht: Off im Train zählt nicht, sonst weniger Ziele (Dennis 03.12.2026 21:34)", () => {
+  const inp = szenario({split_full: true, clean_per_target: 2});
+  inp.attackers.forEach(a => { a.villages = a.villages.filter(v => ![8, 22, 23].includes(v.id)); });
+  const r = K.plan(inp);
+  assert.equal(r.knapp.unterRichtwert, 0, "ohne Pflicht: Ziel mit Off im Train und einer Clean-Off gilt als erfüllt");
+  const pf = Object.assign({}, inp, {cfg: Object.assign({}, inp.cfg, {clean_pflicht: true})}), p = K.plan(pf);
+  assert.deepEqual(K.pruefePlan(p, pf), []);
+  const g = p.ziele.filter(z => z.geadelt);
+  assert.ok(g.length >= 1 && g.length < r.stats.geadelt, "weniger Ziele: " + g.length + " statt " + r.stats.geadelt);
+  g.forEach(z => assert.ok(z.clean - z.zusatz >= 2, "Ziel " + z.x + "|" + z.y + ": " + z.clean + " Clean-Offs"));
+  assert.ok(p.knapp.gestrichen >= 1);
+  assert.ok(p.ziele.some(z => !z.geadelt && /Variante weniger Ziele/.test(z.grund)), "Grund beim gestrichenen Ziel");
+  assert.equal(p.cfg.clean_pflicht, true, "steht im Plan, die Seite liest es");
+  // Pflicht schlägt clean_knapp: gleiches Ergebnis wie „weniger Ziele“
+  const b = K.plan(Object.assign({}, inp, {cfg: Object.assign({}, inp.cfg, {clean_knapp: "weniger_ziele"})}));
+  assert.equal(b.items.length, p.items.length);
+  assert.equal(b.stats.geadelt, p.stats.geadelt);
+});
+
 test("Zeitraum „ab jetzt“: Start ist der Zeitpunkt der Rechnung (Dennis 03.12.2026 12:00)", () => {
   const now = Date.UTC(2026, 11, 3, 11, 0, 30);   // 12:00:30 Serverzeit
   const z = {vonDatum: "", vonZeit: "", bisDatum: "", bisZeit: "18:00", abJetzt: true};

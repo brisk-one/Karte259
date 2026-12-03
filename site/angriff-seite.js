@@ -25,6 +25,7 @@ const INFO = {
   growth: "Wie viele BH und Rammen eine Off je Tag bis zum ersten Abschickzeitraum dazugewinnt. Damit werden knappe Offs vorausgewählt, die bis dahin den Richtwert schaffen. Jede knappe Off lässt sich auch von Hand ein- oder auswählen.",
   ankunft_spanne_h: "Alle AG- und Off-Ziele eines Spielers sollen möglichst innerhalb dieser Spanne ankommen, z. B. bei 2 h alle Angriffe auf einen Spieler zwischen 14 und 16 Uhr, damit er zwischen den Einschlägen nicht umschichten kann. Zählt beim Bündeln gleich viel wie wenige Abschicksitzungen (eine Stunde zu breit wiegt wie eine Sitzung), aber hinter den Abschickzeiträumen: gibst du enge Abschickzeiträume an, gehen die vor. Bei mehreren Ankunftszeiträumen legt der Planer die Ziele eines Spielers möglichst in denselben. 0: Ankunft je Spieler egal. Nicht bei der Rangfolge „kurze Laufzeiten vor Bündeln“.",
   clean_max: "Höchstzahl der Clean-Offs je AG-Ziel, die zusätzlichen freien Offs eingerechnet (Spalte „Clean-Offs“ bei den AG-Zielen; die Off im AG-Train zählt nicht mit). Bei 3 bekommt kein Ziel eine vierte; was dann frei bleibt, steht in der Bilanz als freie Off mit Grund „Höchstzahl“. Nie unter „Clean-Offs je AG-Ziel“. 0: keine Grenze (bis 03.12.2026 immer so). Dieselbe Einstellung steht auch direkt über der Tabelle „AG-Ziele“ im Ergebnis.",
+  clean_pflicht: "Ohne Häkchen bekommt bei zu wenigen Offs jedes Ziel mindestens eine Clean-Off, und eine volle Off im AG-Train (Off splitten) zählt als zweite. Mit Häkchen hat jedes geadelte Ziel die volle Zahl Clean-Offs von oben, die Off im Train zählt nicht mit; reichen die Offs dafür nicht, fallen Ziele weg und werden Fakeziele.",
   clean_per_target: "So viele Offs schlagen vor dem Train ein und räumen das Ziel. Mindestens 1 ist Pflicht, üblich sind 2, später im Spiel 3. Reichen die Offs nicht, fragt der Planer, ob weniger Clean-Offs je Ziel oder weniger Ziele.",
   rest_offs: "Offs, die keine Clean-Off werden: bleiben frei oder gehen als echte Angriffe auf die Nicht-AG-Dörfer der Zielspieler.",
   gap_off_ag_ms: "Gilt für die Ankunft. Standard 200 ms: Off 08:00:10:000, erstes AG 08:00:10:200. Wer seine Off nicht so genau timen kann, stellt mehr ein.",
@@ -84,6 +85,8 @@ const FELDER = [
   {k: "off_min_rams", g: "off", l: "Mindest-Rammen je Off", t: "num", min: 0, max: 5000},
   {k: "growth", g: "off", l: "Zuwachs bis zum Abschicken je Tag", t: "pair", a: ["growth_pop_per_day", "BH"], b: ["growth_rams_per_day", "Rammen"]},
   {k: "clean_per_target", g: "clean", l: "Clean-Offs je AG-Ziel", t: "sel", o: [[1, "1"], [2, "2"], [3, "3"]]},
+  // Mindestzahl erzwingen (Dennis 03.12.2026 21:34: Ziele mit nur einer Clean-Off sind zu wenig, sonst weniger Ziele)
+  {k: "clean_pflicht", g: "clean", l: "Diese Zahl ist Pflicht, sonst weniger Ziele (Off im AG-Train zählt nicht)", t: "chk"},
   {k: "clean_eigene", g: "clean", l: "Clean-Offs vom Spieler des Trains", t: "sel", o: [["stark", "sehr hoch (vor Zeitraum und Laufzeit)"], ["vorrang", "vor kurzen Sitzungen"], ["nachrang", "nach kurzen Sitzungen"]]},
   {k: "uebrige_auf_ag", g: "off", l: "Freie Offs zusätzlich auf AG-Ziele", t: "sel", o: [["alle", "ja, notfalls mit eigener Sitzung"], ["sitzung", "ja, nur in bestehende Sitzungen"], ["erzwingen", "ja, alle, auch außerhalb Zeitraum und Laufzeit"], ["aus", "nein"]]},
   // neben den freien Offs, weil die Grenze nur bei den zusätzlichen greift (Dennis 03.12.2026 17:46 fand das Feld bei den Clean-Offs nicht)
@@ -1457,11 +1460,13 @@ function rechnen() {
   const mit = knapp => Object.assign({}, input, {cfg: Object.assign({}, input.cfg, {clean_knapp: knapp})});
   const hinweis = (teil, f, n) => { $("calc-hint").textContent = "rechnet im Hintergrund" + teil + ": Variante " + f + " von " + n + " …"; };
   hinweis("", 0, VARIANTEN);
-  imHintergrund(seeds.map(seed => ({input: mit("weniger_offs"), seed})), (f, n) => hinweis("", f, n)).then(la => {
+  // Mindestzahl Pflicht: nur die Variante „weniger Ziele“, keine Auswahl (Dennis 03.12.2026 21:34)
+  const pflicht = !!input.cfg.clean_pflicht;
+  imHintergrund(seeds.map(seed => ({input: mit(pflicht ? "weniger_ziele" : "weniger_offs"), seed})), (f, n) => hinweis("", f, n)).then(la => {
     if (lauf !== RECHNEN_LAUF) return null;
     const a = besterPlan(la, rf);
     if (a.fehler) { res.replaceChildren(el("p", "ap-warn", a.fehler)); $("calc-hint").textContent = ""; return null; }
-    if (!(a.knapp && a.knapp.unterRichtwert > 0)) return [a, null];
+    if (pflicht || !(a.knapp && a.knapp.unterRichtwert > 0)) return [a, null];
     return imHintergrund(seeds.map(seed => ({input: mit("weniger_ziele"), seed})), (f, n) => hinweis(" (Variante weniger Ziele)", f, n))
       .then(lb => [a, besterPlan(lb, rf)]);
   }).then(ab => {
@@ -1476,6 +1481,44 @@ function rechnen() {
     offZieleBauen(); fakeZieleBauen();          // Spalte „im Plan“
     ergSpeichern();
   });
+}
+/* Mindestzahl Clean-Offs je Ziel (Dennis 03.12.2026 21:34: „ein Button, der den Plan auf die Mindestanzahl an Clean-Offs
+   anpasst, sonst sollen weniger Dörfer geadelt werden“). Setzt die Einstellung „clean_pflicht“, damit auch jede spätere
+   Berechnung so rechnet. Liegt die Variante „weniger Ziele“ zu denselben Eingaben schon vor, gilt sie sofort (gleiche
+   Zufallswerte, also derselbe Plan wie beim Neurechnen), sonst wird im Hintergrund neu gerechnet. */
+const ohnePflicht = inp => Object.assign({}, inp, {cfg: Object.assign({}, inp.cfg, {clean_pflicht: undefined})});
+function pflichtSetzen(an) {
+  S.cfg.clean_pflicht = an; cfgBauen(); speichern();
+  const k = kernInput();
+  if (an && ERG && ERG.b && !ERG.nachjustiert && !k.fehler.length && eingabeKennung(ohnePflicht(k.input)) === eingabeKennung(ohnePflicht(ERG.input))) {
+    const input = Object.assign({}, ERG.input, {cfg: Object.assign({}, ERG.input.cfg, {clean_pflicht: true})});
+    const a = Object.assign({}, ERG.b, {cfg: Object.assign({}, ERG.b.cfg, {clean_pflicht: true})});   // gleiche Befehle wie beim Neurechnen
+    ERG = Object.assign({}, ERG, {a, b: null, autoB: false, input, eingabe: eingabeKennung(input), wiederhergestellt: false, veraltet: false});
+    S.wahlKnapp = null; speichern();
+    zeigen(); offZieleBauen(); fakeZieleBauen(); ergSpeichern();
+    return;
+  }
+  S.wahlKnapp = null; rechnen();
+}
+function pflichtZeile(r) {
+  const z = el("div", "ap-row ap-pflicht");
+  const ziele = r.ziele.filter(x => x.geadelt), soll = [...new Set(ziele.map(x => x.soll))];
+  const kText = soll.length === 1 ? String(soll[0]) : "der eingestellten Zahl";
+  const unter = ziele.filter(x => x.clean < x.soll);
+  if (r.cfg && r.cfg.clean_pflicht) {
+    const weg = Math.max(r.knapp ? r.knapp.gestrichen : 0, r.ziele.filter(x => !x.geadelt && /Variante weniger Ziele/.test(x.grund || "")).length);
+    z.append(unter.length
+      ? el("span", "warn", "Mindestzahl Clean-Offs ist Pflicht, trotzdem " + (unter.length === 1 ? "hat 1 Ziel" : "haben " + unter.length + " Ziele") + " weniger als " + kText + " (siehe Hinweise unten).")
+      : el("span", "ap-note", "Mindestzahl Clean-Offs ist Pflicht: jedes geadelte Ziel hat mindestens " + kText + " Clean-Offs, die Off im AG-Train zählt nicht mit" +
+        (weg ? "; " + weg + (weg === 1 ? " Ziel fällt" : " Ziele fallen") + " dafür weg (Grund „zu wenige Offs“)." : "; kein Ziel fällt dafür weg.")),
+      knopf("wieder alle Ziele, auch mit weniger Clean-Offs", () => pflichtSetzen(false), "tw ap-klein"));
+    return z;
+  }
+  if (!unter.length) return null;
+  z.append(el("span", "warn", unter.length + (unter.length === 1 ? " Ziel hat" : " Ziele haben") + " weniger als " + kText + " Clean-Offs" +
+      (unter.some(x => x.offImTrain) ? " (die Off im AG-Train zählt hier nicht mit)" : "") + "."),
+    knopf("Auf " + kText + " Clean-Offs je Ziel anpassen, dafür weniger Ziele", () => pflichtSetzen(true), "tw"));
+  return z;
 }
 /* Ergebnis über das Neuladen hinaus (Dennis 03.12.2026 20:31): die letzte Berechnung liegt in IndexedDB (strukturierte
    Kopie, Größe kein Problem wie im localStorage) und erscheint beim Öffnen wieder; „Neuer Plan“ und „Plan laden“ löschen
@@ -1543,8 +1586,8 @@ function nachjustieren() {
   const {fehler, input} = kernInput();
   if (fehler.length) { rechnen(); return; }
   const alt = ERG.r, t0 = performance.now(), lauf = ++RECHNEN_LAUF;
-  const knapp = ERG.b && alt === ERG.b ? "weniger_ziele" : "weniger_offs";
-  const job = {input: Object.assign({}, input, {fest: K.festAusPlan(alt), cfg: Object.assign({}, input.cfg, {clean_knapp: knapp, seed: alt.cfg ? alt.cfg.seed : S.seed})})};
+  const pf = !!(alt.cfg && alt.cfg.clean_pflicht), knapp = pf || (ERG.b && alt === ERG.b) ? "weniger_ziele" : "weniger_offs";
+  const job = {input: Object.assign({}, input, {fest: K.festAusPlan(alt), cfg: Object.assign({}, input.cfg, {clean_knapp: knapp, clean_pflicht: pf, seed: alt.cfg ? alt.cfg.seed : S.seed})})};
   $("calc-hint").textContent = "Zeiten werden nachjustiert …";
   imHintergrund([job], () => {}).then(([r]) => {
     if (lauf !== RECHNEN_LAUF) return;
@@ -1715,7 +1758,7 @@ function zeigen() {
   const sprungNote = el("span", "ap-note", "Übernimmt diesen Plan (Offs, AGs und Fakes) als Plan „" + DSU_CONFIG_NAME + "“ und öffnet den Reiter: dort die Befehlsübersicht mit den abgeschickten Offs einfügen, die AG-Trains landen dann " +
     "hinter der jeweils letzten Off.");
   sprung.append(sprungBtn, sprungNote);
-  zsec.append(maxZeile, sprung, zsc);
+  zsec.append(...[pflichtZeile(r)].filter(Boolean), maxZeile, sprung, zsc);
   box.append(zsec);
   // Export
   const exp = el("div", "ap-exp-box");
