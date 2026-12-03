@@ -56,6 +56,8 @@ const INFO = {
   jeRammen: "Gilt nur für diesen Spieler: so viele Rammen darf ein Fake höchstens enthalten (leer: 1, 0: keine). Katapulte gehen immer vor: eine Ramme ist die langsamste Einheit nur, wenn im Dorf kein Katapult frei ist, und aufgefüllt wird mit Rammen erst, wenn Katapulte und Späher nicht reichen. Jeder Fake hat mindestens einen Späher.",
   jeFake: "Gilt nur für diesen Spieler. „Höchstens N je eigenem Dorf“: jedes seiner Dörfer schickt höchstens N Fakes, etwa bei wenig Katapulten (bei „Fakes zählen je Herkunftsdorf“ genau N, soweit Truppen reichen). „N je Fakeziel“: dieser Spieler schickt N Fakes auf jedes Fakeziel, zusätzlich zu den Fakes der übrigen Spieler nach „Fakes je Dorf“ oben. Fakes bleiben Richtwert: was in keine Abschicksitzung passt, entfällt.",
   teilnahme: "Offs: Clean-Offs und übrige Offs. AGs: Trains; eine Off läuft nur im Train mit, wenn der Spieler auch mit Offs teilnimmt. Fakes: aus allen Dörfern der Übersicht.",
+  befehle: "Befehlsübersicht dieses Spielers (Übersichten › Befehle, Strg+A, kopieren, hier einfügen), damit Truppen unterwegs für Offs und AGs zählen. „Rückkehr“ zählt voll. Eigene Angriffe, die noch laufen, kommen nach Ankunft plus derselben Laufzeit zurück: die Truppen zu dem Prozentsatz daneben, AGs je Ziel alle bis auf das zuletzt ankommende (das erobert; ein Vierer-Train bringt 3 zurück). Unterstützungen bleiben draußen. Ein Dorf mit Rückkehrern schickt Offs und AGs erst nach der letzten Rückkehr; Fakes gehen weiter aus den Truppen daheim und warten nie. Rückkehrer ohne AG und unter 1.000 BH Off (etwa Fake-Katapulte, Späher) zählen nicht, schon zurückgekehrte stehen in der Truppenübersicht. Truppen- und Befehlsübersicht kurz hintereinander kopieren, sonst kann eine Rückkehr doppelt zählen. Spalte „zurück ab“ in der Dorfliste.",
+  rueckProzent: "Wie viel Prozent der Truppen aus eigenen, noch laufenden Angriffen lebend zurückkommen (0 bis 100). Gilt nicht für AGs und nicht für Befehle „Rückkehr“, dort stehen die Überlebenden schon. 0: laufende Offs zählen gar nicht.",
   auswahl: "Nur diese Dörfer schicken Offs und AGs, etwa weil andere Offs schon für einen anderen Plan verplant sind. Je Dorf Koordinaten, mit oder ohne Namen, auch eingefügte Links. Fakes kommen weiter aus allen Dörfern; Offs außerhalb der Auswahl geben dafür keine Rammen her, Katapulte nur über dem Richtwert.",
 };
 
@@ -102,7 +104,7 @@ const FELDER = [
 /* ---------- Zustand ---------- */
 const leererZeitraum = () => ({vonDatum: "", vonZeit: "", bisDatum: "", bisZeit: ""});
 const neuerAngreifer = () => ({text: "", rollen: {off: true, ag: true, fake: true}, auswahlText: "", fen: [leererZeitraum()], nobles: {}, useOff: {},
-                               cleanModus: "", cleanN: "", fakeModus: "", fakeN: "", rammenMax: "", eigeneStark: false, pala: {}, offListe: "", agAus: {}});
+                               cleanModus: "", cleanN: "", fakeModus: "", fakeN: "", rammenMax: "", eigeneStark: false, pala: {}, offListe: "", agAus: {}, befehle: "", rueckProzent: 0});
 let S = {cfg: Object.assign({}, K.CFG_DEFAULT), seed: 1, atts: [neuerAngreifer()], ziele: [], offZiele: [], fakeHaupt: [], fakeN: {}, zart: "ag", zmodus: "auto",
          ank: leererZeitraum(), ankListe: [], fen: [leererZeitraum()], fakeAus: [], fakeText: "", extraAus: [], extraEin: [], wahlKnapp: null, hilfe: false};
 /* Gespeicherte Stände aus der Zeit der Textfelder (ankunft, fenster, fensterText) in die getrennten Felder übernehmen. */
@@ -302,6 +304,23 @@ function analysieren(i) {
     x.c = K.classify(x, W, S.cfg, tage);
     dorfer.push(x);
   });
+  // Truppen unterwegs (Dennis 03.12.2026): Rückkehrer zählen für Offs und AGs, ab ihrer Rückkehr (d.rueck.ab); Fakes aus unitsHeim
+  let rueck = null;
+  if ((a.befehle || "").trim()) {
+    const jetzt = Date.now(), pb = K.parseBefehleAlle(a.befehle, jetzt, spalten());
+    rueck = Object.assign(K.rueckkehr(pb.befehle, {prozent: a.rueckProzent, now: jetzt, world: W}), {fehler: pb.fehler, n: pb.befehle.length, ohneDorf: [], doerfer: 0});
+    const byXy = new Map(dorfer.map(d => [d.xy, d]));
+    rueck.je.forEach((rk, xy) => {
+      const d = byXy.get(xy);
+      if (!d) { rueck.ohneDorf.push(koord(xy)); return; }
+      d.unitsHeim = d.units;
+      d.units = Object.assign({}, d.units);
+      Object.keys(rk.units).forEach(u => { d.units[u] = (d.units[u] || 0) + rk.units[u]; });
+      d.rueck = rk;
+      d.c = K.classify(d, W, S.cfg, tage);
+      rueck.doerfer++;
+    });
+  }
   // Off-Dörfer als Liste mit Standard-Off (Dennis 14.11.2026 00:22): ohne Truppenübersicht, jedes Dorf schickt alle Äxte, alle
   // LKav, alle Rammen und einen Späher; geplant als volle Off. Dörfer der Übersicht behalten ihre Truppen.
   const liste = (a.offListe || "").trim() ? K.parseKoordListe(a.offListe) : null;
@@ -324,10 +343,18 @@ function analysieren(i) {
   const aus = a.auswahlText.trim() ? K.parseKoordListe(a.auswahlText) : null;
   const inUebersicht = new Set(dorfer.map(d => d.xy));
   const auswahlFehlt = aus ? aus.keys.filter(k => !inUebersicht.has(k)).map(koord) : [];
-  ANALYSE[i] = {r, dorfer, fehlt, fremd, pRow, aus, auswahlFehlt, own, tage, liste, vorlageFehlt, vorlageSchon,
+  ANALYSE[i] = {r, dorfer, fehlt, fremd, pRow, aus, auswahlFehlt, own, tage, liste, vorlageFehlt, vorlageSchon, rueck,
                 name: pRow >= 0 ? spielerName(pRow) : "Angreifer " + (i + 1),
                 points: pRow >= 0 ? P.rows[pRow][pIdx.points] : (r.header ? r.header.points : 0)};
   return ANALYSE[i];
+}
+/** Spalte „zurück ab“ (03.12.2026): letzte zählende Rückkehr, im Titel alle mit Truppen. */
+function zurueckZelle(d) {
+  if (!d.rueck) return ["", null, null];
+  const s = el("span", null, K.fmtZeit(d.rueck.ab).slice(0, 16));
+  s.title = d.rueck.liste.map(k => (k.art === "rueck" ? "Rückkehr" : "laufender Angriff") + " von " + k.nach.x + "|" + k.nach.y + ", zurück " +
+    K.fmtZeit(k.zurueckMs).slice(0, 16) + ": " + Object.keys(k.units).filter(u => k.units[u] > 0).map(u => nf.format(k.units[u]) + " " + u).join(", ")).join("\n");
+  return [s, null, d.rueck.ab];
 }
 const offEingeplant = (a, d) => a.useOff[d.xy] != null ? a.useOff[d.xy] : (d.c.isOff || d.c.knapp);
 const agRoh = (a, d) => d.vorlage ? 0 : a.nobles[d.xy] != null ? a.nobles[d.xy] : d.units.snob;   // Standard-Off: keine AGs
@@ -447,7 +474,24 @@ function attBlock(i) {
   if ((a.offListe || "").trim()) ofl.open = true;
   const out = el("div");
   out.id = "att-out-" + i;
-  box.append(kopf, ta, det1, ofl, eigen, hilfeFeld("jeClean"), hilfeFeld("jeFake"), hilfeFeld("jeRammen"), hilfeFeld("jeStark"), agl, out);
+  // Truppen unterwegs (Dennis 03.12.2026 11:42): Befehlsübersicht und Anteil, der lebend zurückkommt
+  const detB = el("details"), sB = el("summary", null, "Truppen unterwegs: Befehlsübersicht (optional)");
+  const taB = el("textarea", "ap-ta klein");
+  taB.spellcheck = false; taB.value = a.befehle || "";
+  taB.placeholder = "Übersichten › Befehle, Strg+A, kopieren, hier einfügen";
+  taB.setAttribute("aria-label", "Befehlsübersicht Angreifer " + (i + 1));
+  taB.addEventListener("input", () => { a.befehle = taB.value; attAnalyse(i); geaendert(); });
+  const lP = el("label"), nP = el("input");
+  nP.type = "number"; nP.min = 0; nP.max = 100; nP.className = "ap-n"; nP.style.width = "4.5em";
+  nP.value = a.rueckProzent != null ? a.rueckProzent : 0;
+  nP.setAttribute("aria-label", "Prozent der Truppen laufender Angriffe, die lebend zurückkommen, Angreifer " + (i + 1));
+  nP.addEventListener("input", () => { const v = parseInt(nP.value, 10); a.rueckProzent = isNaN(v) ? 0 : Math.max(0, Math.min(100, v)); attAnalyse(i); geaendert(); });
+  lP.append(el("span", "ap-note", "Truppen laufender Angriffe kommen lebend zurück:"), nP, el("span", "ap-note", "%"));
+  const zB = el("div", "ap-row");
+  zB.append(lP, infoKnopf("rueckProzent"), infoKnopf("befehle"));
+  detB.append(sB, zB, hilfeFeld("rueckProzent"), hilfeFeld("befehle"), taB);
+  if ((a.befehle || "").trim()) detB.open = true;
+  box.append(kopf, ta, detB, det1, ofl, eigen, hilfeFeld("jeClean"), hilfeFeld("jeFake"), hilfeFeld("jeRammen"), hilfeFeld("jeStark"), agl, out);
   return box;
 }
 function attsBauen() {
@@ -499,6 +543,17 @@ function attAnalyse(i) {
       (mehr > 0 ? ", zusammen " + mehr + " AGs mehr (noch zu bauen)" : mehr < 0 ? ", zusammen " + (-mehr) + " AGs weniger" : "") + ": " +
       hand.slice(0, 6).map(d => d.name + " " + a.nobles[d.xy] + " statt " + d.units.snob).join(", ") + (hand.length > 6 ? " …" : ""), "agHand"]);
   }
+  if (A.rueck) {
+    const R = A.rueck, ig = R.ignoriert, mitAG = A.dorfer.filter(d => d.rueck && d.rueck.units.snob > 0);
+    const agZ = mitAG.reduce((n, d) => n + d.rueck.units.snob, 0);
+    if (!R.n) meld.push(["warn", "Befehlsübersicht: keine Befehle erkannt (Übersichten › Befehle, ganze Seite kopieren)."]);
+    else meld.push([R.doerfer ? "" : "warn", "Befehlsübersicht: " + R.n + " Befehle. " + (R.doerfer ? R.doerfer + (R.doerfer === 1 ? " Dorf bekommt Truppen zurück und schickt" : " Dörfer bekommen Truppen zurück und schicken") +
+      " Offs und AGs erst danach" + (agZ ? " (" + agZ + " AGs zurück)" : "") + ", Spalte „zurück ab“." : "Keine Rückkehr zählt für Offs und AGs.") +
+      (ig.klein ? " Nicht gezählt: " + ig.klein + " kleine (Fakes, Späher, verbrauchtes AG)" : "") + (ig.schon ? ", " + ig.schon + " schon zurück" : "") +
+      (ig.unterstuetzung ? ", " + ig.unterstuetzung + " Unterstützungen" : "") + (ig.ohneTruppen ? ", " + ig.ohneTruppen + " ohne Truppenzahlen" : "") + "."]);
+    if (R.ohneDorf.length) meld.push(["warn", "Befehlsübersicht: Rückkehr in Dörfer, die nicht in der Truppenübersicht stehen: " + R.ohneDorf.slice(0, 8).join(", ")]);
+    R.fehler.slice(0, 3).forEach(f => meld.push(["warn", "Befehlsübersicht: " + f]));
+  }
   const agWeg = A.dorfer.filter(d => !d.vorlage && a.agAus && a.agAus[d.xy]);
   if (agWeg.length) {
     const n = agWeg.reduce((x, d) => x + agRoh(a, d), 0);
@@ -526,7 +581,7 @@ function attAnalyse(i) {
       cOff.title = "Standard-Off aus der Liste einplanen";
       cOff.addEventListener("change", () => { a.useOff[d.xy] = cOff.checked; sv(cOff, cOff.checked ? 1 : 0); geaendert(true); });
       return [[d.name], [koord(d.xy), "num", d.xy], ["Standard-Off", null, d.c.offPop], ["alle", null, d.units.ram], ["Off (Liste)", null, 3], ["", null, null],
-              [cOff, null, cOff.checked ? 1 : 0], ["–", null, 0], ["–", null, 0], ["–", null, null], ["immer", null, 1]];
+              [cOff, null, cOff.checked ? 1 : 0], ["–", null, 0], ["–", null, 0], ["–", null, null], ["immer", null, 1], ["", null, null]];
     }
     cOff.title = "als Off einplanen";
     cOff.addEventListener("change", () => { a.useOff[d.xy] = cOff.checked; sv(cOff, cOff.checked ? 1 : 0); geaendert(true); });
@@ -578,13 +633,13 @@ function attAnalyse(i) {
     return [[d.name], [koord(d.xy), "num", d.xy], [nf.format(d.c.offPop), "num", d.c.offPop], [nf.format(d.units.ram), "num", d.units.ram],
             [status, null, rang], [fehlt ? "fehlen " + fehlt : "", null, fehlt ? d.c.fehltBH + d.c.fehltRammen * 5 : null],
             [cOff, null, cOff.checked ? 1 : 0], [agZelle, null, agZahl(a, d)], [cPala, null, cPala.checked ? 1 : 0], [d.c.fakeMin != null ? nf.format(d.c.fakeMin) : "?", "num", d.c.fakeMin],
-            [ausSet ? (imAus ? "ja" : "nein") : "alle", null, imAus ? 1 : 0]];
+            [ausSet ? (imAus ? "ja" : "nein") : "alle", null, imAus ? 1 : 0], zurueckZelle(d)];
   });
   const det = el("details"), sm = el("summary", null, "Dörfer (" + A.dorfer.length + "), AG-Anzahl und Offs anpassen");
   const sc = el("div", "ap-scroll");
-  const sortWahl = a.sortDorf && a.sortDorf.col >= 0 && a.sortDorf.col < 11 ? a.sortDorf : {col: 0, dir: "asc"};
+  const sortWahl = a.sortDorf && a.sortDorf.col >= 0 && a.sortDorf.col < 12 ? a.sortDorf : {col: 0, dir: "asc"};
   const tab = table([["Dorf", null, "text"], ["Koord.", "num", true], ["Off-BH", "num", true], ["Rammen", "num", true], ["Einordnung", null, true], ["Fehlt", null, true],
-                     ["Off", null, true], ["AGs", null, true], ["AG-Pala", null, true], ["Fakelimit", "num", true], ["Auswahl", null, true]], rows, {sort: sortWahl.col, dir: sortWahl.dir});
+                     ["Off", null, true], ["AGs", null, true], ["AG-Pala", null, true], ["Fakelimit", "num", true], ["Auswahl", null, true], ["zurück ab", null, true]], rows, {sort: sortWahl.col, dir: sortWahl.dir});
   const merken = () => setTimeout(() => {
     const ths = [...tab.tHead.rows[tab.tHead.rows.length - 1].cells], col = ths.findIndex(c => c.hasAttribute("aria-sort"));
     if (col >= 0) { a.sortDorf = {col, dir: ths[col].getAttribute("aria-sort") === "ascending" ? "asc" : "desc"}; speichern(); }
@@ -1250,6 +1305,7 @@ function kernInput(cfgExtra) {
       cleanModus: a.cleanModus || null, cleanN: a.cleanN, fakeModus: a.fakeModus || null, fakeN: a.fakeN, rammenMax: a.rammenMax, eigeneStark: !!a.eigeneStark, fakeSoll: a.fakeSoll || null,
       fakeMax: a.fakeMax != null ? a.fakeMax : null,
       villages: A.dorfer.map(d => Object.assign({id: d.id, name: d.name, x: d.x, y: d.y, pts: d.pts, units: d.units,
+                                    ab: d.rueck ? d.rueck.ab : 0, unitsHeim: d.rueck ? d.unitsHeim : undefined,
                                     nobles: agZahl(a, d), useOff: offEingeplant(a, d), pala: !d.vorlage && !!(a.pala && a.pala[d.xy])}, d.vorlage ? {vorlage: true} : {}))});
   });
   if (!attackers.length) fehler.push("Kein Angreifer mit Truppenübersicht oder Off-Dorfliste (Abschnitt 2).");

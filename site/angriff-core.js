@@ -843,14 +843,17 @@ function planKern(input) {
       villages.push(Object.assign({}, v, {att: a.id, offPop: info.offPop, heavyAsOff: info.heavyAsOff, useOff, offHier, pala,
         rolleAG: rollen.ag && inAuswahl && !v.vorlage, rolleFake: rollen.fake && !v.vorlage,   // Standard-Off aus der Liste: nur Off
         reserviert: useOff && !offHier,              // Off bleibt für etwas anderes: Fakes nehmen ihr nichts Wichtiges
-        nobles: v.vorlage ? 0 : v.nobles != null ? v.nobles : v.units.snob, avail: Object.assign(emptyUnits(), v.units)}));
+        nobles: v.vorlage ? 0 : v.nobles != null ? v.nobles : v.units.snob, avail: Object.assign(emptyUnits(), v.units),
+        ab: v.ab > 0 ? v.ab : 0}));
     });
   });
   const vById = new Map(villages.map(v => [v.id, v]));
+  // Truppen unterwegs (03.12.2026): Offs und AGs eines Dorfs mit Rückkehrern erst ab der Rückkehr (v.ab); Fakes nicht
+  const abNach = (v, f) => v && v.ab > 0 ? ivIntersect(f, [[v.ab, 8.64e15]]) : f;
   const ankunftVon = t => { const a = AZ(t); return [[a.from, a.to]]; };
   // Zulässige Blockbeginne T für einen Befehl dieses Dorfes (Laufzeit in ms, Abstand zum Blockbeginn): Abschickzeit im
   // Fenster und Ankunft im Zeitraum; bei einem festen Zeitpunkt liegt nur der Blockbeginn darauf (zeitBasis).
-  const tset = (v, travelMs, offset, t) => zeitBasis(AZ(t), att.get(v.att).fenster, travelMs, offset || 0);
+  const tset = (v, travelMs, offset, t) => zeitBasis(AZ(t), abNach(v, att.get(v.att).fenster), travelMs, offset || 0);
   const offsetErstesAG = (nClean) => (nClean - 1) * cfg.gap_clean_ms + cfg.gap_off_ag_ms;
   // Offs vor dem AG staffeln (Dennis 13.11.2026 15:40, Frage 1b): drei Clean-Offs in derselben Sekunde sind zu auffällig. Die
   // Clean-Off, die als letzte abgeschickt wird (kürzeste Laufzeit), bleibt direkt vor dem Train; die anderen landen zufällig
@@ -884,7 +887,7 @@ function planKern(input) {
     const vorlauf = zufall.map(z => lo + z[0] * (hi - lo)).sort((a, b) => b - a);   // erste Off (meiste Rammen) am weitesten vor
     const setFuer = (o, off) => {
       const trMs = travelS(world, "ram", dist(o, t)) * 1000, a0 = att.get(o.att);
-      return o.zusatz && o.zusatzStreng ? zeitBasis(AZ(t), a0.wunsch.length ? a0.wunsch : a0.fenster, trMs, off) : tset(o, trMs, off, t);
+      return o.zusatz && o.zusatzStreng ? zeitBasis(AZ(t), abNach(o, a0.wunsch.length ? a0.wunsch : a0.fenster), trMs, off) : tset(o, trMs, off, t);
     };
     // Off der Train-Sekunde: kürzeste Laufzeit; die übrigen in ihrer Reihenfolge davor, in der Sekunde je gap_clean_ms
     let letzte = n - 1;
@@ -1134,7 +1137,7 @@ function planKern(input) {
     // Zeitraum schafft, und diese Off geht auf ein anderes Ziel
     if (!streng) {
       const w = att.get(o.att).wunsch, tr = travelS(world, "ram", dist(o, t)) * 1000;
-      if (w.length && ivAbstand(w, sendIv(tr, pos * cfg.gap_clean_ms, t)) === 0 && !ivIntersect(agSet(t, nClean), zeitBasis(AZ(t), w, tr, pos * cfg.gap_clean_ms)).length) c += R.ausFlow;
+      if (w.length && ivAbstand(w, sendIv(tr, pos * cfg.gap_clean_ms, t)) === 0 && !ivIntersect(agSet(t, nClean), zeitBasis(AZ(t), abNach(o, w), tr, pos * cfg.gap_clean_ms)).length) c += R.ausFlow;
     }
     if (cfg.off_first && !offZuerst(o, t, pos, nClean)) c += R.offZuerst;
     // Clean-Offs möglichst vom Spieler, der den Train schickt: dann timt er alles selbst (Dennis 15:00, niedrige Priorität:
@@ -1329,7 +1332,7 @@ function planKern(input) {
   const zusatzModus = cfg.uebrige_auf_ag === false || cfg.uebrige_auf_ag === "aus" ? "aus"
     : ["sitzung", "erzwingen"].includes(cfg.uebrige_auf_ag) ? cfg.uebrige_auf_ag : "alle";
   // Blockbeginne, an denen eine Off im Abschickzeitraum ihres Spielers losgeht
-  const imZeitraum = (o, trS, pos, t) => { const a0 = att.get(o.att); return zeitBasis(AZ(t), a0.wunsch.length ? a0.wunsch : a0.fenster, trS * 1000, pos * cfg.gap_clean_ms); };
+  const imZeitraum = (o, trS, pos, t) => { const a0 = att.get(o.att); return zeitBasis(AZ(t), abNach(o, a0.wunsch.length ? a0.wunsch : a0.fenster), trS * 1000, pos * cfg.gap_clean_ms); };
   // gemeinsame Blockbeginne von AGs und Clean-Offs eines Ziels; zusätzliche Offs im Zeitraum behalten ihren Zeitraum
   const offBasis = (t, liste, nClean) => {
     let basis = agSet(t, nClean);
@@ -1478,7 +1481,7 @@ function planKern(input) {
   // Rammen nur aus Dörfern ohne Off im Plan; Späher abzüglich der Späher für die Off.
   const offVerplant = v => v.verplant || offImTrain.has(v.id) || v.reserviert;
   villages.forEach(v => {
-    const u = v.units, ov = offVerplant(v);
+    const u = v.unitsHeim || v.units, ov = offVerplant(v);   // Truppen unterwegs zählen nicht für Fakes (03.12.2026)
     const kataFrei = ov ? Math.max(0, Math.floor((v.offPop - cfg.off_min_pop) / pop.catapult)) : u.catapult;
     v.fakeAv = {catapult: Math.min(u.catapult, kataFrei), ram: ov ? 0 : u.ram,
                 spy: Math.max(0, u.spy - (ov ? Math.min(cfg.spies_per_off, u.spy) : 0))};
@@ -2185,7 +2188,8 @@ function zeitenPlanen(blocks, ctx) {
       // zusätzliche Offs (streng) nur in den Abschickzeiträumen des Spielers
       b.items.forEach(it => {
         const g = att.get(it.att), fk = it.kind === "fake" && g.wunschF, gw = fk ? g.wunschF : g.wunsch, gf = fk ? g.fensterF : g.fenster;
-        x = ivIntersect(x, zeitBasis(a, it.streng && gw.length ? gw : gf, it.travelMs, it.offset));
+        const f0 = it.streng && gw.length ? gw : gf;
+        x = ivIntersect(x, zeitBasis(a, it.kind !== "fake" && it.v && it.v.ab > 0 ? ivIntersect(f0, [[it.v.ab, 8.64e15]]) : f0, it.travelMs, it.offset));
       });
       s = s.concat(x);
     });
@@ -2536,6 +2540,8 @@ function pruefePlan(res, input) {
   const AZ = t => (t && res.ankZiel && res.ankZiel[t.id]) || A0;
   const drin = (a, ms) => ms >= a.from && ms <= a.to + (a.from === a.to ? 10000 : 0);
   const fenster = new Map((input.attackers || []).map(a => [a.id, ivNorm(a.windows && a.windows.length ? a.windows : (input.windows || []))]));
+  const abJe = new Map();
+  (input.attackers || []).forEach(a => (a.villages || []).forEach(x => { if (x.ab > 0) abJe.set(x.id, x.ab); }));
   const fensterF = new Map((input.attackers || []).map(a => [a.id, a.windowsFake && a.windowsFake.length ? ivNorm(a.windowsFake)
     : input.windowsFake != null ? ivNorm(input.windowsFake) : fenster.get(a.id)]));
   const gap = cfg.min_send_gap_s * 1000;
@@ -2548,6 +2554,8 @@ function pruefePlan(res, input) {
     if (it.kind === "fake" ? !ANK.some(a => drin(a, it.arrivalMs)) : !drin(A, it.arrivalMs) && !vorFest) v.push("Ankunft außerhalb des Zeitraums: " + it.v.id + " → " + it.t.id);
     if (istNacht(world, it.arrivalMs)) v.push("Ankunft im Nachtbonus: " + it.v.id + " → " + it.t.id);
     // v0.5: Zeiträume sind Wunsch, Befehle außerhalb müssen markiert sein; „streng“: nie außerhalb
+    const ab = it.kind !== "fake" && it.v ? abJe.get(it.v.id) : 0;
+    if (ab > 0 && it.sendMs < ab) v.push(it.v.name + ": " + it.kind + " vor der Rückkehr der Truppen abgeschickt");
     const fw = (it.kind === "fake" ? fensterF : fenster).get(it.att) || [];
     if (!ivHas(fw, it.sendMs) && (cfg.zeitraeume === "streng" || !it.ausserhalb) && fw.length)
       v.push("Abschickzeit außerhalb der Fenster ohne Markierung: " + it.v.id + " → " + it.t.id);
@@ -3106,13 +3114,19 @@ const SERVERZEIT = /Serverzeit:\s*(\d{1,2}):(\d{2}):(\d{2})\s+(\d{1,2})\/(\d{1,2
  * zeile}], fehler:[]}; nach und von sind {x, y}.
  */
 function parseBefehle(text, now, spalten) {
+  const r = parseBefehleAlle(text, now, spalten);
+  return {befehle: r.befehle.filter(b => b.art === "angriff").map(({art, ...b}) => b), fehler: r.fehler};
+}
+/** Wie parseBefehle, aber alle Befehle mit art: "angriff", "rueck" (Rückkehr, Abgebrochen, Zurückgeschickt: Truppen
+    kommen ins Herkunftsdorf zurück, Ankunft dort) oder "unterstuetzung" (Dennis 03.12.2026: Truppen unterwegs). */
+function parseBefehleAlle(text, now, spalten) {
   const cols = (spalten && spalten.length ? spalten : UNITS).filter(u => u !== "militia");
   const zeilen = String(text || "").split(/\r?\n/);
   const befehle = [], fehler = [];
   let offen = [];
   const heute = ms => { const p = berlinParts(ms); return {y: p.y, mo: p.mo, d: p.d}; };
   const aufloesen = basis => {
-    offen.forEach(({z, m, nr, nach, von, units}) => {
+    offen.forEach(({z, m, nr, nach, von, units, art}) => {
       let y = basis.y, mo = basis.mo, d = basis.d;
       const w = m[1].toLowerCase();
       if (w === "morgen") d += 1;
@@ -3121,7 +3135,7 @@ function parseBefehle(text, now, spalten) {
         y = m[4] ? (m[4].length === 2 ? 2000 + +m[4] : +m[4]) : basis.y + (+m[3] < basis.mo - 6 ? 1 : 0);   // Jahreswechsel
       }
       const ms = m[8] ? +(m[8] + "00").slice(0, 3) : 0;
-      befehle.push({nach, von, arrivalMs: berlinToUtc(y, mo, d, +m[5], +m[6], +m[7], ms), units, zeile: nr});
+      befehle.push({nach, von, arrivalMs: berlinToUtc(y, mo, d, +m[5], +m[6], +m[7], ms), units, zeile: nr, art});
     });
     offen = [];
   };
@@ -3131,18 +3145,66 @@ function parseBefehle(text, now, spalten) {
     const m = BEFEHL_ZEIT.exec(z);
     if (!m) return;
     const vorne = z.slice(0, m.index);
-    if (/^\s*(Rückkehr|Unterstützung|Abgebrochen|Zurückgeschickt)/i.test(vorne)) return;
+    const art = /^\s*(Rückkehr|Abgebrochen|Zurückgeschickt)/i.test(vorne) ? "rueck" : /^\s*Unterstützung/i.test(vorne) ? "unterstuetzung" : "angriff";
     const k = [...vorne.matchAll(/\((\d{1,3})\|(\d{1,3})\)/g)].map(x => ({x: +x[1], y: +x[2]}));
     if (k.length < 2) { fehler.push("Zeile " + (i + 1) + ": Ziel oder Herkunft nicht erkannt"); return; }
     const zahlen = (z.slice(m.index + m[0].length).match(/\d+/g) || []).map(Number);
     const units = emptyUnits();
     if (zahlen.length >= cols.length) cols.forEach((u, j) => { if (u in units) units[u] = zahlen[zahlen.length - cols.length + j]; });
-    offen.push({z, m, nr: i + 1, nach: k[0], von: k[k.length - 1], units});
+    offen.push({z, m, nr: i + 1, nach: k[0], von: k[k.length - 1], units, art});
   });
   aufloesen(heute(now != null ? now : Date.now()));
   return {befehle, fehler};
 }
 const istAG = it => it.art === "ag" || (it.units && it.units.snob > 0);
+/* ---------- Truppen unterwegs (Dennis 03.12.2026 11:42 bis 11:44) ----------
+   Befehlsübersicht je Angreifer: was zurückkommt, zählt für Offs und AGs, ab der Rückkehr. „Rückkehr“ voll. Eigene Angriffe,
+   die noch laufen: zurück nach Ankunft plus derselben Laufzeit, Truppen ohne AGs zu prozent % lebend; AGs je Ziel alle bis auf
+   das zuletzt ankommende (das erobert), ein Vierer-Train bringt 3 zurück. Unterstützungen bleiben draußen. Zählen nur
+   Rückkehrer mit AG oder mit mindestens RUECK_MIN_OFF BH Off (Fakes und Späher blockieren das Dorf nicht); schon
+   zurückgekehrte (Ankunft vor now) stehen bereits in der Truppenübersicht. */
+const RUECK_MIN_OFF = 1000;
+/**
+ * befehle: aus parseBefehleAlle. opt {prozent 0..100, now, world}. Ergebnis {je: Map(Koordinate x*1000+y → {units, ab,
+ * liste:[{art, nach, units, zurueckMs}]}), ignoriert: {klein, schon, unterstuetzung, ohneTruppen}}.
+ */
+function rueckkehr(befehle, opt) {
+  const o = opt || {}, world = o.world || makeWorld(), now = o.now != null ? o.now : Date.now();
+  const p = Math.max(0, Math.min(100, +o.prozent || 0)) / 100, pop = world.pop || POP;
+  const ig = {klein: 0, schon: 0, unterstuetzung: 0, ohneTruppen: 0};
+  const kandidaten = [];
+  // AGs laufender Angriffe je Ziel: das zuletzt ankommende ist verbraucht
+  const agLetzter = new Map();
+  (befehle || []).forEach(b => {
+    if (b.art !== "angriff" || !(b.units && b.units.snob > 0)) return;
+    const k = b.nach.x * 1000 + b.nach.y, x = agLetzter.get(k);
+    if (!x || b.arrivalMs > x.arrivalMs) agLetzter.set(k, b);
+  });
+  (befehle || []).forEach(b => {
+    if (b.art === "unterstuetzung") { ig.unterstuetzung++; return; }
+    const summe = UNITS.reduce((n, u) => n + (b.units[u] || 0), 0);
+    if (!summe) { ig.ohneTruppen++; return; }
+    let units = Object.assign(emptyUnits(), b.units), zurueckMs = b.arrivalMs;
+    if (b.art === "angriff") {
+      zurueckMs = b.arrivalMs + travelS(world, langsamste(b.units, world), dist(b.von, b.nach)) * 1000;
+      UNITS.forEach(u => { if (u !== "snob") units[u] = Math.floor(units[u] * p + 1e-9); });
+      if (agLetzter.get(b.nach.x * 1000 + b.nach.y) === b) units.snob = Math.max(0, units.snob - 1);
+    }
+    if (zurueckMs <= now) { ig.schon++; return; }
+    if (!(units.snob > 0) && offInfo(units, pop).offPop < RUECK_MIN_OFF) { ig.klein++; return; }
+    kandidaten.push({von: b.von, art: b.art, nach: b.nach, units, zurueckMs});
+  });
+  const je = new Map();
+  kandidaten.forEach(k => {
+    const key = k.von.x * 1000 + k.von.y;
+    if (!je.has(key)) je.set(key, {units: emptyUnits(), ab: 0, liste: []});
+    const z = je.get(key);
+    z.units = addUnits(z.units, k.units);
+    z.ab = Math.max(z.ab, k.zurueckMs);
+    z.liste.push(k);
+  });
+  return {je, ignoriert: ig};
+}
 /**
  * Ordnet Befehle aus Befehlsübersichten den Befehlen eines eingelesenen Plans zu (gleiche Herkunft, gleiches Ziel, AG zu AG,
  * sonst nach der nächstliegenden geplanten Ankunft). Setzt it.gesendet = tatsächliche Ankunft. Ergebnis {zugeordnet,
@@ -3343,7 +3405,7 @@ const api = {UNITS, OVERVIEW_COLUMNS, POP, SPEED, DSU_TYPE, KIND_NAME, WORLD_DEF
              travelS, dist, popOf, langsamste, ivAbstand, sitzungenAus, dichtesterPunkt, besser, ankunftKandidaten, bewerteAnkunft, zeitHinweise,
              RANGFOLGE, SITZUNG_PAUSE_MS, ANKUNFT_MAX_MS, ANKUNFT_RAT_MS, ankunftsListe, oaTeile, tagesTeile, nachtGekuerzt,
              mulberry32, Fluss, parsePlan, importArt, importDSU, importWB, planPruefen, fakesNachImport, nachAbschick,
-             parseBefehle, befehleAbgleichen, agsAngleichen, offsZeitenNeu, VORLAGE_ALLE, VORLAGE_EXPORT, vorlageEinheiten, zuegeBuendeln, AG_TRAIN_NOTIZ,
+             parseBefehle, parseBefehleAlle, rueckkehr, RUECK_MIN_OFF, befehleAbgleichen, agsAngleichen, offsZeitenNeu, VORLAGE_ALLE, VORLAGE_EXPORT, vorlageEinheiten, zuegeBuendeln, AG_TRAIN_NOTIZ,
              begleitAufstocken, BEGLEIT_EINHEITEN, ankunftEingabe, laufArt, LAUF_OFF_MIN_BH};
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else root.Angriff = api;

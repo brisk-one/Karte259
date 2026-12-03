@@ -663,6 +663,61 @@ test("v0.6: reiner Fake-Plan über zwei Ankunftszeiträume, Spieler verteilt, al
   });
 });
 
+// Truppen unterwegs aus der Befehlsübersicht (Dennis 03.12.2026 11:42 bis 11:44), synthetische Zeilen im Format der Übersicht
+const BEF_UEB = [
+  "Befehl (6)\tHerkunftsdorf\tAnkunft",
+  "   Rückkehr von Feinddorf (605|512) K56 \t[001] Heim A (500|500) K55\theute um 18:00:00:000\t0\t0\t3000\t0\t50\t1500\t0\t0\t200\t0\t0\t0",
+  "   Rückkehr von Feinddorf (605|512) K56 \t[002] Heim B (500|505) K55\theute um 15:00:00:000\t0\t0\t0\t0\t9\t0\t0\t0\t0\t6\t0\t0",
+  "   Angriff auf Ziel (510|500) K55 \t[003] Heim C (500|510) K55\theute um 16:00:00:000\t0\t0\t6000\t0\t0\t3000\t0\t0\t300\t0\t0\t1",
+  "   Angriff auf Ziel (510|500) K55 \t[004] Heim D (500|511) K55\theute um 16:00:00:500\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t1",
+  "   Angriff auf Ziel (510|500) K55 \t[004] Heim D (500|511) K55\theute um 16:00:00:600\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t1",
+  "   Unterstützung für Freund (490|490) K44 \t[005] Heim E (500|512) K55\theute um 17:00:00:000\t5000\t5000\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0",
+  "Serverzeit: 12:00:00 02/11/2026"].join("\n");
+test("Truppen unterwegs: Rückkehr voll, laufende Angriffe mit Prozent, AG-Train ohne das letzte AG, Fakes zählen nicht", () => {
+  const now = Date.UTC(2026, 10, 2, 11, 0);   // 12:00 Serverzeit
+  const b = K.parseBefehleAlle(BEF_UEB, now);
+  assert.deepEqual(b.befehle.map(x => x.art), ["rueck", "rueck", "angriff", "angriff", "angriff", "unterstuetzung"]);
+  assert.equal(K.parseBefehle(BEF_UEB, now).befehle.length, 3, "parseBefehle wie bisher nur Angriffe");
+  assert.equal(b.befehle[2].von.x * 1000 + b.befehle[2].von.y, 500510);
+  const r = K.rueckkehr(b.befehle, {prozent: 50, now, world: W});
+  const a = r.je.get(500500), c = r.je.get(500510), d = r.je.get(500511);
+  assert.equal(a.units.axe, 3000, "Rückkehr voll");
+  assert.equal(K.fmtZeit(a.ab).slice(11, 19), "18:00:00");
+  assert.ok(!r.je.has(500505) && r.ignoriert.klein === 2, "Fake-Rückkehr und das verbrauchte AG blockieren nichts");
+  assert.equal(c.units.axe, 3000, "laufende Off zu 50 %");
+  assert.equal(c.units.snob, 1, "AG aus Dorf C kommt zurück, das letzte (Dorf D, 16:00:00:600) erobert");
+  assert.equal(d.units.snob, 1, "von zwei AGs aus D kommt eines zurück");
+  assert.ok(c.ab > b.befehle[2].arrivalMs, "zurück erst nach Ankunft plus Laufzeit");
+  assert.equal(r.ignoriert.unterstuetzung, 1);
+  const r0 = K.rueckkehr(b.befehle, {prozent: 0, now, world: W});
+  assert.equal(r0.je.get(500510).units.axe, 0, "0 %: nur das AG zählt");
+  assert.ok(!K.rueckkehr(b.befehle, {prozent: 100, now: Date.UTC(2026, 10, 2, 18, 0), world: W}).je.has(500500), "schon zurück: zählt nicht doppelt");
+});
+
+test("Truppen unterwegs: Offs und AGs eines Dorfs erst ab der Rückkehr, Fakes aus den Truppen daheim", () => {
+  const input = szenario({});
+  const basis = K.plan(input);
+  const agDorf = basis.items.find(i => i.kind === "ag").v.id;
+  const offDorf = basis.items.find(i => i.kind === "clean" && i.v.id !== agDorf).v.id;
+  const dorf = id => input.attackers.flatMap(a => a.villages).find(v => v.id === id);
+  const erstes = id => Math.min(...basis.items.filter(i => i.v.id === id && i.kind !== "fake").map(i => i.sendMs));
+  // Rückkehr 10 Minuten nach dem bisher ersten Abschicken: alle Offs und AGs dieser Dörfer danach (oder gar nicht)
+  dorf(agDorf).ab = erstes(agDorf) + 600000;
+  dorf(offDorf).ab = erstes(offDorf) + 600000;
+  const r = K.plan(input);
+  assert.ok(!r.fehler, r.fehler);
+  assert.deepEqual(K.pruefePlan(r, input), []);
+  r.items.filter(i => i.kind !== "fake" && (i.v.id === agDorf || i.v.id === offDorf)).forEach(i => assert.ok(i.sendMs >= dorf(i.v.id).ab, "nach der Rückkehr"));
+  // Rückkehr nach allem: das Dorf schickt keine Off und kein AG mehr, Fakes aus den Truppen daheim gehen weiter
+  const spaet = szenario({});
+  const s = spaet.attackers.flatMap(a => a.villages).find(v => v.id === offDorf);
+  s.ab = Date.UTC(2026, 10, 9);
+  s.unitsHeim = Object.assign({}, s.units, {axe: 0, light: 0});
+  const rs = K.plan(spaet);
+  assert.equal(rs.items.filter(i => i.v.id === offDorf && i.kind !== "fake").length, 0);
+  assert.deepEqual(K.pruefePlan(rs, spaet), []);
+});
+
 test("Ohne Fakes planen: keine Fakes, Offs und AGs wie mit Fakes (Dennis 02.12.2026)", () => {
   const input = szenario({});
   const mit = K.plan(input);
