@@ -34,6 +34,8 @@ function laden() {
   S.papierkorb = S.papierkorb.filter(e => e && Array.isArray(e.plaene) && e.plaene.every(p => p && typeof p.text === "string"));
   S.begleitMin = Object.assign({sword: 60, axe: 50, light: 30}, S.begleitMin);
   S.staffel = Object.assign({min: 5, max: 15}, S.staffel);
+  // AG-Train so viele ms hinter der letzten Off (Dennis 03.12.2026 20:13: im Schnitt 100 ms; bis dahin fest 200)
+  if (!(S.agHinterMs >= 0)) S.agHinterMs = 100;
   if (typeof S.befehle !== "string") S.befehle = "";            // bisheriges gemeinsames Feld (vor 14.11.2026 02:00)
   if (!S.befehleJe || typeof S.befehleJe !== "object") S.befehleJe = {};
   // weitere freie Felder, unabhängig von den Spielern im Plan (Dennis 14.11.2026 07:10, 1a)
@@ -599,7 +601,7 @@ function zeitenAendern(was, auto) {
     // zuletzt ankommende laufende Off (Dennis 14.11.2026 03:25), laufende Angriffe ohne Plan-Befehl zählen mit (02:38);
     // Auswahl der Offs in K.agsAngleichen
     info = {art: "angleichen", liste: K.agsAngleichen(PLAN.items, {now: Date.now(), laufend: BEF ? BEF.ohnePlan : [], mitUebersicht: BEF ? [...BEF.mitUebersicht] : [],
-      world: W || undefined}), lage: angleichLage()};
+      world: W || undefined, gapMs: S.agHinterMs}), lage: angleichLage()};
   } else {
     const rng = K.mulberry32((Date.now() & 0x7fffffff) || 1);
     info = Object.assign({art: was}, K.offsZeitenNeu(PLAN.items, {art: was, minMin: S.staffel.min, maxMin: S.staffel.max, now: Date.now(), world: W,
@@ -717,11 +719,16 @@ function zeitenBox(its) {
   const box = el("div", "au-box");
   const agZiele = new Set(its.filter(x => x.art === "ag" && x.t).map(x => x.t.id));
   box.append(el("h3", null, "Zeiten anpassen"),
-    el("p", "ap-note", "„AGs angleichen“: Jeder AG-Train landet 200 ms hinter der zuletzt ankommenden Off, die auf sein Ziel läuft. Was läuft, steht in den Befehlsübersichten (Abschnitt 2), mit oder ohne passenden Befehl im Plan: Offs ab 1000 BH Off-Truppen, ohne gelesene Truppenzahlen auch, Fakes und AGs nicht. Offs aus dem Plan, die in der eingefügten Übersicht ihres Spielers fehlen, gelten als noch nicht abgeschickt und zählen nur, solange auf das Ziel noch nichts läuft; landen sie nach dem Train, stehen sie unten. Offs von Spielern ohne Übersicht zählen mit der geplanten Zeit. Das passiert beim Einfügen einer Befehlsübersicht automatisch. „Offs staffeln“: Auf jedes AG-Ziel landet nur die Off, die als letzte abgeschickt wird, in der Sekunde des AG-Trains, die anderen zufällig " +
+    el("p", "ap-note", "„AGs angleichen“: Jeder AG-Train landet " + S.agHinterMs + " ms hinter der zuletzt ankommenden Off, die auf sein Ziel läuft. Was läuft, steht in den Befehlsübersichten (Abschnitt 2), mit oder ohne passenden Befehl im Plan: Offs ab 1000 BH Off-Truppen, ohne gelesene Truppenzahlen auch, Fakes und AGs nicht. Offs aus dem Plan, die in der eingefügten Übersicht ihres Spielers fehlen, gelten als noch nicht abgeschickt und zählen nur, solange auf das Ziel noch nichts läuft; landen sie nach dem Train, stehen sie unten. Offs von Spielern ohne Übersicht zählen mit der geplanten Zeit. Das passiert beim Einfügen einer Befehlsübersicht automatisch. „Offs staffeln“: Auf jedes AG-Ziel landet nur die Off, die als letzte abgeschickt wird, in der Sekunde des AG-Trains, die anderen zufällig " +
       S.staffel.min + " bis " + S.staffel.max + " Minuten vorher (untereinander mehr Rammen zuerst), nie im Nachtbonus. „Offs auf die Sekunde“: alle Offs wieder direkt vor dem Train, je 200 ms. Unverändert bleiben Befehle, die schon unterwegs sind oder dafür vor jetzt plus einer Minute losmüssten, und der Mindestabstand zwischen den Abschickzeiten eines Spielers. Einzelne Ankunftszeiten lassen sich unten in den Tabellen von Hand ändern (Feld in der Spalte Ankunft, Enter übernimmt, Esc verwirft); die Knöpfe hier rechnen von den aktuellen Zeiten aus."));
   const zahl = (k, lab) => eingabe("n", S.staffel[k], v => { const n = parseFloat(String(v).replace(",", ".")); if (!isNaN(n)) S.staffel[k] = Math.min(60, Math.max(0, n)); if (S.staffel.max < S.staffel.min) S.staffel.max = S.staffel.min; speichern(); spaeter(zeigenKern); }, {type: "number", min: 0, max: 60, "data-k": "staffel:" + k, title: lab});
   const r1 = el("div", "ap-row");
   r1.append(el("span", "ap-note", "Offs staffeln von"), zahl("min", "Minuten vorher, mindestens"), el("span", "ap-note", "bis"), zahl("max", "Minuten vorher, höchstens"), el("span", "ap-note", "Minuten vor dem AG"));
+  // Abstand AG hinter der letzten Off (Dennis 03.12.2026 20:13), Standard 100 ms
+  const r0 = el("div", "ap-row"), hinter = eingabe("n", S.agHinterMs, v => { const n = parseInt(v, 10); if (!isNaN(n)) S.agHinterMs = Math.min(999, Math.max(0, n)); speichern(); spaeter(zeigenKern); },
+    {type: "number", min: 0, max: 999, step: 50, title: "ms hinter der letzten Off"});
+  r0.append(el("span", "ap-note", "AG-Train landet"), hinter, el("span", "ap-note", "ms hinter der letzten Off (liegt er schon bis 1 s dahinter, bleibt er)"));
+  box.append(r0);
   const r2 = el("div", "ap-row");
   [["angleichen", "AGs an abgeschickte Offs angleichen"], ["staffeln", "Offs staffeln"], ["sekunde", "Offs auf die Sekunde"], ["zurueck", "↺ Zeiten wie eingelesen"]].forEach(([w, t]) => {
     const b = el("button", "tw", t); b.type = "button";
@@ -1152,4 +1159,6 @@ $("zusatz-sperren").addEventListener("click", () => { zusatzSperren(); location.
   einlesen();
   if (S.aktiv && PLAN) aufstocken();
   zeigen();
+  // aus dem Angriffsplaner „AGs nachjustieren“ (03.12.2026): nach dem Aufbau zum Abschnitt springen
+  if (location.hash) { const z = document.getElementById(location.hash.slice(1)); if (z) z.scrollIntoView(); }
 })();

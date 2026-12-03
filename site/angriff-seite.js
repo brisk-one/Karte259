@@ -1476,6 +1476,29 @@ function rechnen() {
     offZieleBauen(); fakeZieleBauen();          // Spalte „im Plan“
   });
 }
+/* Plan in den Reiter „DS Ultimate Config“ übergeben (Dennis 03.12.2026 20:13): als DS-Ultimate-Plan (wie der Export) in
+   dessen Speicher; ein früher vom Angriffsplaner übergebener Plan wird ersetzt, sonst das erste leere Feld oder ein neues.
+   Öffnet den Reiter in einem neuen Tab bei Abschnitt 2. Rückgabe: Fehlertext oder "". */
+const DSU_CONFIG_NAME = "Angriffsplaner";
+function planNachDsuConfig(r) {
+  const its = K.exportAuswahl(r.items, "alle", null);
+  if (!its.length) return "Der Plan hat keine Befehle.";
+  const text = JSON.stringify(K.toDSU(its, {world: WELT, twWorld: WELT}));
+  let A = null;
+  try { A = JSON.parse(localStorage.getItem("k259-aufstocken") || "null"); } catch (e) { A = null; }
+  if (!A || typeof A !== "object") A = {};
+  const texte = Array.isArray(A.texte) ? A.texte.slice() : [], namen = Array.isArray(A.namen) ? A.namen.slice() : [];
+  while (namen.length < texte.length) namen.push("");
+  let i = namen.findIndex(n => typeof n === "string" && n.startsWith(DSU_CONFIG_NAME));
+  if (i < 0) i = texte.findIndex(t => !String(t || "").trim());
+  if (i < 0) i = texte.length;
+  texte[i] = text; namen[i] = DSU_CONFIG_NAME + " " + K.fmtZeit(Date.now()).slice(0, 16);
+  A.texte = texte; A.namen = namen;
+  try { localStorage.setItem("k259-aufstocken", JSON.stringify(A)); } catch (e) { return "Speichern im Browser nicht möglich: " + e.message; }
+  const w = window.open("aufstocken.html#h-bef", "_blank");
+  if (!w) location.href = "aufstocken.html#h-bef";
+  return "";
+}
 /* Zeiten nachjustieren (Dennis 03.12.2026 18:18, 1c): Dörfer, Ziele und Ankunftszeitraum je Ziel des angezeigten Plans
    bleiben, nur die Zeiten rücken (höchstens 30 min je Ziel, sonst im ganzen Zeitraum), damit geänderte Abstände oder
    Zeiträume passen. Fakes werden neu verteilt. */
@@ -1579,18 +1602,32 @@ function zeigen() {
       [...je].sort((x, y) => x[0] - y[0]).map(([nr, n]) => "Zeitraum " + nr + ": " + n + (n === 1 ? " Ziel" : " Ziele")).join(" · "));
     box.append(p);
   }
+  // Ankunft je Clean-Off beim Darüberfahren, Ankunft der AGs als eigene Spalte (Dennis 03.12.2026 20:13); „Erste Clean-Off
+  // kommt an“ seit dann die tatsächlich erste (gestaffelte) Off statt des Blockbeginns
+  const jeZielIts = new Map();
+  r.items.forEach(i => { if ((i.kind === "clean" || i.kind === "ag") && i.t) { if (!jeZielIts.has(i.t.id)) jeZielIts.set(i.t.id, []); jeZielIts.get(i.t.id).push(i); } });
+  const dorfText = i => (i.v.name || koord(i.v.x * 1000 + i.v.y)) + " (" + koord(i.v.x * 1000 + i.v.y) + ")";
   const zrows = r.ziele.map(z => {
-    const d = dorf(z.x * 1000 + z.y);
+    const d = dorf(z.x * 1000 + z.y), its = (jeZielIts.get(z.id) || []).slice().sort((a, b) => a.arrivalMs - b.arrivalMs);
+    const cl = its.filter(i => i.kind === "clean"), ag = its.filter(i => i.kind === "ag");
+    const tipClean = cl.map(i => K.fmtZeit(i.arrivalMs, true).slice(11) + " · " + dorfText(i) + (ERG.input.attackers.length > 1 ? " · " + ((ERG.input.attackers.find(a => a.id === i.att) || {}).name || "") : "") + (i.zusatz ? " · zusätzlich" : "")).join("\n");
+    const agAktion = new Map();
+    ag.forEach(i => { const x = agAktion.get(i.aktion); if (x) x.n++; else agAktion.set(i.aktion, {i, n: 1}); });
+    const tipAg = ag.map(i => K.fmtZeit(i.arrivalMs, true).slice(11) + " · " + dorfText(i)).join("\n");
+    const ersteClean = cl.length ? cl[0].arrivalMs : z.T, ersteAg = ag.length ? ag[0].arrivalMs : null;
     return [[koord(z.x * 1000 + z.y), "num", z.x * 1000 + z.y], [d ? spielerName(d.p) : ""], [z.geadelt ? "geadelt" : "nicht", z.geadelt ? "up" : "down"],
-            [z.geadelt ? String(z.clean) + (z.zusatz ? " (davon " + z.zusatz + " zusätzlich)" : "") : "", "num", z.geadelt ? z.clean : -1], [z.geadelt ? String(z.ags) : "", "num", z.geadelt ? z.ags : -1],
-            [z.geadelt ? K.fmtZeit(z.T, true) : "", "num", z.T || 0], [z.geadelt ? (z.offZuerst ? "ja" : "nein") : "", z.geadelt && !z.offZuerst ? "down" : ""],
+            [z.geadelt ? String(z.clean) + (z.zusatz ? " (davon " + z.zusatz + " zusätzlich)" : "") : "", z.geadelt && cl.length ? "num ap-tip" : "num", z.geadelt ? z.clean : -1, z.geadelt ? tipClean : ""],
+            [z.geadelt ? String(z.ags) : "", "num", z.geadelt ? z.ags : -1],
+            [z.geadelt ? K.fmtZeit(ersteClean, true) : "", "num", ersteClean || 0],
+            [z.geadelt && ersteAg ? K.fmtZeit(ersteAg, true) + (agAktion.size > 1 ? " (" + agAktion.size + " Trains)" : "") : "", z.geadelt && ag.length ? "num ap-tip" : "num", ersteAg || 0, z.geadelt ? tipAg : ""],
+            [z.geadelt ? (z.offZuerst ? "ja" : "nein") : "", z.geadelt && !z.offZuerst ? "down" : ""],
             [z.grund || ""]].concat(zrMehr ? [[zrText(z.id)]] : []);
   });
   const zsec = el("div"), zsc = el("div");
   zsc.style.overflowX = "auto";                     // am Handy waagrecht scrollen statt abschneiden
   // alle Spalten sortierbar (Dennis 13.11.2026 09:13)
   zsc.append(table([["Ziel", "num", true], ["Besitzer", null, "text"], ["Ergebnis", null, "text"], ["Clean-Offs", "num", true], ["AGs", "num", true],
-    ["Erste Clean-Off kommt an", "num", true], ["Off vor AG abgeschickt", null, "text"], ["Grund", null, "text"]].concat(zrMehr ? [["Ankunft", null, "text"]] : []), zrows));
+    ["Erste Clean-Off kommt an", "num", true], ["Erstes AG kommt an", "num", true], ["Off vor AG abgeschickt", null, "text"], ["Grund", null, "text"]].concat(zrMehr ? [["Ankunft", null, "text"]] : []), zrows));
   zsec.append(el("h3", null, "AG-Ziele"));
   // Ankunft je Zielspieler (Dennis 03.12.2026 17:06): erste und letzte Ankunft je Besitzer der geadelten Ziele, über der Spanne rot
   const jeBes = new Map();
@@ -1622,7 +1659,17 @@ function zeigen() {
   };
   mi.addEventListener("keydown", e => { if (e.key === "Enter") maxUebernehmen(); });
   maxZeile.append(el("span", "ap-note", "Clean-Offs je Ziel höchstens, mit zusätzlichen (0: keine Grenze):"), mi, knopf("neu rechnen", maxUebernehmen, "tw ap-klein"));
-  zsec.append(maxZeile, zsc);
+  // AGs nachjustieren im Reiter „DS Ultimate Config“ (Dennis 03.12.2026 20:13): der Plan geht dort als eigener Plan hinein
+  // (ein früher übergebener wird ersetzt), der Reiter öffnet sich bei Abschnitt 2 (Befehlsübersicht der abgeschickten Offs)
+  const sprung = el("div", "ap-row");
+  const sprungBtn = knopf("AGs nachjustieren in „DS Ultimate Config“ ↗", () => {
+    const n = planNachDsuConfig(r);
+    sprungNote.textContent = n ? n : "";
+  }, "tw");
+  const sprungNote = el("span", "ap-note", "Übernimmt diesen Plan (Offs, AGs und Fakes) als Plan „" + DSU_CONFIG_NAME + "“ und öffnet den Reiter: dort die Befehlsübersicht mit den abgeschickten Offs einfügen, die AG-Trains landen dann " +
+    "hinter der jeweils letzten Off.");
+  sprung.append(sprungBtn, sprungNote);
+  zsec.append(maxZeile, sprung, zsc);
   box.append(zsec);
   // Export
   const exp = el("div", "ap-exp-box");
