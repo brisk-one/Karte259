@@ -3216,14 +3216,16 @@ const istAG = it => it.art === "ag" || (it.units && it.units.snob > 0);
    die noch laufen: zurück nach Ankunft plus derselben Laufzeit, Truppen ohne AGs zu prozent % lebend; AGs je Ziel alle bis auf
    das zuletzt ankommende (das erobert), ein Vierer-Train bringt 3 zurück. Unterstützungen bleiben draußen. Zählen nur
    Rückkehrer mit AG oder mit mindestens RUECK_MIN_OFF BH Off (Fakes und Späher blockieren das Dorf nicht); schon
-   zurückgekehrte (Ankunft vor now) stehen bereits in der Truppenübersicht. */
+   zurückgekehrte stehen bereits in der Truppenübersicht: zurück vor opt.stand (Zeitpunkt, zu dem die Truppenübersicht
+   eingefügt wurde, sonst now). Wer danach zurückkam, steht nicht darin und zählt, ab sofort (Dennis 03.12.2026 15:09). */
 const RUECK_MIN_OFF = 1000;
 /**
- * befehle: aus parseBefehleAlle. opt {prozent 0..100, now, world}. Ergebnis {je: Map(Koordinate x*1000+y → {units, ab,
+ * befehle: aus parseBefehleAlle. opt {prozent 0..100, now, stand (Zeit der Truppenübersicht, Standard now), world}. Ergebnis {je: Map(Koordinate x*1000+y → {units, ab,
  * liste:[{art, nach, units, zurueckMs}]}), ignoriert: {klein, schon, unterstuetzung, ohneTruppen}}.
  */
 function rueckkehr(befehle, opt) {
   const o = opt || {}, world = o.world || makeWorld(), now = o.now != null ? o.now : Date.now();
+  const stand = o.stand != null ? Math.min(o.stand, now) : now;
   const p = Math.max(0, Math.min(100, +o.prozent || 0)) / 100, pop = world.pop || POP;
   const ig = {klein: 0, schon: 0, unterstuetzung: 0, ohneTruppen: 0};
   const kandidaten = [];
@@ -3244,7 +3246,7 @@ function rueckkehr(befehle, opt) {
       UNITS.forEach(u => { if (u !== "snob") units[u] = Math.floor(units[u] * p + 1e-9); });
       if (agLetzter.get(b.nach.x * 1000 + b.nach.y) === b) units.snob = Math.max(0, units.snob - 1);
     }
-    if (zurueckMs <= now) { ig.schon++; return; }
+    if (zurueckMs <= stand) { ig.schon++; return; }
     if (!(units.snob > 0) && offInfo(units, pop).offPop < RUECK_MIN_OFF) { ig.klein++; return; }
     kandidaten.push({von: b.von, art: b.art, nach: b.nach, units, zurueckMs});
   });

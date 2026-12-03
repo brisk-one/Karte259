@@ -308,8 +308,11 @@ function analysieren(i) {
   // Truppen unterwegs (Dennis 03.12.2026): Rückkehrer zählen für Offs und AGs, ab ihrer Rückkehr (d.rueck.ab); Fakes aus unitsHeim
   let rueck = null;
   if ((a.befehle || "").trim()) {
-    const jetzt = Date.now(), pb = K.parseBefehleAlle(a.befehle, jetzt, spalten());
-    rueck = Object.assign(K.rueckkehr(pb.befehle, {prozent: a.rueckProzent, now: jetzt, world: W}), {fehler: pb.fehler, n: pb.befehle.length, ohneDorf: [], doerfer: 0});
+    // Zeitbezug (Dennis 03.12.2026 15:09): „heute“ und „morgen“ ab dem Einfügen der Befehlsübersicht; als schon zurück gilt, was vor
+    // dem Einfügen der Truppenübersicht ankam (steht darin); ohne gespeicherte Zeiten wie bisher jetzt
+    const jetzt = Date.now(), pb = K.parseBefehleAlle(a.befehle, a.befehleZeit || jetzt, spalten());
+    rueck = Object.assign(K.rueckkehr(pb.befehle, {prozent: a.rueckProzent, now: jetzt, stand: a.textZeit || jetzt, world: W}),
+      {fehler: pb.fehler, n: pb.befehle.length, ohneDorf: [], doerfer: 0});
     const byXy = new Map(dorfer.map(d => [d.xy, d]));
     rueck.je.forEach((rk, xy) => {
       const d = byXy.get(xy);
@@ -397,7 +400,8 @@ function attBlock(i) {
   ta.spellcheck = false; ta.value = a.text;
   ta.placeholder = "[001] Dorfname (500|500) K55   eigene   0   5   6423   …";
   ta.setAttribute("aria-label", "Truppenübersicht Angreifer " + (i + 1));
-  ta.addEventListener("input", () => { a.text = ta.value; attAnalyse(i); geaendert(); });
+  // Zeitpunkt des Einfügens: was danach aus der Befehlsübersicht zurückkam, steht nicht in dieser Übersicht (Dennis 03.12.2026 15:09)
+  ta.addEventListener("input", () => { a.text = ta.value; a.textZeit = Date.now(); attAnalyse(i); geaendert(); });
   const det1 = el("details"), s1 = el("summary", null, "Dorfauswahl für Offs und AGs (optional)");
   const ta2 = el("textarea", "ap-ta klein");
   ta2.spellcheck = false; ta2.value = a.auswahlText;
@@ -481,7 +485,8 @@ function attBlock(i) {
   taB.spellcheck = false; taB.value = a.befehle || "";
   taB.placeholder = "Übersichten › Befehle, Strg+A, kopieren, hier einfügen";
   taB.setAttribute("aria-label", "Befehlsübersicht Angreifer " + (i + 1));
-  taB.addEventListener("input", () => { a.befehle = taB.value; attAnalyse(i); geaendert(); });
+  // „heute um“ und „morgen um“ gelten ab dem Einfügen, nicht ab dem Neuladen der Seite
+  taB.addEventListener("input", () => { a.befehle = taB.value; a.befehleZeit = Date.now(); attAnalyse(i); geaendert(); });
   const lP = el("label"), nP = el("input");
   nP.type = "number"; nP.min = 0; nP.max = 100; nP.className = "ap-n"; nP.style.width = "4.5em";
   nP.value = a.rueckProzent != null ? a.rueckProzent : 0;
@@ -553,11 +558,16 @@ function attAnalyse(i) {
     const R = A.rueck, ig = R.ignoriert, mitAG = A.dorfer.filter(d => d.rueck && d.rueck.units.snob > 0);
     const agZ = mitAG.reduce((n, d) => n + d.rueck.units.snob, 0);
     if (!R.n) meld.push(["warn", "Befehlsübersicht: keine Befehle erkannt (Übersichten › Befehle, ganze Seite kopieren)."]);
-    else meld.push([R.doerfer ? "" : "warn", "Befehlsübersicht: " + R.n + " Befehle. " + (R.doerfer ? R.doerfer + (R.doerfer === 1 ? " Dorf bekommt Truppen zurück und schickt" : " Dörfer bekommen Truppen zurück und schicken") +
+    else meld.push([R.doerfer ? "" : "warn", "Befehlsübersicht" + (a.befehleZeit ? " (eingefügt " + (t => t.slice(0, 6) + " " + t.slice(11, 16))(K.fmtZeit(a.befehleZeit)) + ")" : "") + ": " + R.n + " Befehle. " + (R.doerfer ? R.doerfer + (R.doerfer === 1 ? " Dorf bekommt Truppen zurück und schickt" : " Dörfer bekommen Truppen zurück und schicken") +
       " Offs und AGs erst danach" + (agZ ? " (" + agZ + " AGs zurück)" : "") + ", Spalte „zurück ab“." : "Keine Rückkehr zählt für Offs und AGs.") +
       (ig.klein ? " Nicht gezählt: " + ig.klein + " kleine (Fakes, Späher, verbrauchtes AG)" : "") + (ig.schon ? ", " + ig.schon + " schon zurück" : "") +
       (ig.unterstuetzung ? ", " + ig.unterstuetzung + " Unterstützungen" : "") + (ig.ohneTruppen ? ", " + ig.ohneTruppen + " ohne Truppenzahlen" : "") + "."]);
     if (R.ohneDorf.length) meld.push(["warn", "Befehlsübersicht: Rückkehr in Dörfer, die nicht in der Truppenübersicht stehen: " + R.ohneDorf.slice(0, 8).join(", ")]);
+    // Truppenübersicht älter als die Befehlsübersicht: was dazwischen losgeschickt wurde, steht in beiden und zählt doppelt
+    const zk = ms => { const t = K.fmtZeit(ms); return t.slice(0, 6) + " " + t.slice(11, 16); };
+    if (a.textZeit && a.befehleZeit && a.befehleZeit - a.textZeit > 10 * 60000)
+      meld.push(["warn", "Truppenübersicht (eingefügt " + zk(a.textZeit) + ") ist älter als die Befehlsübersicht (" + zk(a.befehleZeit) +
+        "): Truppen, die dazwischen losgeschickt wurden, zählen doppelt. Truppenübersicht neu einfügen."]);
     R.fehler.slice(0, 3).forEach(f => meld.push(["warn", "Befehlsübersicht: " + f]));
   }
   const agWeg = A.dorfer.filter(d => !d.vorlage && a.agAus && a.agAus[d.xy]);

@@ -694,6 +694,23 @@ test("Truppen unterwegs: Rückkehr voll, laufende Angriffe mit Prozent, AG-Train
   assert.ok(!K.rueckkehr(b.befehle, {prozent: 100, now: Date.UTC(2026, 10, 2, 18, 0), world: W}).je.has(500500), "schon zurück: zählt nicht doppelt");
 });
 
+test("Truppen unterwegs: Zeitbezug ist das Einfügen der Truppenübersicht, nicht das Neuladen (Dennis 03.12.2026 15:09)", () => {
+  const eingefuegt = Date.UTC(2026, 10, 2, 11, 0), spaeter = Date.UTC(2026, 10, 2, 18, 30);   // 12:00 eingefügt, 19:30 neu geladen
+  const b = K.parseBefehleAlle(BEF_UEB, eingefuegt);
+  const r = K.rueckkehr(b.befehle, {prozent: 100, now: spaeter, stand: eingefuegt, world: W});
+  const a = r.je.get(500500);
+  assert.ok(a && a.units.axe === 3000, "um 18:00 zurück, nach der Truppenübersicht: steht nicht darin und zählt");
+  assert.ok(a.ab < spaeter, "und ist sofort verfügbar");
+  assert.ok(!K.rueckkehr(b.befehle, {prozent: 100, now: spaeter, world: W}).je.has(500500), "ohne Zeit der Truppenübersicht wie bisher: jetzt");
+  const neu = K.rueckkehr(b.befehle, {prozent: 100, now: spaeter, stand: Date.UTC(2026, 10, 2, 17, 30), world: W});
+  assert.ok(!neu.je.has(500500), "Truppenübersicht nach der Rückkehr eingefügt: steht darin, zählt nicht doppelt");
+  // „heute um“: mit der Zeile „Serverzeit“ (ganze Seite kopiert) gilt deren Tag; ohne sie der Tag, an dem eingefügt wurde (die Seite
+  // gibt die Zeit des Einfügens mit, sonst verrutschte „heute“ beim Neuladen am nächsten Tag um einen Tag)
+  assert.equal(K.parseBefehleAlle(BEF_UEB, eingefuegt + 86400000).befehle[0].arrivalMs, b.befehle[0].arrivalMs, "Serverzeit-Zeile bestimmt den Tag");
+  const ohneSz = BEF_UEB.split("\n").filter(z => !/^Serverzeit/.test(z)).join("\n");
+  assert.equal(K.parseBefehleAlle(ohneSz, eingefuegt).befehle[0].arrivalMs, b.befehle[0].arrivalMs, "ohne Serverzeit: Tag des Einfügens");
+});
+
 test("Truppen unterwegs: Offs und AGs eines Dorfs erst ab der Rückkehr, Fakes aus den Truppen daheim", () => {
   const input = szenario({});
   const basis = K.plan(input);
