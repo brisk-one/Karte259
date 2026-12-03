@@ -83,6 +83,8 @@ const CFG_DEFAULT = {
   extra_fakes: false,         // zusätzliche Fakeziele aus dem Stamm der Zielspieler
   extra_fakes_per_village: 1, // Fakes je Zieldorf für diese Stammesmitglieder, nachrangig zu den Pflicht- und weiteren Fakezielen (Dennis 10.11.2026)
   fakes_max_je_dorf: 4,       // höchstens so viele Fakes aus einem eigenen Dorf (Dennis 10.11.2026 00:52)
+  fake_min_punkte: 0,         // Fakeziele erst ab dieser Punktzahl, kleinere Dörfer fakt keiner (Dennis 04.12.2026 00:56); 0: alle.
+                              // Wirkt auf der Seite beim Zusammenstellen der Fakeziele, der Kern bekommt sie schon gefiltert
   fake_verteilung: "reihum",  // "reihum": erst jedes Fakeziel einen Fake, dann bis zur vollen Zahl; "haupt": Pflichtziele zuerst voll (bis 10.11.)
   moral_threshold: 1.0,
   send_gap_target_s: 10,      // Mindestabstandtendenz: Richtwert zwischen Abschickvorgängen einer Sitzung (Dennis 21:04)

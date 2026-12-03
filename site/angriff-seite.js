@@ -37,6 +37,7 @@ const INFO = {
   escort_pop: "Truppen, die ein AG ohne mitlaufende Off begleiten: Äxte zuerst, ohne Äxte Schwertkämpfer, dann Speerträger.",
   fakes_per_village: "Richtwert für die Zahl der Fakes je Zieldorf oder je Herkunftsdorf, je nach Auswahl darüber. Ein Ziel bekommt nie zwei Fakes aus demselben Dorf.",
   extra_n: "Wie viele Fakes jedes Dorf eines gewählten Stammesmitglieds bekommt. Diese Ziele sind nachrangig: zuerst bekommen Pflichtziele und weitere Fakeziele ihre Zahl („Fakes je Dorf“ in der Konfig), danach die Stammesmitglieder mit dieser Zahl, soweit Truppen und Abschicksitzungen reichen. Fehlende Fakes hier lösen keinen Hinweis aus.",
+  fake_min_punkte: "Dörfer unter dieser Punktzahl bekommen keine Fakes, z. B. 1.000: ein Dorf mit 500 Punkten adelt keiner, ein Fake dort täuscht niemanden. Gilt für alle Fakeziele: aus Abschnitt 3 (auch „alle Dörfer als Fakeziele“), die Pflichtziele, die weiteren Fakeziele aus dem Textfeld und die Dörfer der Stammesmitglieder. AG- und Off-Ziele bekommen ihre Fakes weiter. Die Listen zeigen, welche Dörfer darunter liegen. 0: alle Dörfer.",
   fakes_max_je_dorf: "Obergrenze für alle Fakes aus einem eigenen Dorf, auf alle Ziele zusammen. Gilt auch, wenn Fakes je Herkunftsdorf zählen.",
   fake_verteilung: "Reihum: zuerst bekommt jedes Pflicht- und weitere Fakeziel einen Fake, dann jedes gewählte Dorf der Stammesmitglieder, danach werden die Pflichtziele bis zur vollen Zahl aufgefüllt und zuletzt die Mitglieder bis zu ihrer Zahl. Hauptziele zuerst voll: die Pflichtziele bekommen erst ihre volle Zahl, die Mitglieder nur, was übrig bleibt. Wann Fakes losgehen: in den Sitzungen der Offs und AGs ihres Spielers (10 Minuten Rand); reichen die nicht (z. B. viele Dörfer, wenige Offs), bekommt ein Spieler bis zu zwei zusätzliche reine Fake-Sitzungen von je etwa einer Stunde in seinen Abschickzeiträumen, aber nur, wenn in eine mindestens 10 Fakes fallen (Dennis 13.11.2026). Im Ergebnis stehen sie bei den Sitzungen mit „nur Fakes“.",
   ohne_fakes: "An: der Plan enthält keine Fakes, auch nicht auf Fakeziele oder AG-Ziele ohne Train. Fakeziele in Abschnitt 3 und die übrigen Fake-Einstellungen bleiben gespeichert und gelten wieder, sobald das Häkchen aus ist.",
@@ -104,6 +105,8 @@ const FELDER = [
   {k: "fakes_per_village", g: "fake", l: "Fakes je Dorf", t: "num", min: 0, max: 20},
   {k: "fakes_max_je_dorf", g: "fake", l: "Fakes aus einem eigenen Dorf höchstens", t: "num", min: 1, max: 20},
   {k: "fake_verteilung", g: "fake", l: "Fakes verteilen", t: "sel", o: [["reihum", "reihum: erst jedes Ziel einen"], ["haupt", "Hauptziele zuerst voll"]]},
+  // kleine Dörfer nicht faken (Dennis 04.12.2026 00:56: „es macht teilweise keinen Sinn, Dörfer mit 500 Punkten zu faken“)
+  {k: "fake_min_punkte", g: "fake", l: "Fakeziele erst ab (0: alle)", t: "num", u: "Punkte", min: 0, max: 15000, step: 100},
   {k: "fake_extra_pop", g: "fake", l: "Zuschlag Fakelimit", t: "num", u: "BH", min: 0, max: 500},
   {k: "fake_vorlauf_h", g: "fake", l: "Erste Fakes vor der ersten Off (Richtwert, 0: aus)", t: "spanne", a: ["fake_vorlauf_h", "bis"], b: ["fake_vorlauf_bis_h", "h"], min: 0, max: 48, step: 0.5},
   {k: "extra_fakes", g: "fake", l: "Zusätzliche Fakeziele aus dem Stamm", t: "chkNum", n: "moral_threshold", u: "% Moral mindestens", f: 0.01, min: 30, max: 100},
@@ -823,11 +826,16 @@ function offZieleBauen() {
 /* Fakes je Fakeziel (Dennis 18.11.2026 23:47): Spalte „Fakes“ mit der gewünschten Zahl je Dorf (Standard: „Fakes je Zieldorf“ aus
    Abschnitt 1), darüber für alle setzen; „im Plan“ zeigt die Zahl der letzten Rechnung. Gilt für „je Fakeziel“, nicht für „je
    eigenem Dorf“. */
+/** Dorf liegt unter „Fakeziele erst ab“ und bekommt keine Fakes (AG- und Off-Ziele ausgenommen, die laufen nicht hierüber). */
+const unterFakeMin = xy => { const m = +S.cfg.fake_min_punkte || 0, d = m > 0 ? dorf(xy) : null; return !!d && d.pts < m; };
+const fakeMinText = () => "unter " + nf.format(+S.cfg.fake_min_punkte || 0) + " Punkten, kein Fake";
 const fakeZahl = k => S.fakeN[k] != null ? S.fakeN[k] : (S.cfg.fakes_per_village != null ? S.cfg.fakes_per_village : 2);
 function fakeZieleBauen() {
   const box = $("fakeziel-tab");
   const herkunft = S.cfg.fake_modus === "herkunft";
-  $("fakeziel-zahl").textContent = S.fakeHaupt.length ? S.fakeHaupt.length + " Dörfer" + (herkunft ? "" : ", " + S.fakeHaupt.reduce((s0, k) => s0 + fakeZahl(k), 0) + " Fakes") : "";
+  const klein = S.fakeHaupt.filter(unterFakeMin).length;
+  $("fakeziel-zahl").textContent = S.fakeHaupt.length ? S.fakeHaupt.length + " Dörfer" + (herkunft ? "" : ", " + S.fakeHaupt.filter(k => !unterFakeMin(k)).reduce((s0, k) => s0 + fakeZahl(k), 0) + " Fakes") +
+    (klein ? ", " + klein + " " + fakeMinText().replace("kein Fake", "ohne Fake") : "") : "";
   $("fakeziel-leer").hidden = !S.fakeHaupt.length;
   const ausText = herkunft ? "Fakes sind in Abschnitt 1 je eigenem Dorf eingestellt; die Zahl je Fakeziel gilt nur bei „je Fakeziel“." : "";
   sammelZeile($("fakeziel-alle"), "Fakes", S.fakeHaupt.slice(), (ks, v) => { ks.forEach(k => { S.fakeN[k] = v; }); }, fakeZahl(S.fakeHaupt[0]), 0, ausText);
@@ -844,7 +852,8 @@ function fakeZieleBauen() {
       $("fakeziel-zahl").textContent = S.fakeHaupt.length + " Dörfer, " + S.fakeHaupt.reduce((s0, q) => s0 + fakeZahl(q), 0) + " Fakes"; geaendert(true); });
     const ip = plan ? (plan.get(k) || 0) : null;
     const ipZelle = [ip == null ? "–" : String(ip), "num" + (ip != null && !herkunft && ip < fakeZahl(k) ? " ap-warn" : ""), ip];
-    return d ? [[koord(k), "num"], [d.name], [spielerName(d.p)], [nf.format(d.pts), "num", d.pts], [zahl, null, fakeZahl(k)], ipZelle, [x]]
+    if (unterFakeMin(k)) { zahl.disabled = true; zahl.title = fakeMinText(); }
+    return d ? [[koord(k), "num"], [unterFakeMin(k) ? d.name + " (" + fakeMinText() + ")" : d.name], [spielerName(d.p)], [nf.format(d.pts), "num" + (unterFakeMin(k) ? " ap-warn" : ""), d.pts], [zahl, null, fakeZahl(k)], ipZelle, [x]]
              : [[koord(k), "num"], ["nicht in den Weltdaten"], [""], ["", "num", 0], [zahl, null, fakeZahl(k)], ipZelle, [x]];
   });
   const sc = el("div", "ap-scroll");
@@ -1256,27 +1265,31 @@ function extraKandidaten() {
 function fakesBauen() {
   const box = $("fake-pflicht");
   const pf = pflichtZiele();
-  $("fake-hint").textContent = pf.length ? pf.filter(x => !x.aus).length + " Pflichtziele" : "";
+  const pfKlein = pf.filter(x => unterFakeMin(x.xy)).length;
+  $("fake-hint").textContent = pf.length ? pf.filter(x => !x.aus && !unterFakeMin(x.xy)).length + " Pflichtziele" : "";
   if (!pf.length) box.replaceChildren(el("p", "ap-note", "Pflichtziele erscheinen, sobald AG-Ziele oder Fakeziele (Abschnitt 3) feststehen: alle übrigen Dörfer der Zielspieler."));
   else {
     const rows = pf.map(x => {
-      const d = dorf(x.xy), c = el("input");
-      c.type = "checkbox"; c.checked = !x.aus;
+      const d = dorf(x.xy), c = el("input"), klein = unterFakeMin(x.xy);
+      c.type = "checkbox"; c.checked = !x.aus && !klein; c.disabled = klein; if (klein) c.title = fakeMinText();
       c.addEventListener("change", () => {
         const s = new Set(S.fakeAus);
         if (c.checked) s.delete(x.xy); else s.add(x.xy);
         S.fakeAus = [...s]; geaendert(true);
       });
-      return [[c], [koord(x.xy), "num"], [d.name], [spielerName(d.p)], [nf.format(d.pts), "num", d.pts]];
+      return [[c], [koord(x.xy), "num"], [klein ? d.name + " (" + fakeMinText() + ")" : d.name], [spielerName(d.p)], [nf.format(d.pts), "num" + (klein ? " ap-warn" : ""), d.pts]];
     });
-    const det = el("details"), sm = el("summary", null, "Pflicht-Fakeziele: " + pf.length + " weitere Dörfer der Zielspieler aus Abschnitt 3");
+    const det = el("details"), sm = el("summary", null, "Pflicht-Fakeziele: " + pf.length + " weitere Dörfer der Zielspieler aus Abschnitt 3" +
+      (pfKlein ? ", davon " + pfKlein + " " + fakeMinText().replace("kein Fake", "ohne Fake") : ""));
     const sc = el("div", "ap-scroll");
     sc.append(table([["Fake"], ["Koord.", "num"], ["Dorf"], ["Besitzer"], ["Punkte", "num", true]], rows));
     det.append(sm, el("p", "ap-note", "Abwählen nur mit gutem Grund: Diese Dörfer müssen gefakt werden, sonst ist klar, wo die AGs kommen."), sc);
     box.replaceChildren(det);
   }
   const fk = K.parseKoordListe(S.fakeText);
-  $("fake-text-note").textContent = S.fakeText.trim() ? fk.keys.length + " Dörfer" + (fk.keys.filter(k => !dorf(k)).length ? ", davon " + fk.keys.filter(k => !dorf(k)).length + " nicht in den Weltdaten" : "") : "";
+  const fkKlein = fk.keys.filter(unterFakeMin).length;
+  $("fake-text-note").textContent = S.fakeText.trim() ? fk.keys.length + " Dörfer" + (fk.keys.filter(k => !dorf(k)).length ? ", davon " + fk.keys.filter(k => !dorf(k)).length + " nicht in den Weltdaten" : "") +
+    (fkKlein ? ", " + fkKlein + " " + fakeMinText().replace("kein Fake", "ohne Fake") : "") : "";
   const ex = $("fake-extra");
   if (!S.cfg.extra_fakes) { ex.replaceChildren(el("p", "ap-note", "Zusätzliche Fakeziele aus dem Stamm der Zielspieler: in Abschnitt 1 einschalten.")); return; }
   const kand = extraKandidaten(), aus = new Set(S.extraAus), ein = new Set(S.extraEin || []);
@@ -1301,7 +1314,9 @@ function fakesBauen() {
                    ["Moral schwächster Angreifer", "num", true]], rows));
   // Stämme der Zielspieler mit Zahl der Mitglieder (Dennis 18.11.2026 23:48: Zielspieler aus zwei Stämmen)
   const jeStamm = new Map(); kand.forEach(m => jeStamm.set(m.stamm, (jeStamm.get(m.stamm) || 0) + 1));
-  const stammZeile = el("p", "ap-note", "Mitglieder aus " + [...jeStamm].map(([t, c]) => t + " (" + c + ")").join(", ") + ".");
+  const exKlein = (+S.cfg.fake_min_punkte || 0) > 0 ? kand.reduce((n, m) => n + (dorfVon.get(m.p) || []).filter(i => unterFakeMin(V.rows[i][0])).length, 0) : 0;
+  const stammZeile = el("p", "ap-note", "Mitglieder aus " + [...jeStamm].map(([t, c]) => t + " (" + c + ")").join(", ") + "." +
+    (exKlein ? " " + exKlein + " ihrer Dörfer liegen " + fakeMinText().replace(", kein Fake", "") + " und bekommen keine Fakes." : ""));
   // eigene Zahl je Zieldorf für Stammesmitglieder, nachrangig zu Pflicht- und weiteren Fakezielen (Dennis 10.11.2026)
   const n = el("input"); n.type = "number"; n.min = "0"; n.max = "20"; n.className = "ap-n"; n.style.width = "4em";
   n.value = String(S.cfg.extra_fakes_per_village != null ? S.cfg.extra_fakes_per_village : 1);
@@ -1364,10 +1379,11 @@ function kernInput(cfgExtra) {
     .map(z => Object.assign(zielDorf(z.xy), {n: z.n || 1, assignee: z.assignee != null && z.assignee < S.atts.length ? z.assignee : null}));
   // AG- und Off-Ziele bekommen keine Fakes aus den Listen
   const agSet = new Set(S.ziele.map(z => z.xy).concat(S.offZiele.map(z => z.xy)));
-  const fakeTargets = S.fakeHaupt.filter(k => !agSet.has(k) && dorf(k)).map(k => Object.assign(zielDorf(k), S.fakeN[k] != null ? {n: S.fakeN[k]} : {}))
-    .concat(pflichtZiele().filter(x => !x.aus).map(x => zielDorf(x.xy)));
+  // „Fakeziele erst ab“ (Dennis 04.12.2026 00:56) gilt für alle Fakeziele; kleine Dörfer zählen als schon erledigt
+  const fakeTargets = S.fakeHaupt.filter(k => !agSet.has(k) && dorf(k) && !unterFakeMin(k)).map(k => Object.assign(zielDorf(k), S.fakeN[k] != null ? {n: S.fakeN[k]} : {}))
+    .concat(pflichtZiele().filter(x => !x.aus && !unterFakeMin(x.xy)).map(x => zielDorf(x.xy)));
   const schon = new Set(fakeTargets.map(t => t.x * 1000 + t.y));
-  K.parseKoordListe(S.fakeText).keys.forEach(k => { if (!agSet.has(k) && !schon.has(k) && dorf(k)) { fakeTargets.push(zielDorf(k)); schon.add(k); } });
+  K.parseKoordListe(S.fakeText).keys.forEach(k => { if (!agSet.has(k) && !schon.has(k) && dorf(k) && !unterFakeMin(k)) { fakeTargets.push(zielDorf(k)); schon.add(k); } });
   const extraFakeTargets = [];
   if (S.cfg.extra_fakes && P) {
     const aus = new Set(S.extraAus), ein = new Set(S.extraEin || []), schwelle = S.cfg.moral_threshold - 1e-9;
@@ -1376,7 +1392,7 @@ function kernInput(cfgExtra) {
       if (ok ? aus.has(m.p) : !ein.has(m.p)) return;
       (dorfVon.get(m.p) || []).forEach(i => {
         const xy = V.rows[i][0];
-        if (agSet.has(xy) || schon.has(xy)) return;
+        if (agSet.has(xy) || schon.has(xy) || unterFakeMin(xy)) return;
         extraFakeTargets.push(Object.assign(zielDorf(xy), {ownerPoints: m.points, ownerDays: m.tage, manuell: !ok}));
       });
     });
