@@ -716,7 +716,10 @@ function ohneFakes(input) {
 function wahlWert(r) {
   if (!r || r.fehler) return null;
   const oz = (r.offZiele || []).reduce((n, z) => n + (z.soll ? Math.min(z.ist, z.soll) / z.soll : 0), 0);
-  return Object.assign({}, r.bewertung, {geadelt: r.bewertung.geadelt + oz});
+  // fehlende Clean-Offs geadelter Ziele (Dennis 03.12.2026 12:20: Ziele im frühen Zeitraum bekamen nur 1, im späten 30): je
+  // 0,01, also nach der Zahl geadelter Ziele und vor außerhalb, nachts, Sitzungen
+  const fehlt = (r.ziele || []).reduce((n, z) => n + (z.geadelt ? z.offFehlt || 0 : 0), 0);
+  return Object.assign({}, r.bewertung, {geadelt: r.bewertung.geadelt + oz - Math.min(0.99, fehlt * 0.01)});
 }
 /** Wert eines Ziels in einem Plan (gleiche Rangfolge wie besser). */
 function zielWert(r, id) {
@@ -725,7 +728,7 @@ function zielWert(r, id) {
   const its = r.items.filter(it => it.kind !== "fake" && it.t && it.t.id === id), vorg = new Map();
   its.forEach(it => { const k = it.att + ":" + it.aktion; if (!vorg.has(k)) vorg.set(k, it); });
   const v = [...vorg.values()];
-  return {geadelt: z ? (z.geadelt ? 1 : 0) : oz && oz.soll ? Math.min(oz.ist, oz.soll) / oz.soll : 0,
+  return {geadelt: z ? (z.geadelt ? 1 - Math.min(0.99, (z.offFehlt || 0) * 0.01) : 0) : oz && oz.soll ? Math.min(oz.ist, oz.soll) / oz.soll : 0,
           aussen: v.filter(it => it.ausserhalb).length, nachtAussen: v.filter(it => it.ausserhalb && it.nachtSenden).length, sitzungen: 0, dauerMin: 0};
 }
 /** Zeitraum je Ziel suchen (Dennis 19.11.2026, 1c): erst je Teil alle Ziele dort, dann je Ziel der Teil, in dem es am besten
@@ -1210,9 +1213,14 @@ function planKern(input) {
     const tr = trains.get(t.id), a = tr && tr.length ? att.get(tr[0].v.att) : null;
     return a && a.cleanModus === "eigene" ? Math.max(1, a.cleanN) : clean;
   };
+  // Train mit voller Off (Off splitten bei ganzen Trains): die Off kommt mit dem AG an. Variante „weniger Clean-Offs“ (Dennis
+  // 03.12.2026 12:20): diese Ziele bekommen die knappen Clean-Offs zuletzt und zählen mit einer weniger als erfüllt
+  const traegtOff = t => (trains.get(t.id) || []).some(g => g.carriesOff);
+  const richtwertEff = t => cfg.clean_knapp === "weniger_offs" && traegtOff(t) ? Math.max(1, richtwert(t) - 1) : richtwert(t);
   const auffuellen = () => {
     for (let pos = 1; pos < 3; pos++) {
-      zielListe.filter(t => trains.has(t.id)).map(t => ({t, r: rng()})).sort((a, b) => a.r - b.r).map(x => x.t).forEach(t => {
+      zielListe.filter(t => trains.has(t.id)).map(t => ({t, r: rng()}))
+        .sort((a, b) => (cfg.clean_knapp === "weniger_offs" ? traegtOff(a.t) - traegtOff(b.t) : 0) || a.r - b.r).map(x => x.t).forEach(t => {
         const liste = cleanOffs.get(t.id);
         if (liste.length !== pos || pos >= richtwert(t)) return;
         let basis = agSet(t, pos + 1);
@@ -1229,7 +1237,7 @@ function planKern(input) {
   };
   auffuellen();
   // Zu wenige Offs: der Spieler wählt, ob Ziele unter dem Richtwert bleiben oder Ziele wegfallen (Dennis 16:48)
-  const unterRichtwert = () => zielListe.filter(t => trains.has(t.id) && cleanOffs.get(t.id).length < richtwert(t));
+  const unterRichtwert = () => zielListe.filter(t => trains.has(t.id) && cleanOffs.get(t.id).length < richtwertEff(t));
   const knapp = {unterRichtwert: unterRichtwert().length, gestrichen: 0};
   if (cfg.clean_knapp === "weniger_ziele") {
     for (let unter = unterRichtwert(); unter.length; unter = unterRichtwert()) {
@@ -1247,8 +1255,8 @@ function planKern(input) {
   }
   const geadelt = zielListe.filter(t => trains.has(t.id) && cleanOffs.get(t.id).length);
   geadelt.forEach(t => {
-    const n = cleanOffs.get(t.id).length, k = richtwert(t);
-    if (n < k) warnings.push({art: "richtwert", ziel: t.id, text: "Ziel " + t.x + "|" + t.y + ": " + n + " statt " + k + " Clean-Offs"});
+    const n = cleanOffs.get(t.id).length, k = richtwertEff(t);
+    if (n < k) warnings.push({art: "richtwert", ziel: t.id, text: "Ziel " + t.x + "|" + t.y + ": " + n + " statt " + k + " Clean-Offs" + (k < richtwert(t) ? " (plus der Off im Train)" : "")});
   });
 
   /* ---- 3b. Off-Ziele (Dennis 14.11.2026 00:33, Antworten 00:40): Ziele nur für Offs, meist reine Off-Pläne. Zahl je Ziel
@@ -2059,7 +2067,7 @@ function planKern(input) {
         (!kann ? "; keine Off läuft lang genug, um vor dem AG loszugehen" : "; die Offs, die vorher losgehen könnten, sind für andere Ziele nötig")});
     }
     return {id: t.id, x: t.x, y: t.y, geadelt: true, clean: offs.length, zusatz: offs.filter(o => o.zusatz).length, ags: ags.length, offZuerst: zuerst, T: b.T,
-            soll: richtwert(t), offFehlt: Math.max(0, richtwert(t) - offs.filter(o => !o.zusatz).length), assignee: t.assignee != null ? t.assignee : null,
+            soll: richtwert(t), offFehlt: Math.max(0, richtwertEff(t) - offs.filter(o => !o.zusatz).length), offImTrain: traegtOff(t), assignee: t.assignee != null ? t.assignee : null,
             agVon: [...new Set(ags.map(i => i.att))]};
   });
   items.forEach(it => {

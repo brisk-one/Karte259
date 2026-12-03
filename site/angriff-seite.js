@@ -1369,6 +1369,9 @@ function rechnen() {
   if (a.knapp && a.knapp.unterRichtwert > 0) b = K.plan(Object.assign({}, input, {cfg: Object.assign({}, input.cfg, {clean_knapp: "weniger_ziele"})}));
   ERG = {a, b, input, ms: Math.round(performance.now() - t0)};
   if (!b) S.wahlKnapp = null;
+  // „weniger Ziele“ adelt genauso viele Ziele, alle mit vollem Richtwert: dann ist sie in jeder Hinsicht besser (Dennis
+  // 03.12.2026 12:20: 13 Ziele mit 1 Clean-Off, obwohl es mit 2 genauso viele gewesen wären); umschaltbar wie immer
+  else if (b.stats.geadelt >= a.stats.geadelt && !b.knapp.unterRichtwert) { S.wahlKnapp = "weniger_ziele"; ERG.autoB = true; }
   zeigen();
   offZieleBauen(); fakeZieleBauen();          // Spalte „im Plan“
 }
@@ -1417,9 +1420,10 @@ function zeigen() {
   });
   box.append(sum, bilanzBox(r));
   if (b) {
-    const p = el("p", "ap-note", "Variante: " + (S.wahlKnapp === "weniger_ziele" ? "weniger Ziele, alle mit vollem Richtwert. " : "weniger Clean-Offs je Ziel. "));
+    const p = el("p", "ap-note", "Variante: " + (S.wahlKnapp === "weniger_ziele" ? "weniger Ziele, alle mit vollem Richtwert" +
+      (ERG.autoB ? " (vom Rechner gewählt: adelt genauso viele Ziele wie „weniger Clean-Offs je Ziel“, aber alle mit " + S.cfg.clean_per_target + " Clean-Offs)" : "") + ". " : "weniger Clean-Offs je Ziel. "));
     const z = el("button", "tw", "andere Variante wählen"); z.type = "button";
-    z.addEventListener("click", () => { S.wahlKnapp = null; speichern(); zeigen(); });
+    z.addEventListener("click", () => { S.wahlKnapp = null; ERG.autoB = false; speichern(); zeigen(); });
     p.append(z); box.append(p);
   }
   if (verst.length) {

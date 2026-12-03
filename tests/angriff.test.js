@@ -718,6 +718,21 @@ test("Truppen unterwegs: Offs und AGs eines Dorfs erst ab der Rückkehr, Fakes a
   assert.deepEqual(K.pruefePlan(rs, spaet), []);
 });
 
+test("Weniger Clean-Offs: Ziele mit voller Off im Train bekommen die knappen Clean-Offs zuletzt (Dennis 03.12.2026 12:20)", () => {
+  const inp = szenario({split_full: true, clean_per_target: 2});
+  inp.attackers.forEach(a => { a.villages = a.villages.filter(v => ![8, 22, 23].includes(v.id)); });   // Offs knapp
+  const r = K.plan(inp);
+  assert.deepEqual(K.pruefePlan(r, inp), []);
+  const g = r.ziele.filter(z => z.geadelt);
+  assert.ok(g.some(z => z.offImTrain), "ein Train trägt eine Off");
+  g.forEach(z => assert.ok(z.offImTrain ? z.clean >= 1 : z.clean >= 2, "ohne Off im Train volle Clean-Offs"));
+  assert.ok(g.some(z => z.offImTrain && z.clean === 1), "die Off im Train ersetzt die zweite Clean-Off");
+  assert.equal(r.knapp.unterRichtwert, 0, "zählt als erfüllt");
+  // „weniger Ziele“ unverändert: dort zählt die Off im Train nicht
+  const b = K.plan(Object.assign({}, inp, {cfg: Object.assign({}, inp.cfg, {clean_knapp: "weniger_ziele"})}));
+  b.ziele.filter(z => z.geadelt).forEach(z => assert.ok(z.clean >= 2));
+});
+
 test("Zeitraum „ab jetzt“: Start ist der Zeitpunkt der Rechnung (Dennis 03.12.2026 12:00)", () => {
   const now = Date.UTC(2026, 11, 3, 11, 0, 30);   // 12:00:30 Serverzeit
   const z = {vonDatum: "", vonZeit: "", bisDatum: "", bisZeit: "18:00", abJetzt: true};
