@@ -617,10 +617,9 @@ function attAnalyse(i) {
       cAG.style.visibility = a.nobles[d.xy] > 0 || weg ? "" : "hidden";
       agMarkieren(); geaendert();
     });
-    // Häkchen und Zahl bleiben rechts wie in den anderen Zeilen, der Hinweis steht darunter (Dennis 03.12.2026 12:41)
-    const agReihe = el("span", "ap-agreihe");
-    agReihe.append(cAG, nAG);
-    agZelle.append(agReihe, agInfo);
+    // Häkchen und Zahl bleiben an ihrer Stelle rechts, auch wenn der Hinweis erscheint; „zurücksetzen“ steht links davon, nie
+    // dort, wo eben noch der Pfeil zum Erhöhen war (Dennis 03.12.2026 12:41 und 12:42)
+    agZelle.append(agInfo, cAG, nAG);
     if (weg) agZelle.classList.add("ap-agweg");
     agMarkieren();
     // Zustimmungs-Paladin im Dorf (Dennis 12.11.2026): vom Spieler festgelegt, steht im Dorf und läuft nicht mit; jeder ganze
