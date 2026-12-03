@@ -1510,8 +1510,8 @@ function pflichtZeile(r) {
     z.append(unter.length
       ? el("span", "warn", "Mindestzahl Clean-Offs ist Pflicht, trotzdem " + (unter.length === 1 ? "hat 1 Ziel" : "haben " + unter.length + " Ziele") + " weniger als " + kText + " (siehe Hinweise unten).")
       : el("span", "ap-note", "Mindestzahl Clean-Offs ist Pflicht: jedes geadelte Ziel hat mindestens " + kText + " Clean-Offs, die Off im AG-Train zählt nicht mit" +
-        (weg ? "; " + weg + (weg === 1 ? " Ziel fällt" : " Ziele fallen") + " dafür weg (Grund „zu wenige Offs“)." : "; kein Ziel fällt dafür weg.")),
-      knopf("wieder alle Ziele, auch mit weniger Clean-Offs", () => pflichtSetzen(false), "tw ap-klein"));
+        (weg ? "; " + weg + (weg === 1 ? " Ziel fällt" : " Ziele fallen") + " dafür weg (Grund „zu wenige Offs“)." : "; kein Ziel fällt dafür weg.") +
+        " Zurück: Häkchen „Pflicht“ darunter abwählen."));
     return z;
   }
   if (!unter.length) return null;
@@ -1737,17 +1737,33 @@ function zeigen() {
     });
     zsec.append(p);
   }
-  // Höchstzahl Clean-Offs direkt bei der Tabelle (Dennis 03.12.2026 17:46), dieselbe Einstellung wie in der Konfiguration
-  const maxZeile = el("div", "ap-row ap-maxzeile"), mi = el("input");
-  mi.type = "number"; mi.min = 0; mi.max = 20; mi.className = "ap-n"; mi.style.width = "4.5em"; mi.value = S.cfg.clean_max || 0;
-  mi.setAttribute("aria-label", "Clean-Offs je Ziel höchstens");
-  const maxUebernehmen = () => {
-    const v = Math.max(0, Math.min(20, parseInt(mi.value, 10) || 0));
-    if (v === (S.cfg.clean_max || 0)) return;
-    S.cfg.clean_max = v; cfgBauen(); geaendert(true); rechnen();
+  // Clean-Offs je Ziel direkt bei der Tabelle, dieselben Einstellungen wie in der Konfiguration: höchstens (Dennis 03.12.2026
+  // 17:46) und mindestens mit Pflicht (Dennis 04.12.2026 00:25: „hier brauche ich bei Clean-Offs je Ziel auch ein mindestens“)
+  const maxZeile = el("div", "ap-row ap-maxzeile");
+  const zahlFeld = (wert, min, max, name) => {
+    const i = el("input"); i.type = "number"; i.min = min; i.max = max; i.className = "ap-n"; i.style.width = "4.5em"; i.value = wert;
+    i.setAttribute("aria-label", name); i.addEventListener("keydown", e => { if (e.key === "Enter") uebernehmen(); });
+    return i;
   };
-  mi.addEventListener("keydown", e => { if (e.key === "Enter") maxUebernehmen(); });
-  maxZeile.append(el("span", "ap-note", "Clean-Offs je Ziel höchstens, mit zusätzlichen (0: keine Grenze):"), mi, knopf("neu rechnen", maxUebernehmen, "tw ap-klein"));
+  const minI = zahlFeld(S.cfg.clean_per_target || 2, 1, 3, "Clean-Offs je Ziel mindestens");
+  const maxI = zahlFeld(S.cfg.clean_max || 0, 0, 20, "Clean-Offs je Ziel höchstens");
+  const pfL = el("label", "ap-note"), pfC = el("input");
+  pfC.type = "checkbox"; pfC.checked = !!S.cfg.clean_pflicht;
+  pfL.title = "Mit Häkchen hat jedes geadelte Ziel mindestens so viele Clean-Offs, die Off im AG-Train zählt nicht mit; reichen die Offs nicht, fallen Ziele weg. " +
+    "Ohne Häkchen ist die Zahl ein Richtwert: bei zu wenigen Offs fragt der Planer, und eine volle Off im AG-Train zählt als zweite Clean-Off.";
+  pfL.append(pfC, " Pflicht, sonst weniger Ziele (Off im AG-Train zählt nicht)");
+  const uebernehmen = () => {
+    const mn = Math.max(1, Math.min(3, parseInt(minI.value, 10) || 1)), mx = Math.max(0, Math.min(20, parseInt(maxI.value, 10) || 0)), pf = pfC.checked;
+    minI.value = mn; maxI.value = mx;
+    const nurPflicht = mn === +S.cfg.clean_per_target && mx === (S.cfg.clean_max || 0);
+    if (nurPflicht && pf === !!S.cfg.clean_pflicht) return;
+    if (nurPflicht) { pflichtSetzen(pf); return; }   // gerechnete Variante „weniger Ziele“ gilt dann sofort
+    S.cfg.clean_per_target = mn; S.cfg.clean_max = mx; S.cfg.clean_pflicht = pf; S.wahlKnapp = null;
+    cfgBauen(); geaendert(true); rechnen();
+  };
+  pfC.addEventListener("change", uebernehmen);
+  maxZeile.append(el("span", "ap-note", "Clean-Offs je Ziel mindestens:"), minI, pfL,
+    el("span", "ap-note", "· höchstens, mit zusätzlichen (0: keine Grenze):"), maxI, knopf("neu rechnen", uebernehmen, "tw ap-klein"));
   // AGs nachjustieren im Reiter „DS Ultimate Config“ (Dennis 03.12.2026 20:13): der Plan geht dort als eigener Plan hinein
   // (ein früher übergebener wird ersetzt), der Reiter öffnet sich bei Abschnitt 2 (Befehlsübersicht der abgeschickten Offs)
   const sprung = el("div", "ap-row");
