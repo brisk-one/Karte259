@@ -718,6 +718,18 @@ test("Truppen unterwegs: Offs und AGs eines Dorfs erst ab der Rückkehr, Fakes a
   assert.deepEqual(K.pruefePlan(rs, spaet), []);
 });
 
+test("Zeitraum „ab jetzt“: Start ist der Zeitpunkt der Rechnung (Dennis 03.12.2026 12:00)", () => {
+  const now = Date.UTC(2026, 11, 3, 11, 0, 30);   // 12:00:30 Serverzeit
+  const z = {vonDatum: "", vonZeit: "", bisDatum: "", bisZeit: "18:00", abJetzt: true};
+  const r = K.zeitraumAusFeldern(z, false, now);
+  assert.equal(K.fmtZeit(r.from), "03.12.2026 12:00:30");
+  assert.equal(K.fmtZeit(r.to), "03.12.2026 18:00:00");
+  // Ende früher am Tag: über Mitternacht
+  assert.equal(K.fmtZeit(K.zeitraumAusFeldern(Object.assign({}, z, {bisZeit: "02:00"}), false, now).to), "04.12.2026 02:00:00");
+  assert.match(K.zeitraumAusFeldern(Object.assign({}, z, {bisZeit: ""}), false, now).fehler, /Ende fehlt/);
+  assert.equal(K.zeitraumAusFeldern(Object.assign({}, z, {abJetzt: false}), false, now).fehler, "Starttag fehlt");
+});
+
 test("Ohne Fakes planen: keine Fakes, Offs und AGs wie mit Fakes (Dennis 02.12.2026)", () => {
   const input = szenario({});
   const mit = K.plan(input);

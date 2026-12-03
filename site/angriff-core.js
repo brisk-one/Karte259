@@ -284,9 +284,15 @@ function fmtUhrzeit(t, mitMs) {
  * Ende ohne Tag: gleicher Tag wie der Start, liegt die Uhrzeit davor, der nächste. Ganz leeres Ende: mit
  * punktErlaubt ein fester Zeitpunkt, sonst ein Fehler. Ergebnis {leer}, {fehler} oder {from, to}.
  */
-function zeitraumAusFeldern(f, punktErlaubt) {
+function zeitraumAusFeldern(f, punktErlaubt, now) {
   const w = k => String((f && f[k]) || "").trim();
-  const vd = w("vonDatum"), vz = w("vonZeit"), bd = w("bisDatum"), bz = w("bisZeit");
+  let vd = w("vonDatum"), vz = w("vonZeit");
+  const bd = w("bisDatum"), bz = w("bisZeit");
+  // „ab jetzt“ (Dennis 03.12.2026 12:00): Start ist der Zeitpunkt, zu dem gerechnet wird; Ende ohne Tag am selben Tag oder danach
+  if (f && f.abJetzt) {
+    const p = berlinParts(now != null ? now : Date.now()), zz = x => String(x).padStart(2, "0");
+    vd = zz(p.d) + "." + zz(p.mo) + "." + p.y; vz = zz(p.h) + ":" + zz(p.mi) + ":" + zz(p.s);
+  }
   if (!vd && !vz && !bd && !bz) return {leer: true};
   if (!vd) return {fehler: "Starttag fehlt"};
   if (!vz) return {fehler: "Startzeit fehlt"};

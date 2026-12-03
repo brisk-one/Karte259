@@ -102,7 +102,7 @@ const FELDER = [
 ];
 
 /* ---------- Zustand ---------- */
-const leererZeitraum = () => ({vonDatum: "", vonZeit: "", bisDatum: "", bisZeit: ""});
+const leererZeitraum = () => ({vonDatum: "", vonZeit: "", bisDatum: "", bisZeit: "", abJetzt: false});
 const neuerAngreifer = () => ({text: "", rollen: {off: true, ag: true, fake: true}, auswahlText: "", fen: [leererZeitraum()], nobles: {}, useOff: {},
                                cleanModus: "", cleanN: "", fakeModus: "", fakeN: "", rammenMax: "", eigeneStark: false, pala: {}, offListe: "", agAus: {}, befehle: "", rueckProzent: 0});
 let S = {cfg: Object.assign({}, K.CFG_DEFAULT), seed: 1, atts: [neuerAngreifer()], ziele: [], offZiele: [], fakeHaupt: [], fakeN: {}, zart: "ag", zmodus: "auto",
@@ -221,7 +221,7 @@ function cfgBauen() {
     const num = (key, unit, fak, min, max, step) => {
       const i = el("input"); i.type = "number"; i.min = min; i.max = max; i.step = step || 1;
       i.value = Math.round(S.cfg[key] / (fak || 1) * 100) / 100;
-      i.addEventListener("input", () => { const v = zahl(i, fak); if (v != null) { S.cfg[key] = v; geaendert(); } });
+      i.addEventListener("input", () => { const v = zahl(i, fak); if (v != null) { S.cfg[key] = v; einordnungNeu(key); geaendert(); } });
       ctl.append(i);
       if (unit) ctl.append(el("span", "ap-note", unit));
     };
@@ -1020,7 +1020,16 @@ function zeitraumFelder(z, opt, fn) {
     const felder = el("div", "felder");
     const o = {ms: opt.ms, titel, bezug};
     // „jeden Tag“ (22.11.2026): nur die Uhrzeit, der Tag zählt nicht
-    felder.append(opt.ohneTag ? el("span", "ap-jedentag", "jeden Tag") : zeitFeld(z, kd, "tag", o, fn), zeitFeld(z, kz, "zeit", o, fn));
+    // „ab jetzt“ (Dennis 03.12.2026 12:00): Start ist der Zeitpunkt der Rechnung, rechts neben dem Start an- und abschaltbar
+    if (titel === "Start" && z.abJetzt && !opt.ohneTag) felder.append(el("span", "ap-jedentag", "jetzt, beim Berechnen"));
+    else felder.append(opt.ohneTag ? el("span", "ap-jedentag", "jeden Tag") : zeitFeld(z, kd, "tag", o, fn), zeitFeld(z, kz, "zeit", o, fn));
+    if (titel === "Start" && !opt.ohneTag && opt.neu) {
+      const j = el("button", "tw ap-klein" + (z.abJetzt ? " an" : ""), "ab jetzt");
+      j.type = "button"; j.setAttribute("aria-pressed", String(!!z.abJetzt));
+      j.title = z.abJetzt ? "Start wieder selbst eingeben" : "Start ist immer der Zeitpunkt, zu dem gerechnet wird";
+      j.addEventListener("click", () => { z.abJetzt = !z.abJetzt; opt.neu(); fn(); });
+      felder.append(j);
+    }
     box.append(el("span", "wo", titel), felder);
   });
   return box;
@@ -1031,7 +1040,7 @@ function zeitraumListe(box, zeilen, fn, opt) {
     const liste = el("div", "ap-zliste");
     zeilen.forEach((z, i) => {
       const zeile = el("div", "zeile");
-      zeile.append(zeitraumFelder(z, {ms: !!(opt && opt.ms), ohneTag: !!(opt && opt.haken === "ankunft" && z.taeglich)}, fn));
+      zeile.append(zeitraumFelder(z, {ms: !!(opt && opt.ms), ohneTag: !!(opt && opt.haken === "ankunft" && z.taeglich), neu: zeichnen}, fn));
       // Kopie als Vorlage für den nächsten Zeitraum, hinten angefügt (Dennis 10.11.2026)
       const kopie = knopf("kopieren", () => { popZu(); zeilen.push(Object.assign({}, z)); zeichnen(); fn(); }, "tw ap-kopie");
       kopie.title = "Diesen Zeitraum als weiteren Zeitraum hinzufügen";
@@ -1171,7 +1180,8 @@ function zeitenBauen() {
       n.append(z);
     });
     const gut = belegt.filter(a => !a.fehler), oa = gut.filter(a => a.oa).length;
-    if ((S.ziele.length || S.offZiele.length) && !oa) n.append(el("div", "ap-alarm", "Kein Zeitraum mit Häkchen „Offs und AGs“: so ist nichts planbar."));
+    // nur, wenn wirklich kein Zeitraum das Häkchen hat; ein Zeitraum mit Eingabefehler zeigt seinen Fehler selbst
+    if ((S.ziele.length || S.offZiele.length) && !belegt.some(a => a.oa)) n.append(el("div", "ap-alarm", "Kein Zeitraum mit Häkchen „Offs und AGs“: so ist nichts planbar."));
     else if (oa > 1 && (S.ziele.length || S.offZiele.length)) n.append(el("div", "ap-note", "Offs und AGs in " + oa + " Zeiträumen: der Rechner wählt je Ziel den Zeitraum, die Berechnung dauert dadurch länger."));
     if (gut.length && !gut.some(a => a.fake)) n.append(el("div", "ap-note", "Kein Zeitraum mit Häkchen „Fakes“: der Plan enthält keine Fakes."));
   }
@@ -1766,6 +1776,15 @@ function geaendert(leise) {
   fakeSperreAnwenden();
   if (ERG) { clearTimeout(rechenTimer); $("calc-hint").textContent = "Eingaben geändert, neu berechnen"; }
 }
+/* Einstellungen, die die Einordnung der Dörfer ändern (Off, knapp, Fehlt, Fakelimit): Dorflisten sofort neu (Dennis 03.12.2026
+   11:59: Mindest-Rammen je Off geändert, „fehlen 30 Rammen“ blieb stehen). Kurz verzögert, damit Tippen flüssig bleibt. */
+const EINORDNUNG = new Set(["off_min_pop", "off_min_rams", "growth_pop_per_day", "growth_rams_per_day", "fake_extra_pop"]);
+let einordnungTimer = 0;
+function einordnungNeu(key) {
+  if (!EINORDNUNG.has(key)) return;
+  clearTimeout(einordnungTimer);
+  einordnungTimer = setTimeout(() => S.atts.forEach((a, i) => attAnalyse(i)), 250);
+}
 /* „Ohne Fakes planen“ an (Dennis 02.12.2026 17:48): alle Fake-Knöpfe in Angreifern, Zielen, Zeiträumen und Abschnitt 6
    gesperrt und gedämpft. Gesperrt wird nur, was nicht schon aus anderem Grund aus ist (data-fake-sperre), und nur das
    wird beim Ausschalten wieder frei. Werte bleiben unverändert. */
@@ -1969,7 +1988,7 @@ $("plan-ja").addEventListener("click", () => {
   location.reload();   // derselbe Weg wie beim normalen Öffnen, mit allen Umstellungen alter Stände
 });
 $("help-all").addEventListener("click", () => { S.hilfe = !S.hilfe; hilfeAnwenden(); speichern(); });
-$("cfg-reset").addEventListener("click", () => { S.cfg = Object.assign({}, K.CFG_DEFAULT); cfgBauen(); geaendert(); });
+$("cfg-reset").addEventListener("click", () => { S.cfg = Object.assign({}, K.CFG_DEFAULT); cfgBauen(); S.atts.forEach((a, i) => attAnalyse(i)); geaendert(); });
 $("att-add").addEventListener("click", () => { S.atts.push(neuerAngreifer()); attsBauen(); geaendert(true); });
 $("ziel-spieler-add").addEventListener("click", () => {
   const name = $("ziel-spieler").value.trim().toLowerCase();
