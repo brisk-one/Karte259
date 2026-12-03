@@ -1332,6 +1332,24 @@ test("Abschickzeitraum vor eigenen Clean-Offs: Off, die nur außerhalb zu den AG
   assert.ok(new Set(r.items.filter(i => i.ausserhalb && i.kind === "clean").map(i => i.aktion)).size <= 1);
 });
 
+test("Clean-Offs je Ziel höchstens, mit zusätzlichen (Dennis 03.12.2026 17:03)", () => {
+  assert.equal(K.CFG_DEFAULT.clean_max, 0);
+  const cleanJe = r => r.ziele.filter(z => z.geadelt).map(z => r.items.filter(i => i.t.id === z.id && i.kind === "clean").length);
+  const frei = K.plan(szenario({clean_per_target: 1, uebrige_auf_ag: "alle"}));
+  assert.ok(Math.max(...cleanJe(frei)) >= 3, "ohne Grenze mehr als 2 auf einem Ziel: " + cleanJe(frei).join("/"));
+  const input = szenario({clean_per_target: 1, uebrige_auf_ag: "alle", clean_max: 2}), r = K.plan(input);
+  assert.deepEqual(K.pruefePlan(r, input), []);
+  assert.equal(r.stats.geadelt, frei.stats.geadelt);
+  assert.ok(cleanJe(r).every(n => n <= 2), "höchstens 2: " + cleanJe(r).join("/"));
+  assert.ok(r.items.some(i => i.zusatz), "zusätzliche Offs gibt es weiter, bis zur Grenze");
+  assert.ok(r.warnings.some(w => w.art === "frei" && /passen nur auf Ziele, die schon die Höchstzahl an Clean-Offs haben/.test(w.text)), r.warnings.filter(w => w.art === "frei").map(w => w.text).join(" | "));
+  // nie unter dem Richtwert: Grenze 1 bei 2 Clean-Offs je Ziel lässt die 2
+  const r2 = K.plan(szenario({clean_per_target: 2, uebrige_auf_ag: "alle", clean_max: 1}));
+  const pflicht = K.plan(szenario({clean_per_target: 2, uebrige_auf_ag: "aus"}));
+  assert.equal(r2.stats.geadelt, pflicht.stats.geadelt);
+  assert.ok(cleanJe(r2).every(n => n <= 2) && Math.min(...cleanJe(r2)) >= Math.min(...cleanJe(pflicht)));
+});
+
 test("Stark bündeln ist Standard: weniger Sitzungen als „laufzeit“, nicht mehr außerhalb, gleich viele Ziele (Dennis 03.12.2026 15:29)", () => {
   assert.equal(K.CFG_DEFAULT.zeit_rangfolge, "standard");
   assert.ok(K.RANGFOLGE.standard.block > 0 && K.RANGFOLGE.laufzeit.block === 0);

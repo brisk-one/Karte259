@@ -51,6 +51,7 @@ const CFG_DEFAULT = {
   growth_pop_per_day: 1200,   // Zuwachs bis zum Abschicken, Vorauswahl knapper Offs
   growth_rams_per_day: 20,
   clean_per_target: 2,        // Richtwert Clean-Offs je AG-Ziel, mindestens 1 ist Pflicht
+  clean_max: 0,               // Clean-Offs je Ziel höchstens, mit zusätzlichen (Dennis 03.12.2026 17:03); 0: keine Grenze
   clean_knapp: "weniger_offs",// zu wenige Offs: "weniger_offs" (alle Ziele, manche unter dem Richtwert) oder "weniger_ziele"
   rest_offs: "frei",          // "frei" oder "nicht_ag" (echte Angriffe auf Nicht-AG-Dörfer der Zielspieler)
   gap_off_ag_ms: 200,         // letzte Clean-Off zum ersten AG
@@ -1498,6 +1499,13 @@ function planKern(input) {
     if (!basis.length) return null;
     const imZ = ivIntersect(basis, imZeitraum(o, trS, pos, t));
     if (fenster && !imZ.length) return null;
+    // eine zusätzliche Off darf AGs und nötige Clean-Offs nicht aus ihren Abschickzeiträumen drängen (03.12.2026): gibt es
+    // Blockbeginne, an denen alle bisherigen Befehle des Ziels innerhalb losgehen, muss sie zu einem davon passen
+    if (fenster && !streng) {
+      let innen = agInnen(t, pos + 1);
+      liste.forEach((x, i) => { const w = att.get(x.att).wunsch; if (w.length) innen = ivIntersect(innen, zeitBasis(AZ(t), abNach(x, w), travelS(world, "ram", dist(x, t)) * 1000, i * cfg.gap_clean_ms)); });
+      if (innen.length && !ivIntersect(innen, imZ).length) return null;
+    }
     return passt(o, t, pos, pos + 1, imZ.length ? imZ : basis) ? {imZ: imZ.length > 0} : null;
   };
   // „sitzung“: der Spieler schickt auf dieses Ziel ohnehin innerhalb von 15 Minuten etwas ab
@@ -1506,7 +1514,9 @@ function planKern(input) {
     const pos = cleanOffs.get(t.id).length, {rel, andere} = relMit(o, t, pos, pos + 1);
     return andere.some(x => x.att === o.att && Math.abs(x.rel - rel) <= SITZUNG_PAUSE_MS);
   };
-  const zusatzZiele = () => geadelt.filter(t => trains.has(t.id));
+  // Höchstzahl Clean-Offs je Ziel mit den zusätzlichen (Dennis 03.12.2026 17:03, z. B. 3; 0: keine Grenze), nie unter dem Richtwert
+  const cleanMax = t => cfg.clean_max > 0 ? Math.max(cfg.clean_max, richtwert(t)) : Infinity;
+  const zusatzZiele = () => geadelt.filter(t => trains.has(t.id) && cleanOffs.get(t.id).length < cleanMax(t));
   if (zusatzModus !== "aus") {
     const offsAuf = t => cleanOffs.get(t.id).length + trains.get(t.id).filter(g => g.carriesOff).length;
     const hart = zusatzModus !== "erzwingen";
@@ -1565,16 +1575,18 @@ function planKern(input) {
   const freieOffs = cleanPool();
   const freiGrund = new Map();
   if (freieOffs.length && zusatzModus !== "aus") {
-    const zl = zusatzZiele();
+    const zl = zusatzZiele(), voll = geadelt.filter(t => trains.has(t.id) && !zl.includes(t));
     freieOffs.forEach(o => {
       const geht = (lauf, fenster) => zl.some(t => zusatzPruefen(o, t, lauf, fenster));
-      freiGrund.set(o.id, zusatzModus === "erzwingen" ? "zeit" : geht(true, true) ? (zusatzModus === "sitzung" ? "sitzung" : "zeit")
+      const amMax = voll.some(t => zusatzPruefen(o, t, zusatzModus !== "erzwingen", zusatzModus !== "erzwingen"));
+      freiGrund.set(o.id, geht(true, true) || (zusatzModus === "erzwingen" && geht(false, false)) ? (zusatzModus === "sitzung" ? "sitzung" : "zeit")
+        : amMax ? "max" : zusatzModus === "erzwingen" ? "zeit"
         : geht(false, true) ? "laufzeit" : geht(true, false) ? "zeitraum" : geht(false, false) ? "beides" : "zeit");
     });
   }
   const FREI_TEXT = {laufzeit: "nur über dem Laufzeit-Richtwert", zeitraum: "nur außerhalb der Abschickzeiträume",
     beides: "nur über dem Laufzeit-Richtwert und außerhalb der Zeiträume", sitzung: "nicht in eine bestehende Sitzung",
-    zeit: "zeitlich gar nicht (Ankunft, Mindestabstand)"};
+    zeit: "zeitlich gar nicht (Ankunft, Mindestabstand)", max: "nur auf Ziele, die schon die Höchstzahl an Clean-Offs haben"};
   const freiJe = new Map(); freieOffs.forEach(o => freiJe.set(o.att, (freiJe.get(o.att) || 0) + 1));
   if (freieOffs.length && geadelt.length) {
     const zahl = {}; freiGrund.forEach(g => { zahl[g] = (zahl[g] || 0) + 1; });
