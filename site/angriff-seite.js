@@ -24,7 +24,7 @@ const INFO = {
   off_min_rams: "Offs mit weniger Rammen werden nicht als Clean-Off verplant.",
   growth: "Wie viele BH und Rammen eine Off je Tag bis zum ersten Abschickzeitraum dazugewinnt. Damit werden knappe Offs vorausgewählt, die bis dahin den Richtwert schaffen. Jede knappe Off lässt sich auch von Hand ein- oder auswählen.",
   ankunft_spanne_h: "Alle AG- und Off-Ziele eines Spielers sollen möglichst innerhalb dieser Spanne ankommen, z. B. bei 2 h alle Angriffe auf einen Spieler zwischen 14 und 16 Uhr, damit er zwischen den Einschlägen nicht umschichten kann. Zählt beim Bündeln gleich viel wie wenige Abschicksitzungen (eine Stunde zu breit wiegt wie eine Sitzung), aber hinter den Abschickzeiträumen: gibst du enge Abschickzeiträume an, gehen die vor. Bei mehreren Ankunftszeiträumen legt der Planer die Ziele eines Spielers möglichst in denselben. 0: Ankunft je Spieler egal. Nicht bei der Rangfolge „kurze Laufzeiten vor Bündeln“.",
-  clean_max: "Höchstzahl der Clean-Offs je AG-Ziel, die zusätzlichen freien Offs eingerechnet (Spalte „Clean-Offs“ bei den AG-Zielen; die Off im AG-Train zählt nicht mit). Bei 3 bekommt kein Ziel eine vierte; was dann frei bleibt, steht in der Bilanz als freie Off mit Grund „Höchstzahl“. Nie unter „Clean-Offs je AG-Ziel“. 0: keine Grenze (bis 03.12.2026 immer so).",
+  clean_max: "Höchstzahl der Clean-Offs je AG-Ziel, die zusätzlichen freien Offs eingerechnet (Spalte „Clean-Offs“ bei den AG-Zielen; die Off im AG-Train zählt nicht mit). Bei 3 bekommt kein Ziel eine vierte; was dann frei bleibt, steht in der Bilanz als freie Off mit Grund „Höchstzahl“. Nie unter „Clean-Offs je AG-Ziel“. 0: keine Grenze (bis 03.12.2026 immer so). Dieselbe Einstellung steht auch direkt über der Tabelle „AG-Ziele“ im Ergebnis.",
   clean_per_target: "So viele Offs schlagen vor dem Train ein und räumen das Ziel. Mindestens 1 ist Pflicht, üblich sind 2, später im Spiel 3. Reichen die Offs nicht, fragt der Planer, ob weniger Clean-Offs je Ziel oder weniger Ziele.",
   rest_offs: "Offs, die keine Clean-Off werden: bleiben frei oder gehen als echte Angriffe auf die Nicht-AG-Dörfer der Zielspieler.",
   gap_off_ag_ms: "Gilt für die Ankunft. Standard 200 ms: Off 08:00:10:000, erstes AG 08:00:10:200. Wer seine Off nicht so genau timen kann, stellt mehr ein.",
@@ -84,9 +84,10 @@ const FELDER = [
   {k: "off_min_rams", g: "off", l: "Mindest-Rammen je Off", t: "num", min: 0, max: 5000},
   {k: "growth", g: "off", l: "Zuwachs bis zum Abschicken je Tag", t: "pair", a: ["growth_pop_per_day", "BH"], b: ["growth_rams_per_day", "Rammen"]},
   {k: "clean_per_target", g: "clean", l: "Clean-Offs je AG-Ziel", t: "sel", o: [[1, "1"], [2, "2"], [3, "3"]]},
-  {k: "clean_max", g: "clean", l: "Clean-Offs je Ziel höchstens, mit zusätzlichen (0: keine Grenze)", t: "num", min: 0, max: 20},
   {k: "clean_eigene", g: "clean", l: "Clean-Offs vom Spieler des Trains", t: "sel", o: [["stark", "sehr hoch (vor Zeitraum und Laufzeit)"], ["vorrang", "vor kurzen Sitzungen"], ["nachrang", "nach kurzen Sitzungen"]]},
   {k: "uebrige_auf_ag", g: "off", l: "Freie Offs zusätzlich auf AG-Ziele", t: "sel", o: [["alle", "ja, notfalls mit eigener Sitzung"], ["sitzung", "ja, nur in bestehende Sitzungen"], ["erzwingen", "ja, alle, auch außerhalb Zeitraum und Laufzeit"], ["aus", "nein"]]},
+  // neben den freien Offs, weil die Grenze nur bei den zusätzlichen greift (Dennis 03.12.2026 17:46 fand das Feld bei den Clean-Offs nicht)
+  {k: "clean_max", g: "off", l: "Clean-Offs je Ziel höchstens, mit zusätzlichen (0: keine Grenze)", t: "num", min: 0, max: 20},
   {k: "rest_offs", g: "off", l: "Übrige Offs", t: "sel", o: [["frei", "nicht verplanen"], ["nicht_ag", "auf Nicht-AG-Dörfer der Zielspieler"]]},
   {k: "gap_off_ag_ms", g: "clean", l: "Abstand letzte Clean-Off zum ersten AG", t: "num", u: "ms", min: 0, max: 60000},
   {k: "gap_clean_ms", g: "clean", l: "Abstand zwischen Clean-Offs", t: "num", u: "ms", min: 0, max: 60000},
@@ -1513,7 +1514,18 @@ function zeigen() {
     });
     zsec.append(p);
   }
-  zsec.append(zsc);
+  // Höchstzahl Clean-Offs direkt bei der Tabelle (Dennis 03.12.2026 17:46), dieselbe Einstellung wie in der Konfiguration
+  const maxZeile = el("div", "ap-row ap-maxzeile"), mi = el("input");
+  mi.type = "number"; mi.min = 0; mi.max = 20; mi.className = "ap-n"; mi.style.width = "4.5em"; mi.value = S.cfg.clean_max || 0;
+  mi.setAttribute("aria-label", "Clean-Offs je Ziel höchstens");
+  const maxUebernehmen = () => {
+    const v = Math.max(0, Math.min(20, parseInt(mi.value, 10) || 0));
+    if (v === (S.cfg.clean_max || 0)) return;
+    S.cfg.clean_max = v; cfgBauen(); geaendert(true); rechnen();
+  };
+  mi.addEventListener("keydown", e => { if (e.key === "Enter") maxUebernehmen(); });
+  maxZeile.append(el("span", "ap-note", "Clean-Offs je Ziel höchstens, mit zusätzlichen (0: keine Grenze):"), mi, knopf("neu rechnen", maxUebernehmen, "tw ap-klein"));
+  zsec.append(maxZeile, zsc);
   box.append(zsec);
   // Export
   const exp = el("div", "ap-exp-box");
@@ -1673,7 +1685,7 @@ function bilanzBox(r) {
   };
   if (r.freieOffs.length && r.ziele.some(z => z.geadelt)) {
     const GR = {laufzeit: "nur über dem Laufzeit-Richtwert", zeitraum: "nur außerhalb der Zeiträume", beides: "nur über Laufzeit und außerhalb",
-                sitzung: "nicht in bestehende Sitzungen", zeit: "zeitlich gar nicht"};
+                sitzung: "nicht in bestehende Sitzungen", zeit: "zeitlich gar nicht", max: "nur auf Ziele mit der Höchstzahl an Clean-Offs"};
     const je = new Map();
     r.freieOffs.forEach(o => { if (!je.has(o.att)) je.set(o.att, []); je.get(o.att).push(o); });
     const name = id => { const a = (ERG.input.attackers || []).find(x => x.id === id); return a ? a.name : "Angreifer"; };
