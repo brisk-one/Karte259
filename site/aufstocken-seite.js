@@ -956,8 +956,11 @@ function zeigenKern() {
     const namen = spielerListe().filter(n => a.some(x => x.spieler === n));
     const d = el("details", "au-det au-planblock"); d.open = true;
     const nW = a.filter(x => x.gesendet != null).length, nG = a.filter(geaendert).length;
+    // Fakes dieses Plans stehen in Abschnitt 4; ohne Hinweis passten die Zahlen nicht zu „81 Befehle, 33 abgeschickt“ (Dennis 04.12.2026 02:47)
+    const fk = PLAN.items.filter(x => x.plan === i && x.art === "fake"), fkW = fk.filter(x => x.gesendet != null).length;
     d.append(el("summary", null, planLabel(i) + ": " + a.filter(x => x.art === "off").length + " Offs, " + a.filter(x => x.art === "ag").length + " AGs" +
-      (nW ? ", " + nW + " unterwegs" : "") + (nG ? ", " + nG + " geändert" : "")));
+      (nW ? ", " + nW + " unterwegs" : "") + (nG ? ", " + nG + " geändert" : "") +
+      (fk.length ? " · dazu " + plural(fk.length, "Fake", "Fakes") + (fkW ? " (" + fkW + " unterwegs)" : "") + " in Abschnitt 4; alle offenen Befehle zusammen oben unter „Neuer Plan für DS-Ultimate“" : "")));
     const ausw = [[namen.length > 1 ? "Ganzer Plan" : (namen[0] || "Plan"), knoepfe(a, dateiPlan(i) + "_offs_ags")]];
     if (namen.length > 1) namen.forEach(n => ausw.push([n, knoepfe(a.filter(x => x.spieler === n), dateiPlan(i) + "_offs_ags_" + dateiTeil(n))]));
     d.append(...[pruefListe(a, false), exportBox(ausw, planMeta(i)), befehlsTabelle(a)].filter(Boolean));
