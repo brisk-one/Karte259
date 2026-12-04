@@ -1478,24 +1478,26 @@ function rechnen() {
   }
   const t0 = performance.now(), rf = input.cfg.zeit_rangfolge, lauf = ++RECHNEN_LAUF;
   const seeds = Array.from({length: VARIANTEN}, (_, i) => S.seed + i);
-  const mit = knapp => Object.assign({}, input, {cfg: Object.assign({}, input.cfg, {clean_knapp: knapp})});
+  const mit = (knapp, sb) => Object.assign({}, input, {cfg: Object.assign({}, input.cfg, {clean_knapp: knapp, staffel_buendeln: sb})});
+  // je Zufallswert beide Staffel-Arten (Dennis 04.12.2026 02:13, 1b): je Ziel gebündelt oder wie bisher, der bessere Plan gilt
+  const jobs = knapp => [].concat(...seeds.map(seed => [true, false].map(sb => ({input: mit(knapp, sb), seed}))));
   const hinweis = (teil, f, n) => { $("calc-hint").textContent = "rechnet im Hintergrund" + teil + ": Variante " + f + " von " + n + " …"; };
-  hinweis("", 0, VARIANTEN);
+  hinweis("", 0, 2 * VARIANTEN);
   // Mindestzahl Pflicht: nur die Variante „weniger Ziele“, keine Auswahl (Dennis 03.12.2026 21:34)
   const pflicht = !!input.cfg.clean_pflicht;
-  imHintergrund(seeds.map(seed => ({input: mit(pflicht ? "weniger_ziele" : "weniger_offs"), seed})), (f, n) => hinweis("", f, n)).then(la => {
+  imHintergrund(jobs(pflicht ? "weniger_ziele" : "weniger_offs"), (f, n) => hinweis("", f, n)).then(la => {
     if (lauf !== RECHNEN_LAUF) return null;
     const a = besterPlan(la, rf);
     if (a.fehler) { res.replaceChildren(el("p", "ap-warn", a.fehler)); $("calc-hint").textContent = ""; return null; }
     // Variante „weniger Ziele“ auch dann, wenn nur die Off im AG-Train ein Ziel auf den Richtwert bringt (Dennis 04.12.2026
     // 00:51 „1c“): kostet sie kein Ziel, gilt sie von selbst, sonst fragt der Planer mit den Zahlen beider Varianten
     if (pflicht || !(a.knapp && a.knapp.unterRichtwert > 0) && !unterVoll(a).length) return [a, null];
-    return imHintergrund(seeds.map(seed => ({input: mit("weniger_ziele"), seed})), (f, n) => hinweis(" (Variante weniger Ziele)", f, n))
+    return imHintergrund(jobs("weniger_ziele"), (f, n) => hinweis(" (Variante weniger Ziele)", f, n))
       .then(lb => [a, besterPlan(lb, rf)]);
   }).then(ab => {
     if (!ab || lauf !== RECHNEN_LAUF) return;
     const [a, b0] = ab, b = b0 && !b0.fehler ? b0 : null;
-    ERG = {a, b, input, ms: Math.round(performance.now() - t0), varianten: VARIANTEN, berechnet: Date.now(), eingabe: eingabeKennung(input)};
+    ERG = {a, b, input, ms: Math.round(performance.now() - t0), varianten: 2 * VARIANTEN, berechnet: Date.now(), eingabe: eingabeKennung(input)};
     if (!b) S.wahlKnapp = null;
     // „weniger Ziele“ adelt genauso viele Ziele, alle mit vollem Richtwert: dann ist sie in jeder Hinsicht besser (Dennis
     // 03.12.2026 12:20: 13 Ziele mit 1 Clean-Off, obwohl es mit 2 genauso viele gewesen wären); umschaltbar wie immer
@@ -1610,7 +1612,8 @@ function nachjustieren() {
   if (fehler.length) { rechnen(); return; }
   const alt = ERG.r, t0 = performance.now(), lauf = ++RECHNEN_LAUF;
   const pf = !!(alt.cfg && alt.cfg.clean_pflicht), knapp = pf || (ERG.b && alt === ERG.b) ? "weniger_ziele" : "weniger_offs";
-  const job = {input: Object.assign({}, input, {fest: K.festAusPlan(alt), cfg: Object.assign({}, input.cfg, {clean_knapp: knapp, clean_pflicht: pf, seed: alt.cfg ? alt.cfg.seed : S.seed})})};
+  const job = {input: Object.assign({}, input, {fest: K.festAusPlan(alt), cfg: Object.assign({}, input.cfg, {clean_knapp: knapp, clean_pflicht: pf, seed: alt.cfg ? alt.cfg.seed : S.seed,
+    staffel_buendeln: !(alt.cfg && alt.cfg.staffel_buendeln === false)})})};
   $("calc-hint").textContent = "Zeiten werden nachjustiert …";
   imHintergrund([job], () => {}).then(([r]) => {
     if (lauf !== RECHNEN_LAUF) return;
@@ -1665,7 +1668,7 @@ function zeigen() {
   const wann = ERG.berechnet ? K.fmtZeit(ERG.berechnet).slice(0, 6) + " " + K.fmtZeit(ERG.berechnet).slice(11, 16) : "";
   $("calc-hint").textContent = r.stats.geadelt + " von " + r.stats.ziele + " Zielen geadelt · " + r.items.length + " Befehle · " +
     (ERG.nachjustiert ? "Zeiten nachjustiert, Dörfer und Ziele wie vorher, " + ERG.nachjustiert.n + (ERG.nachjustiert.n === 1 ? " Ziel" : " Ziele") + " verschoben (höchstens " + ERG.nachjustiert.max + " min) · "
-      : ERG.varianten ? "bester von " + ERG.varianten + " Plänen (Zufallswert " + (r.cfg && r.cfg.seed) + ") · " : "") + nf.format(Math.round(ERG.ms / 100) / 10) + " s" +
+      : ERG.varianten ? "bester von " + ERG.varianten + " Plänen (Zufallswert " + (r.cfg && r.cfg.seed) + ", Staffel " + (r.cfg && r.cfg.staffel_buendeln === false ? "wie bisher" : "je Ziel gebündelt") + ") · " : "") + nf.format(Math.round(ERG.ms / 100) / 10) + " s" +
     // Kennung (Dennis 03.12.2026 20:31: „ist das der gleiche Plan?“): gleiche Kennung, gleiche Befehle
     " · Kennung " + planKennung(r) + (wann ? " · berechnet " + wann : "") +
     (ERG.wiederhergestellt ? " · nach dem Neuladen wiederhergestellt" + (ERG.veraltet ? ", Eingaben seitdem geändert: neu berechnen oder Zeiten nachjustieren" : "") : "");

@@ -62,6 +62,8 @@ const CFG_DEFAULT = {
   gap_ag_ms: 200,             // zwischen AGs aus verschiedenen Dörfern
   off_staffel_min: 5,         // Offs vor dem AG staffeln (Dennis 13.11.2026 15:40): eine Clean-Off landet in der Sekunde des Trains,
   off_staffel_max: 15,        // die anderen bis so viele Minuten vorher (min nur Orientierung, 04.12.2026); 0 bis 0: alle in einer Sekunde
+  staffel_buendeln: true,     // Train-Sekunde und Staffel je Ziel so, dass ein Spieler seine Offs zusammen abschickt (04.12.2026);
+                              // false: wie bisher (kürzeste Laufzeit in der Train-Sekunde, Rest zufällig); die Seite rechnet beide
   off_first: true,            // Clean-Off vor den AGs abschicken
   off_first_lead_s: 120,      // Abschick-Vorlauf der Clean-Off vor dem ersten AG
   spies_per_off: 10,
@@ -1044,6 +1046,10 @@ function planKern(input) {
       const w = planeK(k);
       if (!wahl || w.spanneS < wahl.spanneS - 1000) wahl = w;
     });
+    // Staffel wie bis 04.12.2026 (cfg.staffel_buendeln false; Dennis 02:13, 1b: der Planer rechnet beide und nimmt den
+    // besseren Plan): kürzeste Laufzeit in der Train-Sekunde, die anderen in ihrer Reihenfolge zufällig lo bis hi davor
+    const alt = cfg.staffel_buendeln === false;
+    if (alt) wahl = {k: kurz, andere: offs.map((o, i) => i).filter(i => i !== kurz), v: zuf.slice(0, n - 1).map(z => lo + z[0] * (hi - lo)).sort((a, b) => b - a)};
     const letzte = wahl.k, andere = wahl.andere, vorlauf = wahl.v;
     const out = basis.slice();
     out[letzte] = (n - 1) * cfg.gap_clean_ms;
@@ -1056,7 +1062,7 @@ function planKern(input) {
           // 1,5 s Luft für Rundung und Millisekunden-Zufall, sonst lagen zwei Offs nur 29,x s auseinander (03.12.2026)
           const v = Math.min(f * vorlauf[j], vorher - STAFFEL_ABSTAND_MS - 1500);
           if (v < 60000) break;
-          const off = -(Math.round(v / 1000) * 1000 + Math.floor(zuf[i][1] * 1000));
+          const off = -(Math.round(v / 1000) * 1000 + Math.floor(zuf[alt ? j : i][1] * 1000));
           const s2 = ivIntersect(s, setFuer(offs[i], off));
           if (s2.length) { out[i] = off; s = s2; vorher = -off; return; }
         }

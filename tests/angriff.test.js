@@ -2073,3 +2073,19 @@ test("Staffel bündelt die Abschickzeiten: Train-Sekunde und Vorlauf je Ziel (De
   const c = lauf(290, 350, 290);
   assert.equal(c.erste, 2, "Wallbrecher zuerst");
 });
+
+test("Staffel wie bisher bleibt wählbar (staffel_buendeln false), die Seite rechnet beide (Dennis 04.12.2026 02:13, 1b)", () => {
+  const ex = {windows: K.parseFenster("02.11.2026 12:00 bis 23:30").fenster, arrival: K.parseAnkunft("03.11.2026 08:00:00:000 bis 14:00:00:000")};
+  const an = K.plan(szenario({seed: 2, clean_per_target: 3}, ex)), aus = K.plan(szenario({seed: 2, clean_per_target: 3, staffel_buendeln: false}, ex));
+  assert.deepEqual(K.pruefePlan(aus, szenario({seed: 2, clean_per_target: 3, staffel_buendeln: false}, ex)), []);
+  assert.equal(an.cfg.staffel_buendeln, true);
+  assert.equal(aus.cfg.staffel_buendeln, false);
+  // wie bisher: die Off mit der kürzesten Laufzeit landet in der Train-Sekunde
+  aus.ziele.filter(z => z.geadelt).forEach(z => {
+    const its = aus.items.filter(i => i.t.id === z.id), offs = its.filter(i => i.kind === "clean").sort((a, b) => a.arrivalMs - b.arrivalMs);
+    if (offs.length < 2) return;
+    assert.ok(offs.every(o => K.dist(o.v, z) >= K.dist(offs[offs.length - 1].v, z) - 1e-9));
+  });
+  const w = [an, aus].map(K.wahlWert);
+  assert.ok(w.every(Boolean), "beide bewertbar, die Seite nimmt den besseren");
+});
