@@ -2009,3 +2009,24 @@ test("Fakes je Fakeziel: eigene Zahl je Dorf statt „Fakes je Zieldorf“, 0 he
   assert.ok(auf(input.fakeTargets[2].id) <= 1, "übrige nach Fakes je Zieldorf");
   assert.deepEqual(K.pruefePlan(r, input), []);
 });
+
+test("Fakes kommen an wie die Offs und AGs ihres Zielspielers (Dennis 04.12.2026 01:07)", () => {
+  // langer Ankunftszeitraum, Abschickzeiträume an beiden Tagen, ein Dorf nah an den Zielen, das faken kann
+  const mk = an => {
+    const inp = szenario({fakes_per_village: 2, fake_ank_wie_echt: an, ankunft_spanne_h: 2},
+      {arrival: K.parseAnkunft("03.11.2026 08:00:00:000 bis 22:00:00:000"),
+       windows: K.parseFenster("02.11.2026 16:00 bis 20:00\n03.11.2026 06:00 bis 12:00").fenster});
+    inp.attackers[0].villages.push({id: 11, name: "D11", x: 480, y: 500, pts: 9000, units: truppen({spear: 200, ram: 60, catapult: 30, spy: 20}), nobles: 0});
+    return inp;
+  };
+  const lage = r => {
+    const ag = r.items.filter(i => i.kind === "ag").map(i => i.arrivalMs), fake = r.items.filter(i => i.kind === "fake").map(i => i.arrivalMs);
+    const lo = Math.min(...ag), hi = Math.max(...ag), mehr = Math.max(0, 2 * 3600000 - (hi - lo)) / 2 + 30 * 60000 + 60000;
+    return {fake, raus: fake.filter(x => x < lo - mehr || x > hi + mehr).length, text: K.fmtZeit(lo).slice(11, 16) + "-" + K.fmtZeit(hi).slice(11, 16) + " " + fake.map(x => K.fmtZeit(x).slice(11, 16)).join(" ")};
+  };
+  const ia = mk(true), an = K.plan(ia), aus = K.plan(mk(false)), la = lage(an), lo = lage(aus);
+  assert.deepEqual(K.pruefePlan(an, ia), []);
+  assert.ok(la.fake.length > 0, "Fakes geplant");
+  assert.equal(la.raus, 0, "alle Fakes in der Spanne der AGs: " + la.text);
+  assert.ok(lo.raus > 0, "ohne die Einstellung streuen sie über den Zeitraum: " + lo.text);
+});

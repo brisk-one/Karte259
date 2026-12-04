@@ -83,6 +83,7 @@ const CFG_DEFAULT = {
   extra_fakes: false,         // zusätzliche Fakeziele aus dem Stamm der Zielspieler
   extra_fakes_per_village: 1, // Fakes je Zieldorf für diese Stammesmitglieder, nachrangig zu den Pflicht- und weiteren Fakezielen (Dennis 10.11.2026)
   fakes_max_je_dorf: 4,       // höchstens so viele Fakes aus einem eigenen Dorf (Dennis 10.11.2026 00:52)
+  fake_ank_wie_echt: true,    // Fakes kommen an wie die Offs und AGs ihres Zielspielers (Dennis 04.12.2026 01:07), sonst im ganzen Zeitraum
   fake_min_punkte: 0,         // Fakeziele erst ab dieser Punktzahl, kleinere Dörfer fakt keiner (Dennis 04.12.2026 00:56); 0: alle.
                               // Wirkt auf der Seite beim Zusammenstellen der Fakeziele, der Kern bekommt sie schon gefiltert
   fake_verteilung: "reihum",  // "reihum": erst jedes Fakeziel einen Fake, dann bis zur vollen Zahl; "haupt": Pflichtziele zuerst voll (bis 10.11.)
@@ -96,6 +97,7 @@ const CFG_DEFAULT = {
 /* ---------- Abschicksitzungen (v0.5, Spezifikation 15) ---------- */
 const SITZUNG_PAUSE_MS = 15 * 60000;       // längere Pause: neue Abschicksitzung
 const FAKE_RAND_MS = 10 * 60000;           // Fakes höchstens so weit vor oder nach einer Sitzung
+const FAKE_ANK_RAND_MS = 30 * 60000;       // Fakes kommen höchstens so weit vor oder nach den Offs und AGs ihres Zielspielers an
 const FAIR_S = 43200;                       // Fairness: zwölf Stunden Rammenlaufzeit (24 Felder) je Fake pro eigenem Dorf, den ein Angreifer schon hat
 const PAAR_S = 3600;                        // Streuung der Fakeziele je Angreifer: zwei Felder Rammenlaufzeit je Fake auf denselben Zielspieler
 const VORLAUF_TOL_MS = 60 * 60000;          // Fake-Vorlauf: frühe Sitzung höchstens so weit vom Richtwert entfernt
@@ -1048,10 +1050,37 @@ function planKern(input) {
 
   /* ---- Zeitlage (v0.5): Abschick-Intervall eines Befehls, Lage zu den Wunschzeiträumen, Ankerzeit je Angreifer ---- */
   const sendIv = (travelMs, offset, t) => { const a = AZ(t); return [a.from + (offset || 0) - travelMs, a.to + (offset || 0) - travelMs]; };
-  // Fakes dürfen in jeden Ankunftszeitraum mit Häkchen „Fakes“ (v0.6, 19.11.2026); mit einem Zeitraum genau wie bisher
-  const sendIvFake = travelMs => ANK.length > 1 ? ivNorm(ANK.map(a => [a.from - travelMs, a.to - travelMs])) : [[ANK[0].from - travelMs, ANK[0].to - travelMs]];
-  const tsetFake = (v, travelMs) => ANK.length > 1
-    ? ivNorm([].concat(...ANK.map(a => zeitBasis(a, att.get(v.att).fensterF, travelMs, 0)))) : zeitBasis(ANK[0], att.get(v.att).fensterF, travelMs, 0);
+  // Fakes dürfen in jeden Ankunftszeitraum mit Häkchen „Fakes“ (v0.6, 19.11.2026); mit einem Zeitraum genau wie bisher.
+  // Fakes kommen an wie die Offs und AGs (Dennis 04.12.2026 01:07: „die Fakes kommen Freitag früh, die AGs und Offs Freitag
+  // Abend“): je Zielspieler die Spanne seiner echten Angriffe aus der vorläufigen Zeitplanung (Abschnitt 4), mindestens so
+  // breit wie die Ankunftsspanne je Zielspieler, mit Rand; Spieler ohne echte Angriffe (Stamm, reine Fakeziele): die Spanne
+  // aller echten Angriffe. Nur innerhalb der Fake-Zeiträume; liegt dort nichts, gilt der ganze Zeitraum. fakeAnkJe: Besitzer
+  // oder "alle" → Teile; null (aus, streng, ohne Offs und AGs): wie bisher
+  let fakeAnkJe = null;
+  const ANKF = t => {
+    if (!fakeAnkJe) return ANK;
+    return (t && t.owner != null && fakeAnkJe.get(t.owner)) || fakeAnkJe.get("alle") || ANK;
+  };
+  const sendIvFake = (travelMs, t) => { const L = ANKF(t); return L.length > 1 ? ivNorm(L.map(a => [a.from - travelMs, a.to - travelMs])) : [[L[0].from - travelMs, L[0].to - travelMs]]; };
+  const tsetFake = (v, travelMs, t) => { const L = ANKF(t); return L.length > 1
+    ? ivNorm([].concat(...L.map(a => zeitBasis(a, att.get(v.att).fensterF, travelMs, 0)))) : zeitBasis(L[0], att.get(v.att).fensterF, travelMs, 0); };
+  const fakeAnkunft = bloecke => {
+    const je = new Map(), dazu = (k, T) => { const x = je.get(k) || [Infinity, -Infinity]; je.set(k, [Math.min(x[0], T), Math.max(x[1], T)]); };
+    bloecke.forEach(b => {
+      if (b.T == null) return;
+      dazu("alle", b.T);
+      if (b.ziel && b.ziel.owner != null && b.ziel.owner >= 0) dazu(b.ziel.owner, b.T);
+    });
+    if (!je.has("alle")) return null;
+    const spanne = Math.max(0, +cfg.ankunft_spanne_h || 0) * 3600000;
+    const m = new Map();
+    je.forEach(([lo, hi], k) => {
+      const mehr = Math.max(0, spanne - (hi - lo)) / 2, von = lo - mehr - FAKE_ANK_RAND_MS, bis = hi + mehr + FAKE_ANK_RAND_MS;
+      const teile = ANK.filter(a => a.to >= von && a.from <= bis).map(a => Object.assign({}, a, {from: Math.max(a.from, von), to: Math.min(a.to, bis)}));
+      if (teile.length) m.set(k, teile);
+    });
+    return m;
+  };
   const nachtIv = iv => istNacht(world, iv[0]) && istNacht(world, iv[1]) && istNacht(world, (iv[0] + iv[1]) / 2);
   const anker = new Map();
   const zeitKosten = (v, travelMs, offset, t) => {
@@ -1686,7 +1715,7 @@ function planKern(input) {
     });
     return out;
   };
-  const zeitCtx = {A, ANK, OA, AZ, att, gapMs: cfg.min_send_gap_s * 1000, zielMs: (cfg.send_gap_target_s || 0) * 1000, rng, world, R, streng, anker, seed: cfg.seed | 0 || 1,
+  const zeitCtx = {A, ANK, ANKF, OA, AZ, att, gapMs: cfg.min_send_gap_s * 1000, zielMs: (cfg.send_gap_target_s || 0) * 1000, rng, world, R, streng, anker, seed: cfg.seed | 0 || 1,
     spanneMs: Math.max(0, +cfg.ankunft_spanne_h || 0) * 3600000,
     halten: fest && fest.T ? new Map(Object.entries(fest.T)) : null};
   // Stark bündeln (Dennis 03.12.2026 15:29, 1b): Clean-Offs desselben Spielers zwischen zwei Zielen tauschen, wenn der Spieler
@@ -1887,6 +1916,7 @@ function planKern(input) {
       if (f.length) fakeFenster.set(a, f);
     });
     vz.sitzungen.forEach(s => s.forEach(([x]) => { if (x < T0) T0 = x; }));
+    if (cfg.fake_ank_wie_echt !== false) fakeAnkJe = fakeAnkunft(vb);
   }
 
   /* ---- 5. Fakes ---- */
@@ -1940,7 +1970,10 @@ function planKern(input) {
   // die Sitzung bei weiten Zielen in der Vergangenheit und alle Fakes entfielen)
   const fakeIvs = (a, an) => {
     const ivs = [];
-    fakeQuellen.forEach(q => { if (q.att === a) fakeZiele.concat(extra).forEach(z => { const tr = travelS(world, "ram", dist(q, z)) * 1000; ivIntersect([[an.from - tr, an.to - tr]], ab).forEach(iv => ivs.push(iv)); }); });
+    fakeQuellen.forEach(q => { if (q.att === a) fakeZiele.concat(extra).forEach(z => {
+      const tr = travelS(world, "ram", dist(q, z)) * 1000;
+      ANKF(z).forEach(p => { if (p.to >= an.from && p.from <= an.to) ivIntersect([[Math.max(p.from, an.from) - tr, Math.min(p.to, an.to) - tr]], ab).forEach(iv => ivs.push(iv)); });
+    }); });
     return ivs;
   };
   // dichtester Punkt in den Abschickzeiträumen gegen den dichtesten überhaupt; außerhalb zählt halb, wie bisher (10.11.2026,
@@ -2010,7 +2043,7 @@ function planKern(input) {
   // Fake passt in die üblichen Sitzungen des Angreifers (ohne frühe Sitzung)
   const fakeNormalOk = (v, t) => {
     if (streng) return true;
-    const s = sendIvFake(travelS(world, "ram", dist(v, t)) * 1000);
+    const s = sendIvFake(travelS(world, "ram", dist(v, t)) * 1000, t);
     if (!fakeFenster.has(v.att)) {
       if (!fakeAnker.has(v.att)) fakeAnker.set(v.att, fakeSitzung(v.att));
       return ivIntersect(s, fakeAnker.get(v.att)).length > 0;
@@ -2045,7 +2078,7 @@ function planKern(input) {
     }
     return fakeExtra.get(a);
   };
-  const fakeExtraOk = (v, t) => !streng && ivIntersect(sendIvFake(travelS(world, "ram", dist(v, t)) * 1000), extraFenster(v.att)).length > 0;
+  const fakeExtraOk = (v, t) => !streng && ivIntersect(sendIvFake(travelS(world, "ram", dist(v, t)) * 1000, t), extraFenster(v.att)).length > 0;
   const nurExtra = (v, t) => !fakeNormalOk(v, t) && !(fruehGewuenscht(v) && fruehMoeglich(v, t)) && fakeExtraOk(v, t);
   const extraKosten = (v, t) => nurExtra(v, t) ? FAKE_EXTRA_KOSTEN : 0;
   const fakeZeitOk = (v, t) => fakeNormalOk(v, t) || (!streng && vorlaufMs > 0 && fruehMoeglich(v, t)) || fakeExtraOk(v, t);
@@ -2070,7 +2103,7 @@ function planKern(input) {
   // weit genug auseinander liegen; diese Fakes werden dort auch abgeschickt, die übrigen bleiben in seinen Sitzungen
   const fruehZahl = new Map();
   const fruehMoeglich = (v, t) => vorlaufMs > 0 && fruehFenster(v.att).length > 0 &&
-    ivIntersect(sendIvFake(travelS(world, "ram", dist(v, t)) * 1000), fruehFenster(v.att)).length > 0;
+    ivIntersect(sendIvFake(travelS(world, "ram", dist(v, t)) * 1000, t), fruehFenster(v.att)).length > 0;
   const fruehGewuenscht = v => vorlaufMs > 0 && (fruehZahl.get(v.att) || 0) < FRUEH_ANTEIL * ((attFakes.get(v.att) || 0) + 1);
   const fruehBonus = (v, t) => fruehGewuenscht(v) && fruehMoeglich(v, t) ? -FRUEH_BONUS_S : 0;
   const fakeDazu = (v, t, f, ex) => {
@@ -2089,7 +2122,7 @@ function planKern(input) {
           const a = att.get(v.att);
           if (moral(world.moral, a.points, t.ownerPoints || 0, t.ownerDays) < cfg.moral_threshold) return false;
         }
-        return tsetFake(v, travelS(world, "ram", dist(v, t)) * 1000).length > 0 && fakeZeitOk(v, t);
+        return tsetFake(v, travelS(world, "ram", dist(v, t)) * 1000, t).length > 0 && fakeZeitOk(v, t);
       });
       return {t, q};
     });
@@ -2153,7 +2186,7 @@ function planKern(input) {
         const tr = travelS(world, "ram", dist(v, t)), c = (zahl.get(t.id) || 0) * 28800 + tr + rng() * 1800 + (ex ? 57600 : 0) + paarZahl(v, t) * PAAR_S + fruehBonus(v, t) + extraKosten(v, t);
         if (c >= bestC) return;
         if (ex && !t.manuell && moral(world.moral, a.points, t.ownerPoints || 0, t.ownerDays) < cfg.moral_threshold) return;
-        if (!tsetFake(v, tr * 1000).length || !(vorlaufMs ? fakeZeitJetzt(v, t) : fakeZeitOk(v, t))) return;
+        if (!tsetFake(v, tr * 1000, t).length || !(vorlaufMs ? fakeZeitJetzt(v, t) : fakeZeitOk(v, t))) return;
         best = {t, ex}; bestC = c;
       });
       if (!best) return;
@@ -2193,7 +2226,7 @@ function planKern(input) {
             const tr = travelS(world, "ram", dist(v, t)), c = (zahlZ.get(t.id) || 0) * 28800 + tr + rng() * 1800 + (ex ? 57600 : 0) + paarZahl(v, t) * PAAR_S + extraKosten(v, t);
             if (c >= bestC) return;
             if (ex && !t.manuell && moral(world.moral, a.points, t.ownerPoints || 0, t.ownerDays) < cfg.moral_threshold) return;
-            if (!tsetFake(v, tr * 1000).length || !(vorlaufMs ? fakeZeitJetzt(v, t) : fakeZeitOk(v, t))) return;
+            if (!tsetFake(v, tr * 1000, t).length || !(vorlaufMs ? fakeZeitJetzt(v, t) : fakeZeitOk(v, t))) return;
             best = {t, ex}; bestC = c;
           });
           if (!best) continue;
@@ -2230,7 +2263,7 @@ function planKern(input) {
       .map(x => fmtZeit(x.von).slice(0, 5) + ". " + fmtZeit(x.von).slice(11, 16) + " (" + x.n + " Fakes)").join(", ")).join("; ");
   fakeExtraListe.forEach((liste, a) => {
     // jeder Fake, der nur in einer zusätzlichen Sitzung geht, zählt bei genau einer (bei zweien: der volleren)
-    const ivF = f => sendIvFake(travelS(world, "ram", dist(f.v, f.t)) * 1000);
+    const ivF = f => sendIvFake(travelS(world, "ram", dist(f.v, f.t)) * 1000, f.t);
     const ihre = fakes.filter(f => f.nurExtra && f.v.att === a);
     const roh = liste.map(win => ihre.filter(f => ivIntersect(ivF(f), win).length).length);
     const zu = new Map();
@@ -2255,7 +2288,7 @@ function planKern(input) {
   // Warum ein Spieler kaum Fakes bekommt (Dennis 13.11.2026 18:53: „198 von 231 können faken, aber 0 Fakes“): Dörfer mit Truppen
   // für einen Fake, aber ohne Fakeziel, das zeitlich in seine Abschickzeiträume passt; dazu das nächste Ziel und wann man dafür
   // spätestens losmüsste
-  const zielAlle = fakeZiele.concat(extra), ankEnde = Math.max(...ANK.map(a => a.to));
+  const zielAlle = fakeZiele.concat(extra), ankEnde = t => Math.max(...ANKF(t).map(a => a.to));
   att.forEach(a => {
     const z = fakeDoerfer.get(a.id);
     if (!z || !z.faehig || !zielAlle.length) return;
@@ -2266,11 +2299,11 @@ function planKern(input) {
       zielAlle.forEach(t => {
         const d = dist(v, t);
         if (!nah || d < nah.d) nah = {d, v, t};
-        if (!passt && tsetFake(v, travelS(world, "ram", d) * 1000).length && fakeZeitOk(v, t)) passt = true;
+        if (!passt && tsetFake(v, travelS(world, "ram", d) * 1000, t).length && fakeZeitOk(v, t)) passt = true;
       });
       return !passt;
     }).length;
-    if (nah) z.naechst = {felder: Math.round(nah.d * 10) / 10, laufzeitMs: travelS(world, "ram", nah.d) * 1000, spaetestens: ankEnde - travelS(world, "ram", nah.d) * 1000};
+    if (nah) z.naechst = {felder: Math.round(nah.d * 10) / 10, laufzeitMs: travelS(world, "ram", nah.d) * 1000, spaetestens: ankEnde(nah.t) - travelS(world, "ram", nah.d) * 1000};
     if (z.zeit && z.zeit === z.faehig) {
       const w = a.wunschF.length ? a.wunschF : a.fensterF;
       warnings.push({art: "fakezeit", att: a.id, text: a.name + ": kein Fakeziel passt zeitlich. Das nächste ist " + String(z.naechst.felder).replace(".", ",") + " Felder entfernt (" +
@@ -2604,7 +2637,7 @@ function zeitenPlanen(blocks, ctx) {
   const fest = (ctx.OA && ctx.OA.length ? ctx.OA : [A]).every(a => a.from === a.to);
   blocks.forEach(b => {
     // Fakes in jedem Ankunftszeitraum mit Häkchen „Fakes“ (v0.6), Offs und AGs im Teil ihres Ziels (19.11.2026)
-    const fen = b.art === "fake" ? (ctx.ANK && ctx.ANK.length ? ctx.ANK : [A]) : [ctx.AZ ? ctx.AZ(b.ziel) : A];
+    const fen = b.art === "fake" ? (ctx.ANKF ? ctx.ANKF(b.ziel) : ctx.ANK && ctx.ANK.length ? ctx.ANK : [A]) : [ctx.AZ ? ctx.AZ(b.ziel) : A];
     let s = [];
     fen.forEach(a => {
       let x = [[a.from, a.to]];
