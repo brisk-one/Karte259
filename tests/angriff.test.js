@@ -1803,12 +1803,11 @@ test("Planer: Offs vor dem AG gestaffelt, nur die letzte in der Sekunde des Trai
       assert.ok(vor === 200 * (offs.length - offs.indexOf(o)) || (vor >= 60000 && vor <= 15 * 60000 + 2000), "Vorlauf " + vor);
       if (vor >= 60000) gestaffelt++;
       offs.slice(0, -1).forEach(p => { if (p !== o && ag - p.arrivalMs >= 60000 && vor >= 60000) assert.ok(Math.abs(p.arrivalMs - o.arrivalMs) >= 29000, "gestaffelte Offs mindestens 30 s auseinander"); });
-      assert.ok(o.sendMs < letzte.sendMs, "die gestaffelten gehen vor der letzten los");
     });
-    // Ankunft im Zeitraum, die gestaffelten untereinander mehr Rammen zuerst, die letzte mit der kürzesten Laufzeit
+    // Ankunft im Zeitraum, die gestaffelten untereinander mehr Rammen zuerst (welche in der Train-Sekunde landet, entscheidet
+    // seit 04.12.2026 das Bündeln der Abschickzeiten, eigener Test)
     offs.forEach(o => assert.ok(o.arrivalMs >= input.arrival.from && !K.istNacht(K.makeWorld(), o.arrivalMs)));
     for (let i = 1; i < offs.length - 1; i++) assert.ok(offs[i - 1].units.ram >= offs[i].units.ram);
-    assert.ok(offs.every(o => K.dist(o.v, z) >= K.dist(letzte.v, z) - 1e-9));
   });
   assert.ok(gestaffelt > 0, "mindestens eine Off gestaffelt");
   // 0 bis 0: alle in einer Sekunde wie bisher
@@ -1948,9 +1947,9 @@ test("Off-Ziele: Zahl je Ziel, Zuordnung, gestaffelt, erst Clean-Offs, selbst oh
   assert.deepEqual([901, 902, 903].map(id => auf(id).length), [3, 1, 2]);
   assert.ok(auf(903).every(i => i.att === 102), "zugeordnet: nur Offs von Beta");
   assert.deepEqual(r.offZiele.map(o => [o.id, o.soll, o.ist]), [[901, 3, 3], [902, 1, 1], [903, 2, 2]]);
-  // gestaffelt: die letzte ist die mit der kürzesten Laufzeit, die anderen mindestens 30 s und höchstens 15 min davor
+  // gestaffelt: die anderen mindestens 30 s und höchstens 15 min vor der letzten; welche zuletzt landet, entscheidet das
+  // Bündeln der Abschickzeiten (04.12.2026), nicht mehr allein die kürzeste Laufzeit
   const drei = auf(901), letzte = drei[2];
-  assert.ok(drei.every(i => K.dist(i.v, i.t) >= K.dist(letzte.v, letzte.t) - 1e-9), "kürzeste Laufzeit zuletzt");
   assert.ok(drei[1].arrivalMs - drei[0].arrivalMs >= 30000 && letzte.arrivalMs - drei[1].arrivalMs >= 60000, "auseinander");
   assert.ok(letzte.arrivalMs - drei[0].arrivalMs <= 15 * 60000 + 1000, "in der Staffelspanne");
   assert.ok(r.items.filter(i => i.kind === "offziel").every(i => i.arrivalMs >= input.arrival.from && i.arrivalMs <= input.arrival.to), "im Ankunftszeitraum");
@@ -2029,4 +2028,34 @@ test("Fakes kommen an wie die Offs und AGs ihres Zielspielers (Dennis 04.12.2026
   assert.ok(la.fake.length > 0, "Fakes geplant");
   assert.equal(la.raus, 0, "alle Fakes in der Spanne der AGs: " + la.text);
   assert.ok(lo.raus > 0, "ohne die Einstellung streuen sie über den Zeitraum: " + lo.text);
+});
+
+test("Staffel bündelt die Abschickzeiten: Train-Sekunde und Vorlauf je Ziel (Dennis 04.12.2026 01:53)", () => {
+  // Dennis' Fall: zwei Offs mit langer Laufzeit, eine mit 10 min kürzerer; bisher landete die kürzere in der Train-Sekunde
+  // und die anderen 5 bis 15 min davor, also 15 bis 25 min Abstand beim Abschicken
+  const w = K.makeWorld(), t = {id: 950, x: 600, y: 600, owner: 900};
+  const v = (id, x, y, ram) => ({id, name: "D" + id, x, y, pts: 10000, units: truppen({axe: 6000, light: 3000, ram, catapult: 50, spy: 100}), nobles: 0});
+  const ag = {id: 960, name: "AG", x: 620, y: 600, pts: 10000, units: Object.assign(DEFF(4), {snob: 4}), nobles: 4};
+  const lauf = ramKurz => {
+    const inp = {world: w, cfg: {seed: 2, clean_per_target: 3, uebrige_auf_ag: "aus", max_lauf_ag_h: 0, ohne_fakes: true, fakes_per_village: 0, off_staffel_min: 5, off_staffel_max: 15},
+      attackers: [{id: 101, name: "A", points: 300000, villages: [v(1, 638, 600, 290), v(2, 638, 601, 285), v(3, 637, 607, ramKurz), ag]}],
+      agTargets: [t], fakeTargets: [], arrival: K.parseAnkunft("04.11.2026 20:00:00:000 bis 23:00:00:000"),
+      windows: K.parseFenster("03.11.2026 22:00 bis 04.11.2026 23:00").fenster, now: Date.UTC(2026, 10, 3, 12, 0)};
+    const r = K.plan(inp);
+    assert.deepEqual(K.pruefePlan(r, inp), []);
+    const offs = r.items.filter(i => i.kind === "clean").sort((a, b) => a.arrivalMs - b.arrivalMs), agAnk = Math.min(...r.items.filter(i => i.kind === "ag").map(i => i.arrivalMs));
+    assert.equal(offs.length, 3);
+    assert.ok(agAnk - offs[2].arrivalMs > 0 && agAnk - offs[2].arrivalMs < 1000, "letzte Off direkt vor dem Train");
+    offs.slice(0, 2).forEach(o => assert.ok(agAnk - o.arrivalMs >= 60000 && agAnk - o.arrivalMs <= 15 * 60000 + 2000, "gestaffelt in der Spanne"));
+    assert.ok(offs[1].arrivalMs - offs[0].arrivalMs >= 30000, "30 s auseinander");
+    assert.ok(offs[0].units.ram >= offs[1].units.ram, "unter den gestaffelten mehr Rammen zuerst");
+    const sends = offs.map(o => o.sendMs);
+    return Math.max(...sends) - Math.min(...sends);
+  };
+  // die kürzere Off hat die meisten Rammen: sie landet zuerst, alle drei gehen fast gleichzeitig los
+  const a = lauf(300);
+  assert.ok(a <= 6 * 60000, "fast gleichzeitig (5 min Mindestvorlauf): " + Math.round(a / 1000) + " s");
+  // die kürzere Off hat die wenigsten Rammen: „mehr Rammen zuerst“ bleibt, trotzdem enger als bisher (gut 15 min)
+  const b = lauf(270);
+  assert.ok(b <= 12 * 60000, "enger als bisher: " + Math.round(b / 1000) + " s");
 });

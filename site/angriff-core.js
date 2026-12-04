@@ -1001,15 +1001,34 @@ function planKern(input) {
     if (!spanne || n < 2) return basis;
     const [lo, hi] = spanne;
     const zufall = offs.slice(0, n - 1).map(o => { const k = t.id + ":" + o.id; if (!staffelU.has(k)) staffelU.set(k, zufallPaar(k)); return staffelU.get(k); });
-    const vorlauf = zufall.map(z => lo + z[0] * (hi - lo)).sort((a, b) => b - a);   // erste Off (meiste Rammen) am weitesten vor
     const setFuer = (o, off) => {
       const trMs = travelS(world, "ram", dist(o, t)) * 1000, a0 = att.get(o.att);
       return o.zusatz && o.zusatzStreng ? zeitBasis(AZ(t), abNach(o, a0.wunsch.length ? a0.wunsch : a0.fenster), trMs, off) : tset(o, trMs, off, t);
     };
-    // Off der Train-Sekunde: kürzeste Laufzeit; die übrigen in ihrer Reihenfolge davor, in der Sekunde je gap_clean_ms
-    let letzte = n - 1;
-    offs.forEach((o, i) => { if (dist(o, t) < dist(offs[letzte], t) - 1e-9) letzte = i; });
-    const andere = offs.map((o, i) => i).filter(i => i !== letzte);
+    // Train-Sekunde und Staffel so, dass jeder Spieler seine Clean-Offs dieses Ziels möglichst zur selben Zeit abschickt
+    // (Dennis 04.12.2026 01:53: drei Offs auf ein Ziel gingen um 01:53, 01:55 und 02:15 los, weil die zuletzt abgeschickte mit
+    // der kürzesten Laufzeit in der Train-Sekunde lag und die anderen zufällig 5 bis 15 min davor). Je Off als Train-Sekunde:
+    // die übrigen so weit vor, dass sie mit ihr losgehen (Laufzeitunterschied), begrenzt auf die Staffelspanne, untereinander
+    // in ihrer Reihenfolge (mehr Rammen zuerst) mindestens 31,5 s auseinander, dazu bis 30 s Zufall; genommen wird die Wahl
+    // mit der kleinsten Summe der Abschickspannen je Spieler, bei Gleichstand die Off mit der kürzesten Laufzeit (bisher).
+    const L = offs.map(o => travelS(world, "ram", dist(o, t)) * 1000), LUECKE = STAFFEL_ABSTAND_MS + 1500;
+    let kurz = n - 1;
+    offs.forEach((o, i) => { if (dist(o, t) < dist(offs[kurz], t) - 1e-9) kurz = i; });
+    const planeK = k => {
+      const andere = offs.map((o, i) => i).filter(i => i !== k);
+      const v = andere.map((i, j) => Math.min(hi, Math.max(lo, L[k] - L[i] + zufall[j][0] * 30000)));
+      for (let j = v.length - 2; j >= 0; j--) v[j] = Math.max(v[j], v[j + 1] + LUECKE);
+      for (let j = 0; j < v.length; j++) v[j] = Math.min(v[j], j ? v[j - 1] - LUECKE : hi);
+      const je = new Map(), dazu = (a, x) => { const m = je.get(a) || [Infinity, -Infinity]; je.set(a, [Math.min(m[0], x), Math.max(m[1], x)]); };
+      dazu(offs[k].att, -L[k]);
+      andere.forEach((i, j) => dazu(offs[i].att, -v[j] - L[i]));
+      let spanneS = 0;
+      je.forEach(([x, y]) => { spanneS += y - x; });
+      return {k, andere, v, spanneS};
+    };
+    let wahl = planeK(kurz);
+    offs.forEach((o, k) => { if (k === kurz) return; const w = planeK(k); if (w.spanneS < wahl.spanneS - 1000) wahl = w; });
+    const letzte = wahl.k, andere = wahl.andere, vorlauf = wahl.v;
     const out = basis.slice();
     out[letzte] = (n - 1) * cfg.gap_clean_ms;
     andere.forEach((i, j) => { out[i] = j * cfg.gap_clean_ms; });
