@@ -60,8 +60,8 @@ const CFG_DEFAULT = {
   gap_off_ag_ms: 200,         // letzte Clean-Off zum ersten AG
   gap_clean_ms: 200,          // zwischen Clean-Offs
   gap_ag_ms: 200,             // zwischen AGs aus verschiedenen Dörfern
-  off_staffel_min: 5,         // Offs vor dem AG staffeln (Dennis 13.11.2026 15:40): nur die zuletzt abgeschickte Clean-Off landet in
-  off_staffel_max: 15,        // der Sekunde des Trains, die anderen zufällig so viele Minuten vorher; 0 bis 0: alle in einer Sekunde
+  off_staffel_min: 5,         // Offs vor dem AG staffeln (Dennis 13.11.2026 15:40): eine Clean-Off landet in der Sekunde des Trains,
+  off_staffel_max: 15,        // die anderen bis so viele Minuten vorher (min nur Orientierung, 04.12.2026); 0 bis 0: alle in einer Sekunde
   off_first: true,            // Clean-Off vor den AGs abschicken
   off_first_lead_s: 120,      // Abschick-Vorlauf der Clean-Off vor dem ersten AG
   spies_per_off: 10,
@@ -969,10 +969,10 @@ function planKern(input) {
   // Fenster und Ankunft im Zeitraum; bei einem festen Zeitpunkt liegt nur der Blockbeginn darauf (zeitBasis).
   const tset = (v, travelMs, offset, t) => zeitBasis(AZ(t), abNach(v, att.get(v.att).fenster), travelMs, offset || 0);
   const offsetErstesAG = (nClean) => (nClean - 1) * cfg.gap_clean_ms + cfg.gap_off_ag_ms;
-  // Offs vor dem AG staffeln (Dennis 13.11.2026 15:40, Frage 1b): drei Clean-Offs in derselben Sekunde sind zu auffällig. Die
-  // Clean-Off, die als letzte abgeschickt wird (kürzeste Laufzeit), bleibt direkt vor dem Train; die anderen landen zufällig
-  // off_staffel_min bis off_staffel_max Minuten vorher, untereinander mehr Rammen zuerst (12.11.2026) und mindestens 30 s
-  // auseinander. Alle Ankünfte bleiben im Ankunftszeitraum (zeitBasis), bei einem festen Zeitpunkt nicht im Nachtbonus davor;
+  // Offs vor dem AG staffeln (Dennis 13.11.2026 15:40, Frage 1b): drei Clean-Offs in derselben Sekunde sind zu auffällig. Eine
+  // Clean-Off bleibt direkt vor dem Train, die anderen landen bis off_staffel_max Minuten vorher (off_staffel_min ist seit
+  // 04.12.2026 nur Orientierung, mindestens 1 min), mindestens 30 s auseinander; welche Off in die Train-Sekunde kommt und wie
+  // weit die anderen vorher, wählt cleanOffsets so, dass jeder Spieler seine Offs zur selben Zeit abschickt. Wallbrecher zuerst. Alle Ankünfte bleiben im Ankunftszeitraum (zeitBasis), bei einem festen Zeitpunkt nicht im Nachtbonus davor;
   // ist der Zeitraum kurz, wird die Spanne enger (höchstens 60 % des Zeitraums). Passt eine Off so nicht mehr in die
   // Abschickzeiträume ihres Spielers, rückt sie näher (60 %, 30 %), sonst bleibt sie mit allen folgenden in der Sekunde des
   // Trains. Eigener Zufall je Ziel und Off, die übrige Planung bleibt gleich.
@@ -994,13 +994,15 @@ function planKern(input) {
   const staffelU = new Map(), seedS = ((cfg.seed | 0) || 1) * 104729 + 7;
   const zufallPaar = k => { let h = 2166136261; for (let i = 0; i < k.length; i++) { h ^= k.charCodeAt(i); h = Math.imul(h, 16777619); } const r = mulberry32((h ^ seedS) >>> 0); return [r(), r()]; };
   const STAFFEL_ABSTAND_MS = 30000;   // gestaffelte Offs untereinander mindestens 30 s auseinander, sonst wirken sie abgestimmt
+  const STAFFEL_MIN_MS = 60000;       // gestaffelte Offs mindestens 1 min vor dem Train (Beginn der Spanne ist Orientierung, 04.12.2026)
+  const WALL_RAMMEN = 50;             // Wallbrecher: so viele Rammen mehr als eine andere Off, dann landet er vor ihr (04.12.2026)
   // basis: Ankunftszeiten, zu denen der Block passen muss (AG-Ziel: die AGs; Off-Ziel: der Ankunftszeitraum)
   const cleanOffsets = (t, offs, zielSet) => {
     const basis = offs.map((o, i) => i * cfg.gap_clean_ms), n = offs.length;
     const spanne = staffelVon(AZ(t));
     if (!spanne || n < 2) return basis;
     const [lo, hi] = spanne;
-    const zufall = offs.slice(0, n - 1).map(o => { const k = t.id + ":" + o.id; if (!staffelU.has(k)) staffelU.set(k, zufallPaar(k)); return staffelU.get(k); });
+    const zuf = offs.map(o => { const k = t.id + ":" + o.id; if (!staffelU.has(k)) staffelU.set(k, zufallPaar(k)); return staffelU.get(k); });
     const setFuer = (o, off) => {
       const trMs = travelS(world, "ram", dist(o, t)) * 1000, a0 = att.get(o.att);
       return o.zusatz && o.zusatzStreng ? zeitBasis(AZ(t), abNach(o, a0.wunsch.length ? a0.wunsch : a0.fenster), trMs, off) : tset(o, trMs, off, t);
@@ -1008,15 +1010,23 @@ function planKern(input) {
     // Train-Sekunde und Staffel so, dass jeder Spieler seine Clean-Offs dieses Ziels möglichst zur selben Zeit abschickt
     // (Dennis 04.12.2026 01:53: drei Offs auf ein Ziel gingen um 01:53, 01:55 und 02:15 los, weil die zuletzt abgeschickte mit
     // der kürzesten Laufzeit in der Train-Sekunde lag und die anderen zufällig 5 bis 15 min davor). Je Off als Train-Sekunde:
-    // die übrigen so weit vor, dass sie mit ihr losgehen (Laufzeitunterschied), begrenzt auf die Staffelspanne, untereinander
-    // in ihrer Reihenfolge (mehr Rammen zuerst) mindestens 31,5 s auseinander, dazu bis 30 s Zufall; genommen wird die Wahl
-    // mit der kleinsten Summe der Abschickspannen je Spieler, bei Gleichstand die Off mit der kürzesten Laufzeit (bisher).
+    // die übrigen so weit vor, dass sie mit ihr losgehen (Laufzeitunterschied), höchstens bis zum Ende der Staffelspanne, dazu
+    // bis 60 s Zufall, untereinander mindestens 31,5 s auseinander; genommen wird die Wahl mit der kleinsten Summe der
+    // Abschickspannen je Spieler, bei Gleichstand die Off mit der kürzesten Laufzeit (bisher).
+    // Dennis 04.12.2026 02:06: der Beginn der Staffelspanne ist nur Orientierung (nicht alles in einer Sekunde, damit Offs
+    // sich von etwas ungenau getimten Fakes nicht abheben), also bis 1 min vor dem Train; „mehr Rammen zuerst“ zählt nur
+    // bei Wallbrechern (mindestens WALL_RAMMEN Rammen mehr), sonst sind die Offs gleich gebaut.
     const L = offs.map(o => travelS(world, "ram", dist(o, t)) * 1000), LUECKE = STAFFEL_ABSTAND_MS + 1500;
+    const rammen = o => ((o.unitsHeim || o.units || {}).ram) || 0;
     let kurz = n - 1;
     offs.forEach((o, i) => { if (dist(o, t) < dist(offs[kurz], t) - 1e-9) kurz = i; });
     const planeK = k => {
-      const andere = offs.map((o, i) => i).filter(i => i !== k);
-      const v = andere.map((i, j) => Math.min(hi, Math.max(lo, L[k] - L[i] + zufall[j][0] * 30000)));
+      const ideal = i => Math.min(hi, Math.max(STAFFEL_MIN_MS, L[k] - L[i] + zuf[i][0] * 60000));
+      const andere = offs.map((o, i) => i).filter(i => i !== k).sort((a, b) => ideal(b) - ideal(a) || a - b);
+      for (let p = 0; p < andere.length; p++) for (let q = 0; q + 1 < andere.length; q++) {
+        if (rammen(offs[andere[q + 1]]) >= rammen(offs[andere[q]]) + WALL_RAMMEN) [andere[q], andere[q + 1]] = [andere[q + 1], andere[q]];
+      }
+      const v = andere.map(i => ideal(i));
       for (let j = v.length - 2; j >= 0; j--) v[j] = Math.max(v[j], v[j + 1] + LUECKE);
       for (let j = 0; j < v.length; j++) v[j] = Math.min(v[j], j ? v[j - 1] - LUECKE : hi);
       const je = new Map(), dazu = (a, x) => { const m = je.get(a) || [Infinity, -Infinity]; je.set(a, [Math.min(m[0], x), Math.max(m[1], x)]); };
@@ -1026,8 +1036,14 @@ function planKern(input) {
       je.forEach(([x, y]) => { spanneS += y - x; });
       return {k, andere, v, spanneS};
     };
-    let wahl = planeK(kurz);
-    offs.forEach((o, k) => { if (k === kurz) return; const w = planeK(k); if (w.spanneS < wahl.spanneS - 1000) wahl = w; });
+    // ein Wallbrecher landet vor jeder Off mit WALL_RAMMEN weniger Rammen, also nie in der Train-Sekunde vor ihnen
+    const darfK = k => !offs.some((o, i) => i !== k && rammen(offs[k]) >= rammen(o) + WALL_RAMMEN);
+    let wahl = null;
+    [kurz].concat(offs.map((o, k) => k).filter(k => k !== kurz)).forEach(k => {
+      if (!darfK(k)) return;
+      const w = planeK(k);
+      if (!wahl || w.spanneS < wahl.spanneS - 1000) wahl = w;
+    });
     const letzte = wahl.k, andere = wahl.andere, vorlauf = wahl.v;
     const out = basis.slice();
     out[letzte] = (n - 1) * cfg.gap_clean_ms;
@@ -1040,7 +1056,7 @@ function planKern(input) {
           // 1,5 s Luft für Rundung und Millisekunden-Zufall, sonst lagen zwei Offs nur 29,x s auseinander (03.12.2026)
           const v = Math.min(f * vorlauf[j], vorher - STAFFEL_ABSTAND_MS - 1500);
           if (v < 60000) break;
-          const off = -(Math.round(v / 1000) * 1000 + Math.floor(zufall[j][1] * 1000));
+          const off = -(Math.round(v / 1000) * 1000 + Math.floor(zuf[i][1] * 1000));
           const s2 = ivIntersect(s, setFuer(offs[i], off));
           if (s2.length) { out[i] = off; s = s2; vorher = -off; return; }
         }

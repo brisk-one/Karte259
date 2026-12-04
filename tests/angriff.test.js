@@ -1447,7 +1447,7 @@ test("Stark bündeln ist Standard: weniger Sitzungen als „laufzeit“, nicht m
   assert.equal(K.CFG_DEFAULT.zeit_rangfolge, "standard");
   assert.ok(K.RANGFOLGE.standard.block > 0 && K.RANGFOLGE.laufzeit.block === 0);
   const ex = {windows: K.parseFenster("02.11.2026 12:00 bis 23:30").fenster, arrival: K.parseAnkunft("03.11.2026 08:00:00:000 bis 14:00:00:000")};
-  let summeS = 0, summeL = 0;
+  let summeS = 0, summeL = 0, dauerS = 0, dauerL = 0;
   [1, 2, 3, 4].forEach(seed => {
     const iS = szenario({seed, uebrige_auf_ag: "alle"}, ex), iL = szenario({seed, uebrige_auf_ag: "alle", zeit_rangfolge: "laufzeit"}, ex);
     const s = K.plan(iS), l = K.plan(iL);
@@ -1455,9 +1455,10 @@ test("Stark bündeln ist Standard: weniger Sitzungen als „laufzeit“, nicht m
     assert.equal(s.stats.geadelt, l.stats.geadelt);
     assert.ok(s.bewertung.aussen <= l.bewertung.aussen, "außerhalb " + s.bewertung.aussen + " gegen " + l.bewertung.aussen);
     assert.ok(s.bewertung.sitzungen <= l.bewertung.sitzungen, "Sitzungen " + s.bewertung.sitzungen + " gegen " + l.bewertung.sitzungen + " (seed " + seed + ")");
-    summeS += s.bewertung.sitzungen; summeL += l.bewertung.sitzungen;
+    summeS += s.bewertung.sitzungen; summeL += l.bewertung.sitzungen; dauerS += s.bewertung.dauerMin; dauerL += l.bewertung.dauerMin;
   });
-  assert.ok(summeS < summeL, "zusammen weniger Sitzungen: " + summeS + " gegen " + summeL);
+  // seit 04.12.2026 bündelt die Staffel auch bei „laufzeit“ (gleiche Sitzungszahl möglich), dann zählt die Dauer der Sitzungen
+  assert.ok(summeS < summeL || (summeS === summeL && dauerS < dauerL), "zusammen weniger Sitzungen oder kürzer: " + summeS + " gegen " + summeL + ", " + Math.round(dauerS) + " gegen " + Math.round(dauerL) + " min");
   // gleiche Eingabe, gleicher Plan (Tauschsuche begrenzt nach Zahl der Bewertungen, nicht nach Zeit)
   const a = K.plan(szenario({seed: 2}, ex)), b = K.plan(szenario({seed: 2}, ex));
   assert.deepEqual(a.items.map(i => [i.v.id, i.t.id, i.sendMs]), b.items.map(i => [i.v.id, i.t.id, i.sendMs]));
@@ -2030,15 +2031,16 @@ test("Fakes kommen an wie die Offs und AGs ihres Zielspielers (Dennis 04.12.2026
   assert.ok(lo.raus > 0, "ohne die Einstellung streuen sie über den Zeitraum: " + lo.text);
 });
 
-test("Staffel bündelt die Abschickzeiten: Train-Sekunde und Vorlauf je Ziel (Dennis 04.12.2026 01:53)", () => {
+test("Staffel bündelt die Abschickzeiten: Train-Sekunde und Vorlauf je Ziel (Dennis 04.12.2026 01:53, 02:06)", () => {
   // Dennis' Fall: zwei Offs mit langer Laufzeit, eine mit 10 min kürzerer; bisher landete die kürzere in der Train-Sekunde
-  // und die anderen 5 bis 15 min davor, also 15 bis 25 min Abstand beim Abschicken
+  // und die anderen 5 bis 15 min davor, also 15 bis 25 min Abstand beim Abschicken. Seit 02:06: Beginn der Spanne nur
+  // Orientierung (mindestens 1 min), „mehr Rammen zuerst“ nur bei Wallbrechern (50 Rammen mehr)
   const w = K.makeWorld(), t = {id: 950, x: 600, y: 600, owner: 900};
   const v = (id, x, y, ram) => ({id, name: "D" + id, x, y, pts: 10000, units: truppen({axe: 6000, light: 3000, ram, catapult: 50, spy: 100}), nobles: 0});
   const ag = {id: 960, name: "AG", x: 620, y: 600, pts: 10000, units: Object.assign(DEFF(4), {snob: 4}), nobles: 4};
-  const lauf = ramKurz => {
+  const lauf = (r1, r2, r3) => {
     const inp = {world: w, cfg: {seed: 2, clean_per_target: 3, uebrige_auf_ag: "aus", max_lauf_ag_h: 0, ohne_fakes: true, fakes_per_village: 0, off_staffel_min: 5, off_staffel_max: 15},
-      attackers: [{id: 101, name: "A", points: 300000, villages: [v(1, 638, 600, 290), v(2, 638, 601, 285), v(3, 637, 607, ramKurz), ag]}],
+      attackers: [{id: 101, name: "A", points: 300000, villages: [v(1, 638, 600, r1), v(2, 638, 601, r2), v(3, 637, 607, r3), ag]}],
       agTargets: [t], fakeTargets: [], arrival: K.parseAnkunft("04.11.2026 20:00:00:000 bis 23:00:00:000"),
       windows: K.parseFenster("03.11.2026 22:00 bis 04.11.2026 23:00").fenster, now: Date.UTC(2026, 10, 3, 12, 0)};
     const r = K.plan(inp);
@@ -2046,16 +2048,16 @@ test("Staffel bündelt die Abschickzeiten: Train-Sekunde und Vorlauf je Ziel (De
     const offs = r.items.filter(i => i.kind === "clean").sort((a, b) => a.arrivalMs - b.arrivalMs), agAnk = Math.min(...r.items.filter(i => i.kind === "ag").map(i => i.arrivalMs));
     assert.equal(offs.length, 3);
     assert.ok(agAnk - offs[2].arrivalMs > 0 && agAnk - offs[2].arrivalMs < 1000, "letzte Off direkt vor dem Train");
-    offs.slice(0, 2).forEach(o => assert.ok(agAnk - o.arrivalMs >= 60000 && agAnk - o.arrivalMs <= 15 * 60000 + 2000, "gestaffelt in der Spanne"));
+    offs.slice(0, 2).forEach(o => assert.ok(agAnk - o.arrivalMs >= 60000 && agAnk - o.arrivalMs <= 15 * 60000 + 2000, "gestaffelt: 1 bis 15 min vorher"));
     assert.ok(offs[1].arrivalMs - offs[0].arrivalMs >= 30000, "30 s auseinander");
-    assert.ok(offs[0].units.ram >= offs[1].units.ram, "unter den gestaffelten mehr Rammen zuerst");
     const sends = offs.map(o => o.sendMs);
-    return Math.max(...sends) - Math.min(...sends);
+    return {spanne: Math.max(...sends) - Math.min(...sends), erste: offs[0].v.id};
   };
-  // die kürzere Off hat die meisten Rammen: sie landet zuerst, alle drei gehen fast gleichzeitig los
-  const a = lauf(300);
-  assert.ok(a <= 6 * 60000, "fast gleichzeitig (5 min Mindestvorlauf): " + Math.round(a / 1000) + " s");
-  // die kürzere Off hat die wenigsten Rammen: „mehr Rammen zuerst“ bleibt, trotzdem enger als bisher (gut 15 min)
-  const b = lauf(270);
-  assert.ok(b <= 12 * 60000, "enger als bisher: " + Math.round(b / 1000) + " s");
+  // gleich gebaute Offs: alle drei gehen fast gleichzeitig los, egal wie die Rammen ein paar Stück abweichen
+  const a = lauf(290, 285, 300), b = lauf(290, 285, 270);
+  assert.ok(a.spanne <= 3 * 60000, "fast gleichzeitig: " + Math.round(a.spanne / 1000) + " s");
+  assert.ok(b.spanne <= 3 * 60000, "fast gleichzeitig: " + Math.round(b.spanne / 1000) + " s");
+  // Wallbrecher (Dorf 2 mit 60 Rammen mehr) landet vor den anderen
+  const c = lauf(290, 350, 290);
+  assert.equal(c.erste, 2, "Wallbrecher zuerst");
 });
