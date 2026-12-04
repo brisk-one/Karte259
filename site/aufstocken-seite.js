@@ -936,7 +936,11 @@ function zeigenKern() {
     (nB ? ", " + nB + " mit aufgestocktem Begleitschutz" : "") + ".";
   if (!its.length) { box.replaceChildren(el("p", "empty", "Keine Offs oder AGs in den Plänen.")); return; }
   const offen = x => x.gesendet == null, geaendert = x => offen(x) && ((x.arrivalOrig != null && x.arrivalMs !== x.arrivalOrig) || !!x.begleit);
-  const knoepfe = (a, name) => [["Offs und AGs", a, name], ["davon noch nicht abgeschickt", a.filter(offen), name + "_offen"], ["nur geänderte", a.filter(geaendert), name + "_geaendert"]];
+  // dazu je Plan „noch nicht abgeschickt mit Fakes“ (Dennis 04.12.2026 02:59): Offs, AGs und Fakes mit den Zeiten von hier,
+  // ohne abgeschickte und ohne solche, deren Abschickzeit vorbei ist (wie „Neuer Plan für DS-Ultimate“)
+  const jetzt = Date.now(), offenJetzt = x => x.gesendet == null && (x.sendMs == null || x.sendMs >= jetzt);
+  const knoepfe = (a, name, f) => [["Offs und AGs", a, name], ["davon noch nicht abgeschickt", a.filter(offen), name + "_offen"], ["nur geänderte", a.filter(geaendert), name + "_geaendert"]]
+    .concat(f && f.length ? [["noch nicht abgeschickt mit Fakes", a.filter(offenJetzt).concat(f.filter(offenJetzt)), name + "_offen_mit_fakes"]] : []);
   const teile = [neuerPlanBox(), zeitenBox(its), begleitBox(its), formatZeile("kern")];
   const abw = abweichungen();
   if (abw && abw.n) {
@@ -961,8 +965,8 @@ function zeigenKern() {
     d.append(el("summary", null, planLabel(i) + ": " + a.filter(x => x.art === "off").length + " Offs, " + a.filter(x => x.art === "ag").length + " AGs" +
       (nW ? ", " + nW + " unterwegs" : "") + (nG ? ", " + nG + " geändert" : "") +
       (fk.length ? " · dazu " + plural(fk.length, "Fake", "Fakes") + (fkW ? " (" + fkW + " unterwegs)" : "") + " in Abschnitt 4; alle offenen Befehle zusammen oben unter „Neuer Plan für DS-Ultimate“" : "")));
-    const ausw = [[namen.length > 1 ? "Ganzer Plan" : (namen[0] || "Plan"), knoepfe(a, dateiPlan(i) + "_offs_ags")]];
-    if (namen.length > 1) namen.forEach(n => ausw.push([n, knoepfe(a.filter(x => x.spieler === n), dateiPlan(i) + "_offs_ags_" + dateiTeil(n))]));
+    const ausw = [[namen.length > 1 ? "Ganzer Plan" : (namen[0] || "Plan"), knoepfe(a, dateiPlan(i) + "_offs_ags", fk)]];
+    if (namen.length > 1) namen.forEach(n => ausw.push([n, knoepfe(a.filter(x => x.spieler === n), dateiPlan(i) + "_offs_ags_" + dateiTeil(n), fk.filter(x => x.spieler === n))]));
     d.append(...[pruefListe(a, false), exportBox(ausw, planMeta(i)), befehlsTabelle(a)].filter(Boolean));
     teile.push(d);
   });
