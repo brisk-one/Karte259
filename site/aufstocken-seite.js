@@ -894,6 +894,28 @@ function begleitBox(its) {
   }
   return box;
 }
+/** Neuer Plan für DS-Ultimate (Dennis 04.12.2026 02:19): alle noch offenen Befehle der eingelesenen Pläne (Offs, AGs und
+    Fakes) mit den Zeiten von hier, nach Angleichen, Staffeln und Begleitschutz. Abgeschickte (laut Befehlsübersicht) und
+    solche, deren Abschickzeit schon vorbei ist, fehlen; neue Fakes aus „Fakes aufstocken“ auf Wunsch dazu. */
+function neuerPlanBox() {
+  const jetzt = Date.now();
+  const offen = x => x.gesendet == null && (x.sendMs == null || x.sendMs >= jetzt);
+  const alt = PLAN.items.filter(offen), neu = (NEU && NEU.neu ? NEU.neu : []).filter(offen);
+  const vorbei = PLAN.items.filter(x => x.gesendet == null && x.sendMs != null && x.sendMs < jetzt).length;
+  const zahl = a => ["off", "ag", "fake"].map(k => [k, a.filter(x => x.art === k).length]).filter(x => x[1]).map(([k, n]) => n + " " + (k === "off" ? (n === 1 ? "Off" : "Offs") : k === "ag" ? (n === 1 ? "AG" : "AGs") : (n === 1 ? "Fake" : "Fakes"))).join(", ");
+  const box = el("div", "au-box au-neuplan"); box.id = "neuplan";
+  box.append(el("h3", null, "Neuer Plan für DS-Ultimate: alle noch offenen Befehle"),
+    el("p", "ap-note", "Alle noch nicht abgeschickten Befehle der eingelesenen Pläne (" + (zahl(alt) || "keine") + ") mit den Zeiten von hier, also nach Angleichen, Staffeln " +
+      "und Begleitschutz. In DS-Ultimate einen neuen Angriffsplan anlegen, „Import DS-Ultimate“, einfügen; die schon abgeschickten Befehle stehen nicht drin." +
+      (vorbei ? " " + plural(vorbei, "Befehl fehlt", "Befehle fehlen") + ", weil die Abschickzeit vorbei ist und die Befehlsübersicht ihn nicht als abgeschickt zeigt." : "") +
+      (neu.length ? " Mit „und neue Fakes“ kommen die " + neu.length + " Fakes aus „Fakes aufstocken“ dazu." : "")));
+  const namen = spielerListe();
+  const knoepfe = (a, b, name) => [["Alle offenen Befehle", a, name]].concat(b.length ? [["und neue Fakes", a.concat(b), name + "_mit_neuen_fakes"]] : []);
+  const ausw = [[namen.length > 1 ? "Alle Spieler" : (namen[0] || "Plan"), knoepfe(alt, neu, "neuer_plan_offen")]];
+  if (namen.length > 1) namen.forEach(n => ausw.push([n, knoepfe(alt.filter(x => x.spieler === n), neu.filter(x => x.spieler === n), "neuer_plan_offen_" + dateiTeil(n))]));
+  box.append(exportBox(ausw, PLAN.je.length === 1 ? planMeta(0) : {}));
+  return box;
+}
 function zeigenKern() {
   const box = $("kern");
   if (!PLAN || !PLAN.items.length) { box.replaceChildren(el("p", "empty", "Noch kein Plan eingelesen.")); $("kern-hint").textContent = ""; return; }
@@ -905,7 +927,7 @@ function zeigenKern() {
   if (!its.length) { box.replaceChildren(el("p", "empty", "Keine Offs oder AGs in den Plänen.")); return; }
   const offen = x => x.gesendet == null, geaendert = x => offen(x) && ((x.arrivalOrig != null && x.arrivalMs !== x.arrivalOrig) || !!x.begleit);
   const knoepfe = (a, name) => [["Offs und AGs", a, name], ["davon noch nicht abgeschickt", a.filter(offen), name + "_offen"], ["nur geänderte", a.filter(geaendert), name + "_geaendert"]];
-  const teile = [zeitenBox(its), begleitBox(its), formatZeile("kern")];
+  const teile = [neuerPlanBox(), zeitenBox(its), begleitBox(its), formatZeile("kern")];
   const abw = abweichungen();
   if (abw && abw.n) {
     const p = el("p", "au-abw-kurz", "Abweichungen vom Plan: " + [
@@ -968,6 +990,9 @@ function eingabe(cls, wert, beiAenderung, attrs) {
   return i;
 }
 function zeigenFake() {
+  // neue Fakes ändern den „neuen Plan“ in Abschnitt 3
+  const np = document.getElementById("neuplan");
+  if (np && PLAN && PLAN.items.length) np.replaceWith(neuerPlanBox());
   const box = $("fake");
   if (!PLAN || !PLAN.items.length) { box.replaceChildren(el("p", "empty", "Noch kein Plan eingelesen.")); $("fake-hint").textContent = ""; return; }
   const alt = PLAN.items.filter(x => x.art === "fake"), neu = NEU && NEU.neu ? NEU.neu : [];
