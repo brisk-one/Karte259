@@ -180,16 +180,20 @@ function einlesen() {
       const besitzer = new Map();
       b.befehle.forEach(x => { const i = byXY.get(x.von.x * 1000 + x.von.y); if (i != null) { const n = spielerName(V.rows[i][1]); besitzer.set(n, (besitzer.get(n) || 0) + 1); } });
       const erkannt = [...besitzer.entries()].sort((a, c) => c[1] - a[1]).map(x => x[0]);
-      je.set(f.name, {befehle: b.befehle, fehler: b.fehler, fremd, erkannt, serverzeit: f.text.includes("Serverzeit")});
+      je.set(f.name, {befehle: b.befehle, fehler: b.fehler, fremd, erkannt, serverzeit: f.text.includes("Serverzeit"), serverMs: b.serverMs || Date.now()});
     });
     BEF = Object.assign({befehle: alle, fehler, je}, K.befehleAbgleichen(PLAN.items, alle));
     // Spieler mit eingefügter Befehlsübersicht (Name des Felds und Besitzer der Herkunftsdörfer): ihre Offs aus dem Plan, die
     // dort nicht stehen, sind noch nicht abgeschickt (Dennis 14.11.2026 03:25, K.agsAngleichen)
     BEF.mitUebersicht = new Set();
+    // Stand der Übersicht je Spieler (Zeile „Serverzeit“, sonst Einfügezeit): Offs mit späterer Abschickzeit sind noch nicht
+    // abgeschickt und fehlen nicht (Dennis 04.12.2026 02:13); bei mehreren Feldern zählt das jüngste
+    BEF.standJe = new Map();
+    const standSetzen = (n, ms) => { if (!BEF.standJe.has(n) || BEF.standJe.get(n) < ms) BEF.standJe.set(n, ms); };
     je.forEach((j, name) => {
       if (!j.befehle.length) return;
-      if (name && !name.startsWith("frei:")) BEF.mitUebersicht.add(name);
-      j.befehle.forEach(x => { const i = byXY.get(x.von.x * 1000 + x.von.y); if (i != null && V.rows[i][1] >= 0) BEF.mitUebersicht.add(spielerName(V.rows[i][1])); });
+      if (name && !name.startsWith("frei:")) { BEF.mitUebersicht.add(name); standSetzen(name, j.serverMs); }
+      j.befehle.forEach(x => { const i = byXY.get(x.von.x * 1000 + x.von.y); if (i != null && V.rows[i][1] >= 0) { const n = spielerName(V.rows[i][1]); BEF.mitUebersicht.add(n); standSetzen(n, j.serverMs); } });
     });
     const ohne = new Set(BEF.ohnePlan);
     // warum nicht zugeordnet (Dennis 14.11.2026 02:27): Herkunft nicht im Plan, Herkunft da, aber Ziel nicht, oder Paar da,
@@ -601,7 +605,7 @@ function zeitenAendern(was, auto) {
     // zuletzt ankommende laufende Off (Dennis 14.11.2026 03:25), laufende Angriffe ohne Plan-Befehl zählen mit (02:38);
     // Auswahl der Offs in K.agsAngleichen
     info = {art: "angleichen", liste: K.agsAngleichen(PLAN.items, {now: Date.now(), laufend: BEF ? BEF.ohnePlan : [], mitUebersicht: BEF ? [...BEF.mitUebersicht] : [],
-      world: W || undefined, gapMs: S.agHinterMs}), lage: angleichLage()};
+      standJe: BEF && BEF.standJe ? BEF.standJe : null, world: W || undefined, gapMs: S.agHinterMs}), lage: angleichLage()};
   } else {
     const rng = K.mulberry32((Date.now() & 0x7fffffff) || 1);
     info = Object.assign({art: was}, K.offsZeitenNeu(PLAN.items, {art: was, minMin: S.staffel.min, maxMin: S.staffel.max, now: Date.now(), world: W,
@@ -643,6 +647,18 @@ function angleichLage() {
     andereHerkunft: je Ziel des Plans, was aus einem Dorf läuft, das der Plan für dieses Ziel nicht vorsieht, mit den
     geplanten Offs auf das Ziel und ihrem Stand (Ziele ohne Off im Plan nur bei fremden AGs). fehlen: Offs des Plans, die in der Übersicht ihres Spielers fehlen, ohne
     Ersatz auf ihrem Ziel. */
+const dorfTextA = k => { const i = byXY.get(k.x * 1000 + k.y); return koord(k) + (i != null ? " " + V.rows[i][4] : ""); };
+const zielTextA = k => { const i = byXY.get(k.x * 1000 + k.y); return koord(k) + (i != null ? " (" + spielerName(V.rows[i][1]) + ")" : ""); };
+function tabelleKurz(kopf, zeilen) {
+  const t = el("table"), th = el("tr"), tb = el("tbody"), kp = el("thead");
+  kopf.forEach(k => th.append(el("th", null, k)));
+  zeilen.forEach(z => { const tr = el("tr"); z.forEach(c => tr.append(el("td", null, c))); tb.append(tr); });
+  kp.append(th); t.append(kp, tb);
+  const d = el("div", "ap-scroll"); d.append(t);
+  return d;
+}
+/** Abschickzeit liegt nach dem Stand der Übersicht des Spielers (1 min Luft): noch nicht abgeschickt, fehlt also nicht. */
+const nochOffen = it => it.sendMs != null && BEF && BEF.standJe && BEF.standJe.has(it.spieler) && it.sendMs > BEF.standJe.get(it.spieler) - 60000;
 function abweichungen() {
   if (!BEF || !PLAN) return null;
   const echt = b => ["off", "ag"].includes(K.laufArt(b.units, W && W.pop));
@@ -659,7 +675,8 @@ function abweichungen() {
   const anderesZiel = laufend.filter(b => vonDorf.has(koord(b.von)) && !vonDorf.get(koord(b.von)).some(it => koord(it.t) === koord(b.nach)))
     .map(b => ({b, geplant: vonDorf.get(koord(b.von))}));
   const schon = new Set(anderesZiel.map(x => x.b));     // nicht zweimal: steht schon unter „anderes Ziel“
-  const stand = it => it.gesendet != null ? "unterwegs" : BEF.mitUebersicht.has(it.spieler) ? "fehlt in der Übersicht" : "ohne Übersicht des Spielers";
+  const stand = it => it.gesendet != null ? "unterwegs" : !BEF.mitUebersicht.has(it.spieler) ? "ohne Übersicht des Spielers"
+      : nochOffen(it) ? "noch nicht abgeschickt, Abschickzeit " + zeitKurz(it.sendMs, true) : "fehlt in der Übersicht";
   const andereHerkunft = [];
   aufZiel.forEach((its, t) => {
     // ohne Off im Plan (nur AGs) ist eine Off aus einem beliebigen Dorf keine Abweichung, ein fremdes AG schon
@@ -668,16 +685,26 @@ function abweichungen() {
     if (l.length) andereHerkunft.push({t: its[0].t, ag: its.some(it => it.art === "ag"), laufend: l, geplant, stand});
   });
   const ersetzt = new Set(andereHerkunft.map(x => koord(x.t)));
-  const fehlen = plan.filter(it => it.art === "off" && it.gesendet == null && BEF.mitUebersicht.has(it.spieler) && !ersetzt.has(koord(it.t)))
-    .sort((a, b) => a.arrivalMs - b.arrivalMs);
-  return {anderesZiel, andereHerkunft, fehlen, n: anderesZiel.length + andereHerkunft.length + fehlen.length};
+  const offen = plan.filter(it => it.art === "off" && it.gesendet == null && BEF.mitUebersicht.has(it.spieler) && !ersetzt.has(koord(it.t)));
+  const fehlen = offen.filter(it => !nochOffen(it)).sort((a, b) => a.arrivalMs - b.arrivalMs);
+  const kommen = offen.filter(nochOffen).sort((a, b) => a.sendMs - b.sendMs);
+  return {anderesZiel, andereHerkunft, fehlen, kommen, n: anderesZiel.length + andereHerkunft.length + fehlen.length};
 }
 function abweichungenZeigen() {
   const box = $("befehle-abw");
   if (!box) return;
   const a = abweichungen();
   if (!a) { box.replaceChildren(); return; }
-  if (!a.n) { box.replaceChildren(el("p", "au-abw-ok", "Keine Abweichung vom Plan: Alle Offs und AGs der Befehlsübersichten aus Dörfern des Plans laufen auf ihre geplanten Ziele, auf die Ziele des Plans läuft nichts aus anderen Dörfern.")); return; }
+  // noch nicht abgeschickt: eigene, neutrale Liste unter den Abweichungen (Dennis 04.12.2026 02:13: „fehlen interpretiert man anders“)
+  const kommenBox = () => {
+    if (!a.kommen.length) return [];
+    const d = el("details", "au-kommen"), st = [...new Set(a.kommen.map(it => BEF.standJe.get(it.spieler)))].sort((x, y) => x - y);
+    d.append(el("summary", null, plural(a.kommen.length, "Off aus dem Plan ist", "Offs aus dem Plan sind") + " noch nicht abgeschickt: Abschickzeit nach dem Stand der Übersicht (" +
+      st.map(x => zeitKurz(x, true)).join(", ") + "), die nächste " + zeitKurz(a.kommen[0].sendMs, true)));
+    d.append(tabelleKurz(["Spieler", "Herkunft", "Ziel", "Abschickzeit", "Geplante Ankunft"], a.kommen.map(it => [it.spieler, dorfTextA(it.v), zielTextA(it.t), zeitKurz(it.sendMs, true), zeitKurz(it.arrivalMs, true)])));
+    return [d];
+  };
+  if (!a.n) { box.replaceChildren(el("p", "au-abw-ok", "Keine Abweichung vom Plan: Alle Offs und AGs der Befehlsübersichten aus Dörfern des Plans laufen auf ihre geplanten Ziele, auf die Ziele des Plans läuft nichts aus anderen Dörfern."), ...kommenBox()); return; }
   const dorfText = k => { const i = byXY.get(k.x * 1000 + k.y); return koord(k) + (i != null ? " " + V.rows[i][4] : ""); };
   const zielText = k => { const i = byXY.get(k.x * 1000 + k.y); return koord(k) + (i != null ? " (" + spielerName(V.rows[i][1]) + ")" : ""); };
   const art = b => el("span", "ap-kind " + (b.units.snob > 0 ? "k-ag" : "k-off"), b.units.snob > 0 ? "AG" : "Off");
@@ -694,7 +721,7 @@ function abweichungenZeigen() {
   const zahl = [];
   if (a.anderesZiel.length) zahl.push(plural(a.anderesZiel.length, "Angriff", "Angriffe") + " auf ein anderes Ziel als im Plan");
   if (a.andereHerkunft.length) zahl.push(plural(a.andereHerkunft.length, "Ziel bekommt", "Ziele bekommen") + " eine Off oder ein AG aus einem anderen Dorf als im Plan");
-  if (a.fehlen.length) zahl.push(plural(a.fehlen.length, "Off aus dem Plan fehlt", "Offs aus dem Plan fehlen") + " in der Übersicht, ohne Ersatz");
+  if (a.fehlen.length) zahl.push(plural(a.fehlen.length, "Off aus dem Plan fehlt", "Offs aus dem Plan fehlen") + " in der Übersicht, ohne Ersatz, obwohl die Abschickzeit vor ihrem Stand liegt");
   zahl.forEach(z => teile.push(el("p", "zahl", z)));
   if (a.anderesZiel.length) {
     teile.push(el("h4", null, "Auf ein anderes Ziel als im Plan"),
@@ -708,12 +735,12 @@ function abweichungenZeigen() {
          i ? "" : (x.geplant.length ? x.geplant.map(it => koord(it.v) + " (" + x.stand(it) + ")").join(", ") : "keine Off im Plan")]))));
   }
   if (a.fehlen.length) {
-    teile.push(el("h4", null, "Offs aus dem Plan, die in der Übersicht ihres Spielers fehlen"),
-      tabelle(["Spieler", "Herkunft", "Ziel", "Geplante Ankunft"], a.fehlen.map(it => [it.spieler, dorfText(it.v), zielText(it.t), zeitKurz(it.arrivalMs, true)])));
+    teile.push(el("h4", null, "Offs aus dem Plan, die in der Übersicht ihres Spielers fehlen (Abschickzeit vorbei)"),
+      tabelle(["Spieler", "Herkunft", "Ziel", "Abschickzeit", "Geplante Ankunft"], a.fehlen.map(it => [it.spieler, dorfText(it.v), zielText(it.t), it.sendMs != null ? zeitKurz(it.sendMs, true) : "", zeitKurz(it.arrivalMs, true)])));
   }
   const d = el("div", "au-abw");
   d.append(...teile);
-  box.replaceChildren(d);
+  box.replaceChildren(d, ...kommenBox());
 }
 function zeitenBox(its) {
   const box = el("div", "au-box");
@@ -764,7 +791,7 @@ function zeitenBox(its) {
       const danach = x => {
         const n = x.nachTrain || x.n || 0, g = x.nachGeplant || 0;
         if (!n) return "";
-        const ohne = " (laut Befehlsübersicht noch nicht abgeschickt)";
+        const ohne = " (laut Befehlsübersicht nicht abgeschickt, obwohl ihre Abschickzeit vorbei ist)";
         if (g === n) return " " + plural(n, "Off aus dem Plan landet", "Offs aus dem Plan landen") + " erst nach dem Train" + ohne + ".";
         return " " + plural(n, "Off landet", "Offs landen") + " erst nach dem Train" + (g ? ", " + g + " davon aus dem Plan" + ohne : "") + ".";
       };
@@ -877,14 +904,14 @@ function zeigenKern() {
     (nB ? ", " + nB + " mit aufgestocktem Begleitschutz" : "") + ".";
   if (!its.length) { box.replaceChildren(el("p", "empty", "Keine Offs oder AGs in den Plänen.")); return; }
   const offen = x => x.gesendet == null, geaendert = x => offen(x) && ((x.arrivalOrig != null && x.arrivalMs !== x.arrivalOrig) || !!x.begleit);
-  const knoepfe = (a, name) => [["Offs und AGs", a, name], ["noch nicht abgeschickt", a.filter(offen), name + "_offen"], ["nur geänderte", a.filter(geaendert), name + "_geaendert"]];
+  const knoepfe = (a, name) => [["Offs und AGs", a, name], ["davon noch nicht abgeschickt", a.filter(offen), name + "_offen"], ["nur geänderte", a.filter(geaendert), name + "_geaendert"]];
   const teile = [zeitenBox(its), begleitBox(its), formatZeile("kern")];
   const abw = abweichungen();
   if (abw && abw.n) {
     const p = el("p", "au-abw-kurz", "Abweichungen vom Plan: " + [
       abw.anderesZiel.length ? plural(abw.anderesZiel.length, "Angriff", "Angriffe") + " auf ein anderes Ziel" : "",
       abw.andereHerkunft.length ? plural(abw.andereHerkunft.length, "Ziel", "Ziele") + " mit Off oder AG aus einem anderen Dorf" : "",
-      abw.fehlen.length ? plural(abw.fehlen.length, "Off fehlt", "Offs fehlen") + " in der Übersicht" : ""].filter(Boolean).join(", ") + ". ");
+      abw.fehlen.length ? plural(abw.fehlen.length, "Off fehlt", "Offs fehlen") + " in der Übersicht (Abschickzeit vorbei)" : ""].filter(Boolean).join(", ") + ". ");
     const l = el("a", null, "Liste in Abschnitt 2"); l.href = "#befehle-abw";
     p.append(l);
     teile.unshift(p);

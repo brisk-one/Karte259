@@ -3662,7 +3662,7 @@ const SERVERZEIT = /Serverzeit:\s*(\d{1,2}):(\d{2}):(\d{2})\s+(\d{1,2})\/(\d{1,2
  */
 function parseBefehle(text, now, spalten) {
   const r = parseBefehleAlle(text, now, spalten);
-  return {befehle: r.befehle.filter(b => b.art === "angriff").map(({art, ...b}) => b), fehler: r.fehler};
+  return {befehle: r.befehle.filter(b => b.art === "angriff").map(({art, ...b}) => b), fehler: r.fehler, serverMs: r.serverMs};
 }
 /** Wie parseBefehle, aber alle Befehle mit art: "angriff", "rueck" (Rückkehr, Abgebrochen, Zurückgeschickt: Truppen
     kommen ins Herkunftsdorf zurück, Ankunft dort) oder "unterstuetzung" (Dennis 03.12.2026: Truppen unterwegs). */
@@ -3670,7 +3670,7 @@ function parseBefehleAlle(text, now, spalten) {
   const cols = (spalten && spalten.length ? spalten : UNITS).filter(u => u !== "militia");
   const zeilen = String(text || "").split(/\r?\n/);
   const befehle = [], fehler = [];
-  let offen = [];
+  let offen = [], serverMs = null;
   const heute = ms => { const p = berlinParts(ms); return {y: p.y, mo: p.mo, d: p.d}; };
   const aufloesen = basis => {
     offen.forEach(({z, m, nr, nach, von, units, art}) => {
@@ -3688,7 +3688,8 @@ function parseBefehleAlle(text, now, spalten) {
   };
   zeilen.forEach((z, i) => {
     const sz = SERVERZEIT.exec(z);
-    if (sz) { aufloesen({y: +sz[6], mo: +sz[5], d: +sz[4]}); return; }
+    // Stand der Übersicht (04.12.2026): Offs mit späterer Abschickzeit sind noch nicht abgeschickt, nicht „fehlend“
+    if (sz) { aufloesen({y: +sz[6], mo: +sz[5], d: +sz[4]}); serverMs = berlinToUtc(+sz[6], +sz[5], +sz[4], +sz[1], +sz[2], +sz[3], 0); return; }
     const m = BEFEHL_ZEIT.exec(z);
     if (!m) return;
     const vorne = z.slice(0, m.index);
@@ -3701,7 +3702,7 @@ function parseBefehleAlle(text, now, spalten) {
     offen.push({z, m, nr: i + 1, nach: k[0], von: k[k.length - 1], units, art});
   });
   aufloesen(heute(now != null ? now : Date.now()));
-  return {befehle, fehler};
+  return {befehle, fehler, serverMs};
 }
 const istAG = it => it.art === "ag" || (it.units && it.units.snob > 0);
 /* ---------- Truppen unterwegs (Dennis 03.12.2026 11:42 bis 11:44) ----------
@@ -3820,7 +3821,9 @@ function laufArt(units, pop) {
  * nur, wenn auf das Ziel noch nichts läuft, sonst nur für den Hinweis „nach dem Train“. Offs von Spielern ohne Übersicht zählen
  * mit der geplanten Zeit. Anker = späteste Ankunft dieser Offs. Alle noch nicht abgeschickten AGs verschieben sich gemeinsam
  * (Abstände und Laufzeiten bleiben), erstes AG gapMs hinter den Anker; früher nur, wenn alle noch nach now + 1 min loskönnen;
- * liegt der Train schon höchstens 1 s dahinter, bleibt er. opt {now, gapMs, laufend, mitUebersicht, world, pop}.
+ * liegt der Train schon höchstens 1 s dahinter, bleibt er. Mit opt.standJe (Spieler → Stand seiner Übersicht in ms, 04.12.2026)
+ * zählen Offs, deren Abschickzeit nach dem Stand liegt, wie geplant (kommen noch). opt {now, gapMs, laufend, mitUebersicht,
+ * standJe, world, pop}.
  * Ergebnis je Ziel {t, art: "spaeter"|"frueher"|"frueherNichtMoeglich"|"zuSpaet"|"nachTrain", ms, ags, erstesAG, n|nachTrain,
  * nachGeplant, anker: {arrivalMs, unterwegs, imPlan, von, spieler}, laufende, fremd, ohneAbschick}.
  */
@@ -3829,6 +3832,10 @@ function agsAngleichen(items, opt) {
   const gap = opt.gapMs != null ? opt.gapMs : 200, ab = (opt.now != null ? opt.now : Date.now()) + 60000;
   const world = opt.world || WORLD_DEFAULT;
   const mitUeb = new Set(opt.mitUebersicht || []);
+  // Stand der Übersicht je Spieler (Dennis 04.12.2026 02:13/02:14): eine Off, deren Abschickzeit danach liegt, ist nicht
+  // „fehlend“, sondern kommt noch; sie zählt wie geplant, sonst zog der Train vor sie und sie landete danach
+  const standJe = opt.standJe instanceof Map ? opt.standJe : new Map(Object.entries(opt.standJe || {}));
+  const kommtNoch = o => o.sendMs != null && standJe.has(o.spieler) && o.sendMs > standJe.get(o.spieler) - 60000;
   const lauf = new Map();
   (opt.laufend || []).forEach(b => {
     if (!b || !b.nach || !b.von || !(b.arrivalMs > 0)) return;
@@ -3841,7 +3848,7 @@ function agsAngleichen(items, opt) {
   const out = [];
   agZiele(items).forEach(z => {
     const fremd = lauf.get(z.t.x * 1000 + z.t.y) || [];
-    const alle = z.offs.map(o => ({arrivalMs: ankunftIst(o), unterwegs: o.gesendet != null, geplant: o.gesendet == null && mitUeb.has(o.spieler), it: o}))
+    const alle = z.offs.map(o => ({arrivalMs: ankunftIst(o), unterwegs: o.gesendet != null, geplant: o.gesendet == null && mitUeb.has(o.spieler) && !kommtNoch(o), it: o}))
       .concat(fremd.map(f => ({arrivalMs: f.arrivalMs, unterwegs: true, f})));
     if (!alle.length) return;
     // läuft schon etwas auf das Ziel, zählen nicht abgeschickte Offs von Spielern mit Übersicht nicht; sonst alles wie geplant
