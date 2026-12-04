@@ -385,7 +385,7 @@ function exportBox(auswahl, meta) {
       const b = el("button", "tw", t + " (" + its.length + ")");
       b.type = "button"; b.disabled = !its.length;
       b.addEventListener("click", () => kopieren(text(its), b, its.length));
-      const d = el("button", "tw", "⤓"); d.type = "button"; d.disabled = !its.length; d.title = "als Datei herunterladen";
+      const d = el("button", "tw", "Datei"); d.type = "button"; d.disabled = !its.length; d.title = "als Datei herunterladen";
       d.addEventListener("click", () => herunterladen(text(its), name + (S.expFmt === "wb" ? ".txt" : ".json"), S.expFmt === "wb" ? "text/plain" : "application/json"));
       z.append(b, d);
     });
@@ -757,7 +757,7 @@ function zeitenBox(its) {
   r0.append(el("span", "ap-note", "AG-Train landet"), hinter, el("span", "ap-note", "ms hinter der letzten Off (liegt er schon bis 1 s dahinter, bleibt er)"));
   box.append(r0);
   const r2 = el("div", "ap-row");
-  [["angleichen", "AGs an abgeschickte Offs angleichen"], ["staffeln", "Offs staffeln"], ["sekunde", "Offs auf die Sekunde"], ["zurueck", "↺ Zeiten wie eingelesen"]].forEach(([w, t]) => {
+  [["angleichen", "AGs an abgeschickte Offs angleichen"], ["staffeln", "Offs staffeln"], ["sekunde", "Offs auf die Sekunde"], ["zurueck", "Zurücksetzen: Zeiten wie eingelesen"]].forEach(([w, t]) => {
     const b = el("button", "tw", t); b.type = "button";
     if (w === "zurueck") b.disabled = !Object.keys(S.zeiten).length;
     if (w !== "zurueck") b.disabled = !agZiele.size;
@@ -864,7 +864,7 @@ function begleitBox(its) {
   const r1 = el("div", "ap-row");
   r1.append(el("span", "ap-note", "Schwert mindestens"), zahl("sword", "Schwertkämpfer je AG mindestens"), el("span", "ap-note", "Axt mindestens"), zahl("axe", "Axtkämpfer je AG mindestens"),
     el("span", "ap-note", "LKav mindestens"), zahl("light", "Leichte Kavallerie je AG mindestens"));
-  [["auf", "Begleitschutz aufstocken"], ["zurueck", "↺ Begleitschutz wie eingelesen"]].forEach(([w, t]) => {
+  [["auf", "Begleitschutz aufstocken"], ["zurueck", "Zurücksetzen: Begleitschutz wie eingelesen"]].forEach(([w, t]) => {
     const b = el("button", "tw", t); b.type = "button";
     b.disabled = w === "zurueck" ? !Object.keys(S.begleit).length : !ags.length;
     b.addEventListener("click", () => begleitAendern(w));
@@ -1128,7 +1128,7 @@ function zeigenFake() {
     if (!namen.some(n => parseInt(sp(n).soll, 10) > 0)) { meld.textContent = "Bei mindestens einem Spieler „Fakes insgesamt“ eintragen."; meld.className = "ap-warn"; return; }
     S.aktiv = true; speichern(); rechnen();
   });
-  const zurueck = el("button", "tw", "↺ ohne neue Fakes"); zurueck.type = "button"; zurueck.disabled = !NEU;
+  const zurueck = el("button", "tw", "Zurücksetzen: ohne neue Fakes"); zurueck.type = "button"; zurueck.disabled = !NEU;
   zurueck.addEventListener("click", () => { S.aktiv = false; NEU = null; speichern(); zeigenFake(); });
   const wuerfel = el("button", "tw", "Neu würfeln"); wuerfel.type = "button"; wuerfel.disabled = !NEU || !!NEU.fehler;
   wuerfel.title = "Gleichwertige Verteilung neu auslosen";
