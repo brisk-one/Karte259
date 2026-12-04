@@ -3828,9 +3828,10 @@ function laufArt(units, pop) {
  * mit der geplanten Zeit. Anker = späteste Ankunft dieser Offs. Alle noch nicht abgeschickten AGs verschieben sich gemeinsam
  * (Abstände und Laufzeiten bleiben), erstes AG gapMs hinter den Anker; früher nur, wenn alle noch nach now + 1 min loskönnen;
  * liegt der Train schon höchstens 1 s dahinter, bleibt er. Mit opt.standJe (Spieler → Stand seiner Übersicht in ms, 04.12.2026)
- * zählen Offs, deren Abschickzeit nach dem Stand liegt, wie geplant (kommen noch). opt {now, gapMs, laufend, mitUebersicht,
+ * zählen Offs, deren Abschickzeit nach dem Stand liegt, wie geplant (kommen noch). Angeglichen wird nur, wo die laut Plan zuletzt
+ * ankommende Off des Plans schon läuft (04.12.2026 02:27), sonst art "wartet" (Train bleibt). opt {now, gapMs, laufend, mitUebersicht,
  * standJe, world, pop}.
- * Ergebnis je Ziel {t, art: "spaeter"|"frueher"|"frueherNichtMoeglich"|"zuSpaet"|"nachTrain", ms, ags, erstesAG, n|nachTrain,
+ * Ergebnis je Ziel {t, art: "spaeter"|"frueher"|"frueherNichtMoeglich"|"zuSpaet"|"nachTrain"|"wartet", ms, ags, erstesAG, n|nachTrain, letzte,
  * nachGeplant, anker: {arrivalMs, unterwegs, imPlan, von, spieler}, laufende, fremd, ohneAbschick}.
  */
 function agsAngleichen(items, opt) {
@@ -3868,6 +3869,23 @@ function agsAngleichen(items, opt) {
     const fest = z.ags.filter(x => x.gesendet != null);
     const nach = T => alle.filter(o => o !== a && o.arrivalMs > T);
     const danach = T => { const l = nach(T); return {nachTrain: l.length, nachGeplant: l.filter(o => o.geplant).length}; };
+    // Nur angleichen, wo laut Plan die letzte Off schon läuft (Dennis 04.12.2026 02:27): sonst bleibt der Train, bis sie
+    // läuft; laufende Offs, die schon nach dem Train landen, stehen im Hinweis. Ausnahme wie bisher (14.11.2026 03:25): fehlt
+    // sie in der Übersicht ihres Spielers, obwohl ihre Abschickzeit vorbei ist, kommt sie nicht mehr; dann zählt, was läuft
+    const letzte = z.offs.length ? z.offs.reduce((b, o) => (o.arrivalMs > b.arrivalMs ? o : b), z.offs[0]) : null;
+    if (letzte && letzte.gesendet == null && offen.length && (kommtNoch(letzte) || !mitUeb.has(letzte.spieler))) {
+      // liegt der Train vor dieser Off (etwa vom Stand vor 04.12.2026 02:30 zu früh verschoben), rückt er wieder dahinter
+      if (offen[0].arrivalMs <= letzte.arrivalMs) {
+        const d = letzte.arrivalMs + gap - offen[0].arrivalMs;
+        offen.forEach(x => verschieben(x, x.arrivalMs + d));
+        out.push(Object.assign({}, info, {t: z.t, art: "spaeter", ms: d, ags: offen.length, erstesAG: offen[0], hinterGeplante: true,
+          anker: {arrivalMs: letzte.arrivalMs, unterwegs: false, imPlan: true, von: letzte.v, spieler: letzte.spieler}}, danach(offen[0].arrivalMs)));
+        return;
+      }
+      const nachT = alle.filter(o => o.unterwegs && o.arrivalMs > offen[0].arrivalMs).length;
+      out.push(Object.assign({t: z.t, art: "wartet", letzte: {von: letzte.v, arrivalMs: letzte.arrivalMs, sendMs: letzte.sendMs, spieler: letzte.spieler}, nachTrain: nachT, nachGeplant: 0}, info));
+      return;
+    }
     if (!offen.length) {
       if (fest.some(x => x.gesendet <= anker)) out.push(Object.assign({t: z.t, art: "zuSpaet", text: "AG schon unterwegs und kommt vor der letzten Off an"}, info));
       return;

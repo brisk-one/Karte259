@@ -746,7 +746,7 @@ function zeitenBox(its) {
   const box = el("div", "au-box");
   const agZiele = new Set(its.filter(x => x.art === "ag" && x.t).map(x => x.t.id));
   box.append(el("h3", null, "Zeiten anpassen"),
-    el("p", "ap-note", "„AGs angleichen“: Jeder AG-Train landet " + S.agHinterMs + " ms hinter der zuletzt ankommenden Off, die auf sein Ziel läuft. Was läuft, steht in den Befehlsübersichten (Abschnitt 2), mit oder ohne passenden Befehl im Plan: Offs ab 1000 BH Off-Truppen, ohne gelesene Truppenzahlen auch, Fakes und AGs nicht. Offs aus dem Plan, die in der eingefügten Übersicht ihres Spielers fehlen, gelten als noch nicht abgeschickt und zählen nur, solange auf das Ziel noch nichts läuft; landen sie nach dem Train, stehen sie unten. Offs von Spielern ohne Übersicht zählen mit der geplanten Zeit. Das passiert beim Einfügen einer Befehlsübersicht automatisch. „Offs staffeln“: Auf jedes AG-Ziel landet nur die Off, die als letzte abgeschickt wird, in der Sekunde des AG-Trains, die anderen zufällig " +
+    el("p", "ap-note", "„AGs angleichen“: Jeder AG-Train landet " + S.agHinterMs + " ms hinter der zuletzt ankommenden Off, die auf sein Ziel läuft, aber nur dort, wo die laut Plan letzte Off schon läuft; sonst bleibt er, bis sie läuft (Dennis 04.12.2026). Was läuft, steht in den Befehlsübersichten (Abschnitt 2), mit oder ohne passenden Befehl im Plan: Offs ab 1000 BH Off-Truppen, ohne gelesene Truppenzahlen auch, Fakes und AGs nicht. Offs aus dem Plan, die in der eingefügten Übersicht ihres Spielers fehlen, gelten als noch nicht abgeschickt und zählen nur, solange auf das Ziel noch nichts läuft; landen sie nach dem Train, stehen sie unten. Offs von Spielern ohne Übersicht zählen mit der geplanten Zeit. Das passiert beim Einfügen einer Befehlsübersicht automatisch. „Offs staffeln“: Auf jedes AG-Ziel landet nur die Off, die als letzte abgeschickt wird, in der Sekunde des AG-Trains, die anderen zufällig " +
       S.staffel.min + " bis " + S.staffel.max + " Minuten vorher (untereinander mehr Rammen zuerst), nie im Nachtbonus. „Offs auf die Sekunde“: alle Offs wieder direkt vor dem Train, je 200 ms. Unverändert bleiben Befehle, die schon unterwegs sind oder dafür vor jetzt plus einer Minute losmüssten, und der Mindestabstand zwischen den Abschickzeiten eines Spielers. Einzelne Ankunftszeiten lassen sich unten in den Tabellen von Hand ändern (Feld in der Spalte Ankunft, Enter übernimmt, Esc verwirft); die Knöpfe hier rechnen von den aktuellen Zeiten aus."));
   const zahl = (k, lab) => eingabe("n", S.staffel[k], v => { const n = parseFloat(String(v).replace(",", ".")); if (!isNaN(n)) S.staffel[k] = Math.min(60, Math.max(0, n)); if (S.staffel.max < S.staffel.min) S.staffel.max = S.staffel.min; speichern(); spaeter(zeigenKern); }, {type: "number", min: 0, max: 60, "data-k": "staffel:" + k, title: lab});
   const r1 = el("div", "ap-row");
@@ -780,14 +780,15 @@ function zeitenBox(its) {
       // Dennis 14.11.2026 02:27: „alle liegen schon richtig“ stand da, obwohl keine abgeschickte Off erkannt war
       if (!l.unterwegs) ul.append(el("li", "warn", um + "keine abgeschickte Off erkannt: In Abschnitt 2 ist weder ein Befehl einem Befehl des Plans zugeordnet noch läuft laut Befehlsübersicht eine Off auf ein AG-Ziel (Meldungen dort je Spieler). Ohne abgeschickte Offs richten sich die AG-Trains nach den geplanten Zeiten, angeglichen wurde nichts."));
       else {
-        if (!a.liste.some(x => x.art !== "nachTrain")) ul.append(el("li", null, um + "alle AG-Trains liegen schon direkt hinter der zuletzt ankommenden Off, die auf ihr Ziel läuft."));
+        if (!a.liste.some(x => x.art !== "nachTrain" && x.art !== "wartet")) ul.append(el("li", null, um + "kein AG-Train verschoben: wo die laut Plan letzte Off schon läuft, liegt der Train schon direkt hinter der zuletzt ankommenden Off."));
         if (l.fremd) ul.append(el("li", null, um + plural(l.fremd, "laufende Off", "laufende Offs") + " aus den Befehlsübersichten ohne Befehl im Plan " + (l.fremd === 1 ? "zählt" : "zählen") + " auf " + (l.fremd === 1 ? "ihrem AG-Ziel" : "ihren AG-Zielen") + " mit."));
-        if (l.mitOff < l.agZiele) ul.append(el("li", null, um + "auf " + (l.agZiele - l.mitOff) + " von " + plural(l.agZiele, "AG-Ziel", "AG-Zielen") + " ist laut Befehlsübersicht noch keine Off unterwegs; dort richtet sich der Train nach der geplanten Ankunft der letzten Off."));
+        if (l.mitOff < l.agZiele) ul.append(el("li", null, um + "auf " + (l.agZiele - l.mitOff) + " von " + plural(l.agZiele, "AG-Ziel", "AG-Zielen") + " ist laut Befehlsübersicht noch keine Off unterwegs; dort bleibt der Train wie geplant."));
       }
       // Anker mit Herkunft, Stand und Ankunft, damit sich die Rechnung gegen die Befehlsübersicht prüfen lässt
       const off = x => "der zuletzt ankommenden Off (" + (x.anker.von ? "aus " + koord(x.anker.von) + ", " : "") +
         (x.anker.unterwegs ? (x.anker.imPlan ? "unterwegs" : "läuft, nicht im Plan") : "geplant") + ", Ankunft " + zeitKurz(x.anker.arrivalMs, true) + ")";
-      const mit = x => "jetzt direkt hinter " + off(x) + ".";
+      const mit = x => x.hinterGeplante ? "wieder direkt hinter der laut Plan letzten Off (" + (x.anker.von ? "aus " + koord(x.anker.von) + ", " : "") + "noch nicht abgeschickt, Ankunft " +
+        zeitKurz(x.anker.arrivalMs, true) + "); nach ihrem Abschick Befehlsübersicht neu einfügen." : "jetzt direkt hinter " + off(x) + ".";
       const danach = x => {
         const n = x.nachTrain || x.n || 0, g = x.nachGeplant || 0;
         if (!n) return "";
@@ -802,7 +803,16 @@ function zeitenBox(its) {
         else if (x.art === "frueherNichtMoeglich") ul.append(el("li", "warn", um + z + "AG-Train landet " + min(x.ms) + " nach " + off(x) + "; früher abschicken geht nicht mehr, er bleibt." + danach(x)));
         else if (x.art === "zuSpaet") ul.append(el("li", "warn", um + z + "AG schon unterwegs und landet vor " + off(x) + "."));
         else if (x.art === "nachTrain") ul.append(el("li", "warn", um + z + "Train liegt schon direkt hinter " + off(x) + ";" + danach(x)));
+        // letzte Off laut Plan läuft noch nicht (Dennis 04.12.2026 02:27): Train bleibt; rot nur, wenn schon eine laufende danach landet
+        else if (x.art === "wartet" && x.nachTrain) ul.append(el("li", "warn", um + z + "Train bleibt, bis die laut Plan letzte Off läuft (aus " + koord(x.letzte.von) + ", Abschick " + zeitKurz(x.letzte.sendMs) +
+          "); " + plural(x.nachTrain, "laufende Off landet", "laufende Offs landen") + " schon nach dem Train: Off früher abschicken oder nach ihrem Abschick neu angleichen."));
       });
+      const warten = a.liste.filter(x => x.art === "wartet");
+      if (warten.length) {
+        const n = warten.slice().sort((p, q) => p.letzte.sendMs - q.letzte.sendMs)[0];
+        ul.append(el("li", null, um + "auf " + plural(warten.length, "AG-Ziel", "AG-Zielen") + " läuft die laut Plan letzte Off noch nicht; dort bleibt der Train, bis sie läuft " +
+          "(danach Befehlsübersicht neu einfügen). Die nächste geht " + zeitKurz(n.letzte.sendMs) + " los (aus " + koord(n.letzte.von) + " auf " + koord(n.t) + ")."));
+      }
     } else ul.append(el("li", null, um + (a.offs ? plural(a.offs, "Off", "Offs") + " auf " + plural(a.ziele, "Ziel", "Zielen") + (a.art === "staffeln" ? " gestaffelt." : " wieder direkt vor den Train gelegt.") : "nichts zu ändern (Offs schon so, unterwegs oder zu knapp vor jetzt).")));
     box.append(ul);
     if (a.geaendert.length) {

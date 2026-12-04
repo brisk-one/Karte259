@@ -1663,12 +1663,18 @@ test("AGs an die zuletzt ankommende laufende Off angleichen: später immer, frü
   assert.deepEqual(s.ags.map(a => a.arrivalMs - s.ags[0].arrivalMs), abst);
   assert.deepEqual(s.ags.map(a => a.arrivalMs - a.sendMs), lauf);
   assert.deepEqual([r[0].anker.imPlan, r[0].anker.unterwegs, r[0].nachTrain], [true, true, 0]);
-  // eine früher abgeschickte Off kommt später als der Train: maßgeblich ist die Ankunft, der Train rückt dahinter
-  // (bis 14.11. 03:25 blieb er bei der zuletzt abgeschickten)
+  // eine andere als die laut Plan letzte Off läuft und kommt später als der Train: seit 04.12.2026 02:27 bleibt der Train,
+  // bis die letzte Off läuft (Hinweis: eine laufende landet danach); läuft auch sie, rückt er hinter die zuletzt ankommende
   const s1 = staffelSzenario();
   K.befehleAbgleichen(s1.items, [{von: {x: 505, y: 498}, nach: {x: 520, y: 520}, arrivalMs: s1.T0 + 9 * 60000, units: s1.offs[1].units}]);
+  const vor1 = s1.ags.map(a => a.arrivalMs);
   const r1 = K.agsAngleichen(s1.items, {now: jetzt});
-  assert.deepEqual([r1[0].art, s1.ags[0].arrivalMs], ["spaeter", s1.T0 + 9 * 60000 + 200]);
+  assert.deepEqual([r1[0].art, r1[0].nachTrain, r1[0].letzte.von], ["wartet", 1, s1.offs[2].v]);
+  assert.deepEqual(s1.ags.map(a => a.arrivalMs), vor1, "Train bleibt");
+  K.befehleAbgleichen(s1.items, [{von: {x: 505, y: 498}, nach: {x: 520, y: 520}, arrivalMs: s1.T0 + 9 * 60000, units: s1.offs[1].units},
+    {von: {x: 510, y: 503}, nach: {x: 520, y: 520}, arrivalMs: s1.T0 + 400, units: s1.offs[2].units}]);
+  const r1b = K.agsAngleichen(s1.items, {now: jetzt});
+  assert.deepEqual([r1b[0].art, s1.ags[0].arrivalMs], ["spaeter", s1.T0 + 9 * 60000 + 200]);
   // die laufende Off kommt früher als geplant; die anderen Offs des Spielers fehlen in seiner Übersicht, gelten also als nicht
   // abgeschickt: AGs rücken nach vorn, die geplanten Offs stehen im Hinweis
   const s2 = staffelSzenario();
@@ -1699,14 +1705,24 @@ test("AGs an die zuletzt ankommende laufende Off angleichen: später immer, frü
   const r3 = K.agsAngleichen(s3.items, {now: s3.ags[0].sendMs - 30000, mitUebersicht: ["A"]});
   assert.equal(r3[0].art, "frueherNichtMoeglich");
   assert.deepEqual(s3.ags.map(a => a.arrivalMs), vorher);
-  // schon direkt dahinter: nichts zu tun, auch mit Übersicht, in der noch nichts läuft (dann zählt der Plan)
-  assert.deepEqual(K.agsAngleichen(staffelSzenario().items, {now: jetzt}), []);
+  // nichts läuft: der Train bleibt (letzte Off läuft noch nicht), ohne Übersicht und mit Übersicht, deren Stand vor ihrer
+  // Abschickzeit liegt; nur mit Übersicht ohne Stand (sie fehlt dann) zählt der Plan wie bisher
+  const wartet = r => r.map(x => x.art);
+  assert.deepEqual(wartet(K.agsAngleichen(staffelSzenario().items, {now: jetzt})), ["wartet"]);
+  assert.deepEqual(wartet(K.agsAngleichen(staffelSzenario().items, {now: jetzt, mitUebersicht: ["A"], standJe: {A: jetzt}})), ["wartet"]);
   assert.deepEqual(K.agsAngleichen(staffelSzenario().items, {now: jetzt, mitUebersicht: ["A"]}), []);
-  // nichts läuft, Train 30 min nach den Offs geplant: rückt an die zuletzt ankommende Off des Plans
+  // Train 30 min nach den Offs geplant, nichts läuft: bleibt jetzt, bis die letzte Off läuft (bis 04.12.2026: rückte vor)
   const s5 = staffelSzenario();
   s5.ags.forEach(a => { a.arrivalMs += 1800000; a.sendMs += 1800000; });
-  const r5 = K.agsAngleichen(s5.items, {now: jetzt, mitUebersicht: ["A"]});
-  assert.deepEqual([r5[0].art, s5.ags[0].arrivalMs, r5[0].anker.unterwegs], ["frueher", s5.T0 + 400 + 200, false]);
+  const vor5 = s5.ags.map(a => a.arrivalMs);
+  const r5 = K.agsAngleichen(s5.items, {now: jetzt, mitUebersicht: ["A"], standJe: {A: jetzt}});
+  assert.deepEqual([r5[0].art, s5.ags.map(a => a.arrivalMs)], ["wartet", vor5]);
+  // Train liegt vor der geplanten letzten Off, die noch nicht läuft (alter Stand hatte ihn verschoben): wieder dahinter
+  const s6 = staffelSzenario();
+  K.befehleAbgleichen(s6.items, [{von: {x: 500, y: 500}, nach: {x: 520, y: 520}, arrivalMs: s6.T0 - 600000, units: s6.offs[0].units}]);
+  s6.ags.forEach(a => { a.arrivalMs -= 600000; a.sendMs -= 600000; });
+  const r6 = K.agsAngleichen(s6.items, {now: jetzt, mitUebersicht: ["A"], standJe: {A: jetzt}, gapMs: 100});
+  assert.deepEqual([r6[0].art, r6[0].hinterGeplante, s6.ags[0].arrivalMs], ["spaeter", true, s6.offs[2].arrivalMs + 100]);
 });
 
 test("AGs angleichen mit laufenden Offs ohne Plan-Befehl (Dennis 14.11.2026 02:38 und 03:25): zuletzt ankommende zählt; Fakes und AGs nicht", () => {
@@ -1714,38 +1730,49 @@ test("AGs angleichen mit laufenden Offs ohne Plan-Befehl (Dennis 14.11.2026 02:3
   const OFF = u({axe: 6000, light: 2500, ram: 250});
   const ziel = {x: 520, y: 520};
   const lauf = (von, ank, units) => ({von, nach: ziel, arrivalMs: ank, units});
-  // kommt 10 min nach dem Plan an, nicht im Plan → Train dahinter
+  // kommt 10 min nach dem Plan an, nicht im Plan → Train dahinter, sobald die letzte Off des Plans läuft (04.12.2026 02:27;
+  // vorher wartet er und meldet die laufende Off nach dem Train)
   const s = staffelSzenario(), jetzt = Math.min(...s.items.map(i => i.sendMs)) - 3600000;
   const abst = s.ags.map(a => a.arrivalMs - s.ags[0].arrivalMs);
+  const sw = staffelSzenario();
+  const rsw = K.agsAngleichen(sw.items, {now: jetzt, world: sw.w, laufend: [lauf({x: 515, y: 515}, sw.T0 + 600000, OFF)]});
+  assert.deepEqual([rsw[0].art, rsw[0].nachTrain], ["wartet", 1]);
+  const laeuftLetzte = x => K.befehleAbgleichen(x.items, [{von: x.offs[2].v, nach: ziel, arrivalMs: x.offs[2].arrivalMs, units: x.offs[2].units}]);
+  laeuftLetzte(s);
   const r = K.agsAngleichen(s.items, {now: jetzt, world: s.w, laufend: [lauf({x: 515, y: 515}, s.T0 + 600000, OFF)]});
   assert.equal(r.length, 1);
   assert.equal(r[0].art, "spaeter");
   assert.equal(s.ags[0].arrivalMs, s.T0 + 600000 + 200);
   assert.deepEqual(s.ags.map(a => a.arrivalMs - s.ags[0].arrivalMs), abst, "Train bleibt in sich gleich");
-  assert.deepEqual([r[0].anker.imPlan, r[0].anker.unterwegs, r[0].anker.von, r[0].fremd, r[0].laufende], [false, true, {x: 515, y: 515}, 1, 1]);
+  assert.deepEqual([r[0].anker.imPlan, r[0].anker.unterwegs, r[0].anker.von, r[0].fremd, r[0].laufende], [false, true, {x: 515, y: 515}, 1, 2]);
   // weit weg, also früher abgeschickt, kommt aber zuletzt an: Train dahinter
   const w = staffelSzenario();
+  laeuftLetzte(w);
   const rw = K.agsAngleichen(w.items, {now: jetzt, world: w.w, laufend: [lauf({x: 400, y: 400}, w.T0 + 300000, OFF)]});
   assert.deepEqual([rw[0].art, w.ags[0].arrivalMs, rw[0].anker.imPlan], ["spaeter", w.T0 + 300000 + 200, false]);
   // dieselbe Zeit als Fake (1 Katapult) oder als AG: zählt nicht
   for (const units of [u({catapult: 1, spy: 1}), u({snob: 1, axe: 50})]) {
     const f = staffelSzenario();
+    laeuftLetzte(f);
     assert.deepEqual(K.agsAngleichen(f.items, {now: jetzt, world: f.w, laufend: [lauf({x: 515, y: 515}, f.T0 + 600000, units)]}), []);
   }
   // ohne Truppenzahlen: zählt vorsichtshalber als Off
   const o = staffelSzenario();
+  laeuftLetzte(o);
   assert.equal(K.agsAngleichen(o.items, {now: jetzt, world: o.w, laufend: [lauf({x: 515, y: 515}, o.T0 + 600000, u({}))]})[0].art, "spaeter");
   // auf ein anderes Ziel: keine Wirkung
   const a = staffelSzenario();
+  laeuftLetzte(a);
   assert.deepEqual(K.agsAngleichen(a.items, {now: jetzt, world: a.w, laufend: [{von: {x: 515, y: 515}, nach: {x: 1, y: 1}, arrivalMs: a.T0 + 600000, units: OFF}]}), []);
   // Dennis' Fall: die Offs des Plans fehlen in der Übersicht des Spielers (aus anderen Dörfern geschickt), die laufende Off
   // kommt 20 min vor dem Train: Train rückt an sie, die Plan-Offs stehen im Hinweis
   const d = staffelSzenario();
   const rd = K.agsAngleichen(d.items, {now: jetzt, world: d.w, mitUebersicht: ["A"], laufend: [lauf({x: 400, y: 400}, d.T0 - 1200000, OFF)]});
   assert.deepEqual([rd[0].art, d.ags[0].arrivalMs, rd[0].nachTrain, rd[0].nachGeplant, rd[0].ohneAbschick], ["frueher", d.T0 - 1200000 + 200, 3, 3, 3]);
-  // ohne Übersicht des Spielers zählen seine Plan-Offs: Train bleibt bei ihnen, Hinweis gibt es keinen (die laufende landet davor)
-  const e = staffelSzenario();
-  assert.deepEqual(K.agsAngleichen(e.items, {now: jetzt, world: e.w, laufend: [lauf({x: 400, y: 400}, e.T0 - 1200000, OFF)]}), []);
+  // ohne Übersicht des Spielers läuft seine letzte Off laut Plan nicht: Train bleibt, kein Hinweis auf Offs danach
+  const e = staffelSzenario(), vorE = e.ags.map(x => x.arrivalMs);
+  const re = K.agsAngleichen(e.items, {now: jetzt, world: e.w, laufend: [lauf({x: 400, y: 400}, e.T0 - 1200000, OFF)]});
+  assert.deepEqual([re[0].art, re[0].nachTrain, e.ags.map(x => x.arrivalMs)], ["wartet", 0, vorE]);
   // AG-Ziel ganz ohne Offs im Plan: nur die laufende zählt
   const n = staffelSzenario();
   const nur = n.items.filter(i => i.art === "ag");
