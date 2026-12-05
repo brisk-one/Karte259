@@ -2244,6 +2244,32 @@ test("Clean-Offs aus Nachbardörfern gehen aufs selbe Ziel (Dennis 05.12.2026 02
   }
 });
 
+test("Wallbrecher als einzige Off vor dem AG landet zuletzt (Dennis 05.12.2026 03:46, 1a)", () => {
+  // die weite Off hat 60 Rammen mehr (Wallbrecher) und ist die einzige, die vor dem AG losgeht; bisher landete sie zuerst und
+  // die nahe zuletzt, die erst nach dem AG losging
+  const offs = [[1, 640, 600, {units: truppen({axe: 6000, light: 3000, ram: 320, catapult: 50, spy: 100})}],
+                [2, 606, 600, {units: truppen({axe: 6000, light: 3000, ram: 260, catapult: 50, spy: 100})}]];
+  for (const sb of [true, false]) {
+    const inp = langEingabe({staffel_buendeln: sb}, offs, [[950, 600, 600]], [[960, 612, 600]]), r = K.plan(inp);
+    assert.deepEqual(K.pruefePlan(r, inp), []);
+    const clean = r.items.filter(i => i.kind === "clean").sort((a, b) => a.arrivalMs - b.arrivalMs);
+    assert.equal(clean.length, 2);
+    const agSend = Math.min(...r.items.filter(i => i.kind === "ag").map(i => i.sendMs));
+    assert.equal(clean[1].v.id, 1, (sb ? "gebündelt" : "wie bisher") + ": der Wallbrecher landet zuletzt");
+    assert.ok(clean[1].sendMs <= agSend - 60000, "und geht vor dem AG los");
+    const vorher = clean[1].arrivalMs - clean[0].arrivalMs;
+    assert.ok(vorher >= 60000 - 1000 && vorher <= 16 * 60000, "die andere landet 1 bis 15 min vorher: " + Math.round(vorher / 1000) + " s");
+  }
+  // gibt es eine andere Off vor dem AG, bleibt der Wallbrecher vorn
+  const drei = offs.concat([[3, 641, 600, {units: truppen({axe: 6000, light: 3000, ram: 260, catapult: 50, spy: 100})}]]);
+  const i3 = langEingabe({clean_per_target: 3}, drei, [[950, 600, 600]], [[960, 612, 600]]), r3 = K.plan(i3);
+  assert.deepEqual(K.pruefePlan(r3, i3), []);
+  const c3 = r3.items.filter(i => i.kind === "clean").sort((a, b) => a.arrivalMs - b.arrivalMs);
+  assert.equal(c3.length, 3);
+  assert.notEqual(c3[2].v.id, 1, "Wallbrecher nicht zuletzt, wenn eine andere Off vor dem AG losgeht");
+  assert.ok(c3[2].sendMs <= Math.min(...r3.items.filter(i => i.kind === "ag").map(i => i.sendMs)) - 60000);
+});
+
 test("Wallbrecher-Prüfung mit Truppen unterwegs: zählt die Rammen, mit denen die Off losgeht (05.12.2026)", () => {
   // die nahe Off ist gerade unterwegs (zu Hause 0 Rammen), kommt aber vor ihrer Abschickzeit zurück; bisher galt die weite Off
   // deshalb als Wallbrecher (260 gegen 0 Rammen) und durfte nicht zuletzt ankommen, die letzte ging erst nach dem AG los

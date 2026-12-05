@@ -118,6 +118,9 @@ const LANG_BASIS_S = 100 * 3600;
 const BUENDEL_ZIEL_MIN = 120, BUENDEL_ZIEL_MAX = 100000;
 // beim Tauschen für weniger Sitzungen („Stark bündeln“): je Minute Laufzeitunterschied über der Staffelspanne (eine Sitzung: 240)
 const BUENDEL_TAUSCH_MIN = 2;
+// Wallbrecher als einzige Off vor dem AG (Dennis 05.12.2026 03:46, 1a: er landet dann zuletzt, die anderen Offs treffen den vollen
+// Wall): beim Tauschen etwa so teuer wie 3 Stunden Laufzeitunterschied je Ziel
+const WALL_LETZTE = 20000;
 // Clean-Off vor dem ersten AG abschicken, wenn es irgendwie geht (Dennis 12.11.2026 22:00): über Abschickzeitraum und
 // Laufzeit-Richtwert (bis dahin 100000, darunter). Seit 03.12.2026 17:14 (Dennis: „Off vor AG ist sehr unwichtig“) in
 // Standard und Nachtruhe nur noch hinter den Abschickzeiträumen (OFF_ZUERST_NACH), über dem Laufzeit-Richtwert; und es
@@ -1053,7 +1056,8 @@ function planKern(input) {
       je.forEach(([x, y]) => { spanneS += y - x; });
       return {k, andere, v, spanneS};
     };
-    // ein Wallbrecher landet vor jeder Off mit WALL_RAMMEN weniger Rammen, also nie in der Train-Sekunde vor ihnen
+    // ein Wallbrecher landet vor jeder Off mit WALL_RAMMEN weniger Rammen, also nie in der Train-Sekunde vor ihnen (außer er ist
+    // die einzige Off, die vor dem AG losgeht, siehe unten)
     const darfK = k => !offs.some((o, i) => i !== k && rammen(offs[k]) >= rammen(o) + WALL_RAMMEN);
     // Die Off der Train-Sekunde geht vor dem ersten AG des Ziels los (mindestens VOR_AG_MS), damit sich die AGs hinter sie timen
     // lassen (Dennis 05.12.2026 02:07: „AGs orientierten sich an einer Off, die erst nach den AGs abgeschickt wird“). Gibt es
@@ -1062,7 +1066,10 @@ function planKern(input) {
     try { tr = trains.get(t.id) || []; } catch (e) { tr = []; }
     const agRel = tr.length ? Math.min(...tr.map(g => offsetErstesAG(n) - travelS(world, "snob", dist(g.v, t)) * 1000)) : Infinity;
     const vorAG = k => (n - 1) * cfg.gap_clean_ms - L[k] <= agRel - VOR_AG_MS;
-    const alleK = offs.map((o, k) => k).filter(darfK), gueltig = alleK.filter(vorAG), kandK = gueltig.length ? gueltig : alleK;
+    // Geht als einzige Off ein Wallbrecher vor dem AG los, hat „letzte Off vor dem AG“ Vorrang (Dennis 05.12.2026 03:46, 1a): der
+    // Wallbrecher landet zuletzt direkt vor dem AG, die anderen Offs 1 bis 15 min vorher (sie treffen dann den vollen Wall)
+    const alle = offs.map((o, k) => k), alleK = alle.filter(darfK), gueltig = alleK.filter(vorAG), vorAlle = alle.filter(vorAG);
+    const kandK = gueltig.length ? gueltig : vorAlle.length ? vorAlle : alleK;
     const kurzK = kandK.includes(kurz) ? kurz : kandK.reduce((b, k) => (L[k] < L[b] ? k : b), kandK[0]);
     let wahl = null;
     [kurzK].concat(kandK.filter(k => k !== kurzK)).forEach(k => {
@@ -1834,8 +1841,8 @@ function planKern(input) {
     for (let i = 0; i < akt.length; i++) for (let j = i + 1; j < akt.length; j++) if (akt[i].att === akt[j].att && Math.abs(akt[i].rel - akt[j].rel) < gapSicher) return false;
     return true;
   };
-  // Geht eine Off vor dem ersten AG los, aber keine davon darf als letzte ankommen (sie sind Wallbrecher, landen also vor den
-  // anderen)? Dann orientieren sich die AGs an einer Off, die erst nach ihnen losgeht (Dennis 05.12.2026); zählt wie „Off vor AG“
+  // Geht vor dem ersten AG nur ein Wallbrecher los? Dann landet er zuletzt (Dennis 05.12.2026 03:46, 1a) und die anderen Offs
+  // treffen den vollen Wall; beim Tauschen kostet das WALL_LETZTE, damit möglichst eine andere Off vor dem AG losgeht
   const wallKonflikt = (t, liste) => {
     const n = liste.length;
     if (n < 2 || !trains.has(t.id) || !staffelVon(AZ(t))) return false;
@@ -1847,7 +1854,7 @@ function planKern(input) {
   const listeKosten = (t, liste) => {
     const vorher = cleanOffs.get(t.id);
     cleanOffs.set(t.id, liste);
-    let c = cfg.off_first && wallKonflikt(t, liste) ? R.offZuerst : 0;
+    let c = wallKonflikt(t, liste) ? WALL_LETZTE : 0;
     try { liste.forEach((o, i) => { c += offKosten(o, t, i, liste.length, true) + buendelK(o, t, i, liste); }); } finally { cleanOffs.set(t.id, vorher); }
     return c;
   };
