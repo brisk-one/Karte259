@@ -2116,3 +2116,72 @@ test("Staffel wie bisher bleibt wählbar (staffel_buendeln false), die Seite rec
   const w = [an, aus].map(K.wahlWert);
   assert.ok(w.every(Boolean), "beide bewertbar, die Seite nimmt den besseren");
 });
+
+test("AGs angleichen nimmt noch nicht abgeschickte Offs mit; geht der Train vor der letzten Off los, kommen die Offs davor (Dennis 05.12.2026 02:07)", () => {
+  const w = K.makeWorld(), T = Date.UTC(2026, 11, 6, 7, 10);           // 08:10 Berlin
+  const t = {id: 950, x: 520, y: 520, owner: 7}, u = x => Object.assign(Object.fromEntries(K.UNITS.map(n => [n, 0])), x);
+  const mk = (id, x, y, art, ank) => {
+    const v = {id, x, y, name: "D" + id}, slow = art === "ag" ? "snob" : "ram";
+    return {source: id, destination: t.id, v, t, art, fake: false, type: art === "ag" ? 11 : 8, slow, spieler: "A",
+            units: art === "ag" ? u({axe: 100, snob: 1}) : u({axe: 6000, light: 2500, ram: 250}), arrivalMs: ank, sendMs: ank - K.travelS(w, slow, K.dist(v, t)) * 1000};
+  };
+  // gestaffelt: 10 und 5 min vorher, die letzte (weit weg, geht zuerst los) direkt vor dem Train
+  const szen = nah => {
+    const o1 = mk(1, 500, 500, "off", T - 600000), o2 = mk(2, 501, 500, "off", T - 300000);
+    const o3 = nah ? mk(3, 518, 518, "off", T - 200) : mk(3, 499, 499, "off", T - 200);
+    const ag = mk(4, 512, 512, "ag", T);
+    return {o1, o2, o3, ag, items: [o1, o2, o3, ag]};
+  };
+  const jetzt = s => Math.min(...s.items.map(i => i.sendMs)) - 3600000;
+  // 1) letzte Off 2 min zu früh abgeschickt: Train 2 min früher, die beiden anderen rücken mit
+  const a = szen(false);
+  assert.ok(a.o3.sendMs < a.ag.sendMs, "die letzte geht laut Plan vor dem AG los");
+  K.befehleAbgleichen(a.items, [{von: a.o3.v, nach: t, arrivalMs: a.o3.arrivalMs - 120000, units: a.o3.units}]);
+  const vorA = [a.o1.arrivalMs, a.o2.arrivalMs];
+  const ra = K.agsAngleichen(a.items, {now: jetzt(a), mitUebersicht: ["A"], standJe: {A: jetzt(a)}, gapMs: 100});
+  assert.deepEqual([ra[0].art, ra[0].offsMit, a.ag.arrivalMs], ["frueher", 2, T - 200 - 120000 + 100]);
+  assert.deepEqual([a.o1.arrivalMs, a.o2.arrivalMs], vorA.map(x => x + (T - 200 - 120000 + 100 - T)), "Offs rücken mit");
+  assert.ok(a.o2.arrivalMs < a.ag.arrivalMs && a.o1.sendMs < a.o2.sendMs + 600000);
+  // 2) die letzte Off liegt nah und ginge erst nach dem AG los: nichts läuft → Train bleibt, sie kommt 1 min vor den Train
+  const b = szen(true);
+  assert.ok(b.o3.sendMs > b.ag.sendMs, "die letzte ginge erst nach dem AG los");
+  const rb = K.agsAngleichen(b.items, {now: jetzt(b), mitUebersicht: ["A"], standJe: {A: jetzt(b)}, gapMs: 100});
+  assert.deepEqual([rb[0].art, rb[0].agZuerst, rb[0].offsVor, b.ag.arrivalMs], ["offsVor", true, 1, T]);
+  assert.equal(b.o3.arrivalMs, Math.floor((T - 60000) / 1000) * 1000);
+  // 3) wie 2, aber die erste Off läuft schon (30 s später als geplant): Train an sie, die anderen davor
+  const c = szen(true);
+  K.befehleAbgleichen(c.items, [{von: c.o1.v, nach: t, arrivalMs: c.o1.arrivalMs + 30000, units: c.o1.units}]);
+  const lauf1 = c.o1.arrivalMs + 30000;
+  const rc = K.agsAngleichen(c.items, {now: jetzt(c), mitUebersicht: ["A"], standJe: {A: jetzt(c)}, gapMs: 100});
+  assert.deepEqual([rc[0].art, rc[0].agZuerst, c.ag.arrivalMs], ["frueher", true, lauf1 + 100]);
+  assert.ok(c.o2.arrivalMs < lauf1 && c.o3.arrivalMs < lauf1, "die noch nicht abgeschickten landen vor der laufenden Off und dem Train");
+  assert.ok(c.o2.arrivalMs !== c.o3.arrivalMs);
+  assert.equal(rc[0].offsZuSpaet, 0);
+  // 4) AG läuft schon, eine noch nicht abgeschickte Off käme danach: sie kommt davor
+  const d = szen(false);
+  K.befehleAbgleichen(d.items, [{von: d.ag.v, nach: t, arrivalMs: T - 400000, units: d.ag.units}]);
+  const rd = K.agsAngleichen(d.items, {now: jetzt(d), mitUebersicht: ["A"], standJe: {A: jetzt(d)}, gapMs: 100});
+  assert.ok(rd.some(x => x.offsVor >= 1), JSON.stringify(rd.map(x => x.art)));
+  [d.o2, d.o3].forEach(o => assert.ok(o.arrivalMs < T - 400000, "vor dem laufenden AG"));
+});
+
+test("Train-Sekunde: die zuletzt ankommende Clean-Off geht vor dem ersten AG los (Dennis 05.12.2026 02:07)", () => {
+  // eine Off weit weg (geht nachts los), eine nah (ginge erst nach dem AG los); bisher landete die nahe in der Train-Sekunde
+  const w = K.makeWorld(), t = {id: 950, x: 600, y: 600, owner: 900};
+  const v = (id, x, y) => ({id, name: "D" + id, x, y, pts: 10000, units: truppen({axe: 6000, light: 3000, ram: 280, catapult: 50, spy: 100}), nobles: 0});
+  const ag = {id: 960, name: "AG", x: 612, y: 600, pts: 10000, units: Object.assign(DEFF(4), {snob: 4}), nobles: 4};
+  for (const sb of [true, false]) {
+    const inp = {world: w, cfg: {seed: 3, clean_per_target: 2, uebrige_auf_ag: "aus", max_lauf_ag_h: 0, ohne_fakes: true, fakes_per_village: 0, staffel_buendeln: sb},
+      attackers: [{id: 101, name: "A", points: 300000, villages: [v(1, 640, 600), v(2, 604, 600), ag]}],
+      agTargets: [t], fakeTargets: [], arrival: K.parseAnkunft("05.11.2026 20:00:00:000 bis 23:00:00:000"),
+      windows: K.parseFenster("04.11.2026 00:00 bis 05.11.2026 23:00").fenster, now: Date.UTC(2026, 10, 3, 12, 0)};
+    const r = K.plan(inp);
+    assert.deepEqual(K.pruefePlan(r, inp), []);
+    const offs = r.items.filter(i => i.kind === "clean").sort((a, b) => a.arrivalMs - b.arrivalMs), ags = r.items.filter(i => i.kind === "ag");
+    assert.equal(offs.length, 2);
+    const letzte = offs[offs.length - 1], agSend = Math.min(...ags.map(a => a.sendMs));
+    assert.ok(letzte.sendMs <= agSend - 60000, (sb ? "gebündelt" : "wie bisher") + ": letzte Off " + K.fmtZeit(letzte.sendMs) + " vor dem AG " + K.fmtZeit(agSend));
+    assert.equal(letzte.v.id, 1, "die weit entfernte landet in der Train-Sekunde");
+    assert.ok(offs[0].arrivalMs < letzte.arrivalMs - 30000, "die nahe landet vorher");
+  }
+});
