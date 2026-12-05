@@ -82,6 +82,9 @@ const CFG_DEFAULT = {
   lauf_ag_art: "fest",        // "fest": AG-Trains nie länger (Dennis 12.11.2026: Obergrenze); "richtwert": nur wenn nötig (2.2a)
   clean_eigene: "vorrang",    // Clean-Offs vom Spieler des Trains vor kurzen Sitzungen (Dennis 12.11.2026), "nachrang": danach,
                               // "stark": sehr hoch, wie „eigene AG-Ziele stark“ für alle (Dennis 13.11.2026 00:52)
+  clean_lauf: "lang",         // Clean-Offs der AG-Ziele: "lang" lange Laufzeit zuerst und Offs eines Spielers mit ähnlicher Laufzeit
+                              // aufs selbe Ziel (Dennis 05.12.2026 02:59); "kurz": kurze Laufzeit zuerst wie bis dahin. Rangfolge
+                              // „laufzeit“ (bis 03.12.) immer "kurz"
   extra_fakes: false,         // zusätzliche Fakeziele aus dem Stamm der Zielspieler
   extra_fakes_per_village: 1, // Fakes je Zieldorf für diese Stammesmitglieder, nachrangig zu den Pflicht- und weiteren Fakezielen (Dennis 10.11.2026)
   fakes_max_je_dorf: 4,       // höchstens so viele Fakes aus einem eigenen Dorf (Dennis 10.11.2026 00:52)
@@ -106,6 +109,15 @@ const VORLAUF_TOL_MS = 60 * 60000;          // Fake-Vorlauf: frühe Sitzung höc
 const FRUEH_ANTEIL = 0.25;                  // Fake-Vorlauf: etwa so viele der Fakes eines Angreifers in die frühe Sitzung
 const FRUEH_BONUS_S = 72000;                // dafür bei der Wahl ein Vorteil von 20 h Rammenlaufzeit (weite Dörfer laufen früh)
 const ZU_LANG = 150000;                     // Laufzeit über dem Richtwert: unter „innerhalb der Abschickzeiträume“
+// Clean-Offs mit langer Laufzeit zuerst (Dennis 05.12.2026 02:59: „alle Langzeit-Offs losschicken, dann ist alles geclustert,
+// und Offs mit kurzer Laufzeit bleiben flexibel an der Front“): Kosten LANG_BASIS_S minus Laufzeit statt der Laufzeit
+const LANG_BASIS_S = 100 * 3600;
+// Offs eines Spielers mit ähnlicher Laufzeit aufs selbe Ziel (Nachbardörfer, Dennis 05.12.2026 02:59): je Minute Laufzeit-
+// unterschied zur nächsten Off desselben Spielers auf dem Ziel, über der Staffelspanne (off_staffel_max, die gleicht ihn beim
+// Abschicken aus); höchstens BUENDEL_ZIEL_MAX, also unter „Off vor AG“ und den Abschickzeiträumen, über der Laufzeit
+const BUENDEL_ZIEL_MIN = 120, BUENDEL_ZIEL_MAX = 100000;
+// beim Tauschen für weniger Sitzungen („Stark bündeln“): je Minute Laufzeitunterschied über der Staffelspanne (eine Sitzung: 240)
+const BUENDEL_TAUSCH_MIN = 2;
 // Clean-Off vor dem ersten AG abschicken, wenn es irgendwie geht (Dennis 12.11.2026 22:00): über Abschickzeitraum und
 // Laufzeit-Richtwert (bis dahin 100000, darunter). Seit 03.12.2026 17:14 (Dennis: „Off vor AG ist sehr unwichtig“) in
 // Standard und Nachtruhe nur noch hinter den Abschickzeiträumen (OFF_ZUERST_NACH), über dem Laufzeit-Richtwert; und es
@@ -1020,7 +1032,9 @@ function planKern(input) {
     // sich von etwas ungenau getimten Fakes nicht abheben), also bis 1 min vor dem Train; „mehr Rammen zuerst“ zählt nur
     // bei Wallbrechern (mindestens WALL_RAMMEN Rammen mehr), sonst sind die Offs gleich gebaut.
     const L = offs.map(o => travelS(world, "ram", dist(o, t)) * 1000), LUECKE = STAFFEL_ABSTAND_MS + 1500;
-    const rammen = o => ((o.unitsHeim || o.units || {}).ram) || 0;
+    // Rammen der Off, wie sie losgeht: mit den Rückkehrern (units); unitsHeim (nur was jetzt zu Hause ist) ließ eine Off mit
+    // Truppen unterwegs wie 0 Rammen aussehen und machte jede andere zum Wallbrecher (05.12.2026)
+    const rammen = o => ((o.units || {}).ram) || 0;
     let kurz = n - 1;
     offs.forEach((o, i) => { if (dist(o, t) < dist(offs[kurz], t) - 1e-9) kurz = i; });
     const planeK = k => {
@@ -1064,20 +1078,34 @@ function planKern(input) {
     out[letzte] = (n - 1) * cfg.gap_clean_ms;
     andere.forEach((i, j) => { out[i] = j * cfg.gap_clean_ms; });
     let s = ivIntersect(zielSet || agSet(t, n), setFuer(offs[letzte], out[letzte]));
+    // Mindestabstand beim Abschicken (05.12.2026): Offs eines Spielers mit ähnlicher Laufzeit gehen gebündelt fast zugleich los;
+    // läge eine Abschickzeit näher als min_send_gap_s (+0,5 s) an einer anderen desselben Spielers auf dieses Ziel (Off der
+    // Train-Sekunde, AGs, schon gestaffelte Offs), landet die Off um den fehlenden Abstand früher oder später
+    const GAP = cfg.min_send_gap_s * 1000 + 500;
+    let agAkt = [];
+    try { agAkt = tr.length ? agAktionen(t, tr, n) : []; } catch (e) { agAkt = []; }
+    const gesendet = [{att: offs[letzte].att, rel: out[letzte] - L[letzte]}].concat(agAkt);
+    const frei = (i, off) => !gesendet.some(b => b.att === offs[i].att && Math.abs(b.rel - (off - L[i])) < GAP);
     let vorher = Infinity, aus = false;
     andere.forEach((i, j) => {
       if (!aus && s.length) {
         for (const f of [1, 0.6, 0.3]) {
           // 1,5 s Luft für Rundung und Millisekunden-Zufall, sonst lagen zwei Offs nur 29,x s auseinander (03.12.2026)
-          const v = Math.min(f * vorlauf[j], vorher - STAFFEL_ABSTAND_MS - 1500);
-          if (v < 60000) break;
-          const off = -(Math.round(v / 1000) * 1000 + Math.floor(zuf[alt ? j : i][1] * 1000));
-          const s2 = ivIntersect(s, setFuer(offs[i], off));
-          if (s2.length) { out[i] = off; s = s2; vorher = -off; return; }
+          const vMax = Math.min(hi, vorher - STAFFEL_ABSTAND_MS - 1500), v0 = Math.min(f * vorlauf[j], vorher - STAFFEL_ABSTAND_MS - 1500);
+          if (v0 < 60000) break;
+          for (const dv of [0, GAP, -GAP, 2 * GAP, -2 * GAP, 3 * GAP, -3 * GAP]) {
+            const v = v0 + dv;
+            if (dv && (v < 60000 || v > vMax)) continue;
+            const off = -(Math.round(v / 1000) * 1000 + Math.floor(zuf[alt ? j : i][1] * 1000));
+            if (!frei(i, off)) continue;
+            const s2 = ivIntersect(s, setFuer(offs[i], off));
+            if (s2.length) { out[i] = off; s = s2; vorher = -off; gesendet.push({att: offs[i].att, rel: off - L[i]}); return; }
+          }
         }
         aus = true;
       }
       s = ivIntersect(s, setFuer(offs[i], out[i]));
+      gesendet.push({att: offs[i].att, rel: out[i] - L[i]});
     });
     return out;
   };
@@ -1399,8 +1427,43 @@ function planKern(input) {
     const r = (x, i) => offs[i] - travelS(world, "ram", dist(x, t)) * 1000;
     return {rel: r(o, pos), andere: agAktionen(t, trains.get(t.id), nClean).concat(liste.slice(0, pos).map((x, i) => ({att: x.att, rel: r(x, i)})))};
   };
-  const offKosten = (o, t, pos, nClean) => {
-    let c = travelS(world, "ram", dist(o, t)) + rng() * 60 + zuLangKosten(travelS(world, "ram", dist(o, t)), maxOffS);
+  const langZuerst = cfg.clean_lauf !== "kurz" && cfg.zeit_rangfolge !== "laufzeit";
+  const staffelMaxS = Math.max(0, +cfg.off_staffel_max || 0) * 60;
+  // Nachbardörfer aufs selbe Ziel (Dennis 05.12.2026 02:59): Laufzeitunterschied zur nächsten Off desselben Spielers, die das
+  // Ziel schon hat (Plätze vor pos), über der Staffelspanne; ähnliche Laufzeit heißt, beide gehen zusammen los (die Staffel
+  // gleicht bis off_staffel_max aus). 0 für die erste Off eines Spielers auf dem Ziel. Bei der Wahl einer Off zählt der Wert
+  // gegenüber der am besten passenden Off desselben Spielers (buendelRel), damit er nicht Offs anderer Spieler vorzieht.
+  const buendelK = (o, t, pos, liste) => {
+    if (!langZuerst || streng || pos < 1) return 0;
+    const trO = travelS(world, "ram", dist(o, t));
+    let d = Infinity;
+    (liste || cleanOffs.get(t.id) || []).forEach((x, i) => { if (i < pos && x !== o && x.att === o.att) d = Math.min(d, Math.abs(travelS(world, "ram", dist(x, t)) - trO)); });
+    return d < Infinity ? Math.min(BUENDEL_ZIEL_MAX, Math.max(0, d - staffelMaxS) / 60 * BUENDEL_ZIEL_MIN) : 0;
+  };
+  const buendelMin = (t, liste) => liste.reduce((c, o, i) => c + buendelK(o, t, i, liste), 0) / BUENDEL_ZIEL_MIN * BUENDEL_TAUSCH_MIN;
+  const buendelRel = (kand, t, pos) => {
+    const k = new Map(kand.map(o => [o, buendelK(o, t, pos)])), min = new Map();
+    k.forEach((c, o) => { if (!min.has(o.att) || c < min.get(o.att)) min.set(o.att, c); });
+    return o => k.has(o) ? k.get(o) - min.get(o.att) : 0;
+  };
+  const eigeneMaxJe = new Map();
+  const eigeneMaxS = t => {
+    if (!eigeneMaxJe.has(t.id)) {
+      const sp = new Set((trains.get(t.id) || []).map(g => g.v.att));
+      let m = 0;
+      villages.forEach(v => { if (sp.has(v.att) && v.offHier) m = Math.max(m, travelS(world, "ram", dist(v, t))); });
+      eigeneMaxJe.set(t.id, m);
+    }
+    return eigeneMaxJe.get(t.id);
+  };
+  // ohneZufall: ohne den Zufallsanteil und ohne Zufallszahl (Bewertung beim Tauschen, die Folge der Zufallszahlen bleibt)
+  const offKosten = (o, t, pos, nClean, ohneZufall) => {
+    const trO = travelS(world, "ram", dist(o, t));
+    let c = (langZuerst ? Math.max(0, LANG_BASIS_S - trO) : trO) + (ohneZufall ? 0 : rng() * 60) + zuLangKosten(trO, maxOffS);
+    // „lang“ zieht keine Offs anderer Spieler heran, nur weil sie weiter weg stehen: eine Off eines Spielers ohne Train auf
+    // dieses Ziel bekommt höchstens so viel Vorsprung wie die weiteste Off der Spieler mit Train dort (Clean-Offs vom Spieler
+    // des Trains, Dennis 12.11.2026)
+    if (langZuerst && fremdAuf(o, t)) c += Math.max(0, trO - eigeneMaxS(t));
     // Abschickzeitraum vor eigenen Offs (Dennis 12.11.2026 20:52): passt die Off zu den AGs dieses Ziels nur außerhalb der
     // Zeiträume ihres Spielers, zählt sie wie „außerhalb“; dann nimmt lieber ein anderer Spieler das Ziel, der es im
     // Zeitraum schafft, und diese Off geht auf ein anderes Ziel
@@ -1492,6 +1555,26 @@ function planKern(input) {
   const richtwertEff = t => knappArt === "weniger_offs" && traegtOff(t) ? Math.max(1, richtwert(t) - 1) : richtwert(t);
   const auffuellen = () => {
     for (let pos = 1; pos < 3; pos++) {
+      // „lang“ (05.12.2026): je Platz alle Ziele zugleich (Fluss) statt reihum, so bekommt jedes Ziel die Off, deren Laufzeit am
+      // besten zu seinen Offs passt (Nachbardörfer), ohne dass ein früher drangenommenes Ziel sie einem anderen wegnimmt; Ziele
+      // mit Off im Train bei „weniger_offs“ zuletzt (Aufschlag, wenn die Offs nicht für alle reichen)
+      if (langZuerst) {
+        const offen = zielListe.filter(t => trains.has(t.id) && cleanOffs.get(t.id).length === pos && pos < richtwert(t));
+        if (!offen.length) continue;
+        const pool = cleanPool(), Q = 0, Z = 1, oBase = 2, tBase = 2 + pool.length, fl = new Fluss(tBase + offen.length), kanten = [];
+        pool.forEach((o, i) => fl.add(Q, oBase + i, 1, 0));
+        offen.forEach((t, j) => {
+          fl.add(tBase + j, Z, 1, 0);
+          let basis = agSet(t, pos + 1);
+          cleanOffs.get(t.id).forEach((o, i) => { basis = ivIntersect(basis, tset(o, travelS(world, "ram", dist(o, t)) * 1000, i * cfg.gap_clean_ms, t)); });
+          const auf = knappArt === "weniger_offs" && traegtOff(t) ? R.ausFlow : 0;
+          const kand = pool.map((o, i) => ({o, i})).filter(({o}) => passt(o, t, pos, pos + 1, basis)), bk = buendelRel(kand.map(x => x.o), t, pos);
+          kand.forEach(({o, i}) => kanten.push({e: fl.add(oBase + i, tBase + j, 1, offKosten(o, t, pos, pos + 1) + Math.round(bk(o)) + auf), o, t}));
+        });
+        fl.run(Q, Z);
+        kanten.forEach(({e, o, t}) => { if (e.flow > 0) { cleanOffs.get(t.id).push(o); o.verplant = true; } });
+        continue;
+      }
       zielListe.filter(t => trains.has(t.id)).map(t => ({t, r: rng()}))
         .sort((a, b) => (knappArt === "weniger_offs" ? traegtOff(a.t) - traegtOff(b.t) : 0) || a.r - b.r).map(x => x.t).forEach(t => {
         const liste = cleanOffs.get(t.id);
@@ -1650,9 +1733,20 @@ function planKern(input) {
   };
   // „sitzung“: der Spieler schickt auf dieses Ziel ohnehin innerhalb von 15 Minuten etwas ab
   // mit den gestaffelten Ankünften (03.12.2026): eine Off bis zu 15 min vor dem Train geht entsprechend früher los
+  // Seit 05.12.2026 mit der Staffel der ganzen neuen Liste: eine weitere Off ordnet die Staffel des Ziels neu (Train-Sekunde,
+  // Bündeln), dann konnte eine früher passende Off allein stehen. Die Abschickzeiten des Spielers auf dieses Ziel (AGs, Offs)
+  // dürfen mit der neuen Off nicht in mehr Sitzungen zerfallen als vorher, und vorher muss er dort schon etwas abschicken.
+  const sitzungsKetten = (t, liste, a) => {
+    const n = liste.length, offs = cleanOffsets(t, liste, agSet(t, n));
+    const arr = agAktionen(t, trains.get(t.id), n).filter(x => x.att === a).map(x => x.rel)
+      .concat(liste.map((x, i) => (x.att === a ? offs[i] - travelS(world, "ram", dist(x, t)) * 1000 : null)).filter(x => x != null)).sort((p, q) => p - q);
+    let k = arr.length ? 1 : 0;
+    for (let i = 1; i < arr.length; i++) if (arr[i] - arr[i - 1] > SITZUNG_PAUSE_MS) k++;
+    return k;
+  };
   const inSitzung = (o, t) => {
-    const pos = cleanOffs.get(t.id).length, {rel, andere} = relMit(o, t, pos, pos + 1);
-    return andere.some(x => x.att === o.att && Math.abs(x.rel - rel) <= SITZUNG_PAUSE_MS);
+    const liste = cleanOffs.get(t.id), vorher = sitzungsKetten(t, liste, o.att);
+    return vorher > 0 && sitzungsKetten(t, liste.concat([o]), o.att) <= vorher;
   };
   // Höchstzahl Clean-Offs je Ziel mit den zusätzlichen (Dennis 03.12.2026 17:03, z. B. 3; 0: keine Grenze), nie unter dem Richtwert
   const cleanMax = t => cfg.clean_max > 0 ? Math.max(cfg.clean_max, richtwert(t)) : Infinity;
@@ -1673,12 +1767,17 @@ function planKern(input) {
       const t = kand[0], liste = cleanOffs.get(t.id), pos = liste.length;
       let best = null, bc = Infinity, bestZ = false;
       const eigenesFrei = o => kand.some(u => u !== t && !fremdAuf(o, u) && (zusatzModus !== "sitzung" || inSitzung(o, u)) && zusatzPruefen(o, u, hart, hart));
+      const offsT = [];
       pool.forEach(o => {
         if (zusatzModus === "sitzung" && !inSitzung(o, t)) return;
         const p = zusatzPruefen(o, t, hart, hart);
         if (!p) return;
         if (att.get(o.att).stark && fremdAuf(o, t) && eigenesFrei(o)) return;
-        const c = offKosten(o, t, pos, pos + 1) + (p.imZ ? 0 : R.ausFlow);
+        offsT.push({o, p});
+      });
+      const bk = buendelRel(offsT.map(x => x.o), t, pos);
+      offsT.forEach(({o, p}) => {
+        const c = offKosten(o, t, pos, pos + 1) + bk(o) + (p.imZ ? 0 : R.ausFlow);
         if (c < bc) { bc = c; best = o; bestZ = p.imZ; }
       });
       if (best) { liste.push(best); best.verplant = true; best.zusatz = true; best.zusatzStreng = bestZ; zusatzVerteilt++; }
@@ -1713,6 +1812,76 @@ function planKern(input) {
     if (!trains.has(t.id)) return;
     cleanOffs.set(t.id, rammenOrdnung(t, cleanOffs.get(t.id)));
   });
+  // Nachbardörfer aufs selbe Ziel (Dennis 05.12.2026 02:59): nach der Zuteilung Offs desselben Spielers zwischen zwei Zielen
+  // tauschen, wenn die Kosten der Zuteilung beider Ziele zusammen sinken (Laufzeit, Zeiträume, Off vor AG, ähnliche Laufzeit
+  // je Ziel) und beide zeitlich weiter passen (Ankunft, Mindestabstand, Off vor AG bleibt, Laufzeit-Richtwert). Die Merkmale
+  // „zusätzlich“ bleiben beim Platz. Nur „lang“, nicht in der schnellen Suche; höchstens 3 Runden, Notbremse input._buendelMs.
+  const listeOk = (t, liste, alt) => {
+    const n = liste.length;
+    let basis = agSet(t, n);
+    for (let i = 0; i < n && basis.length; i++) {
+      const o = liste[i], trS = travelS(world, "ram", dist(o, t));
+      if (gesperrt(o, trS * 1000, i * cfg.gap_clean_ms, t)) return false;
+      if (i > 0 && R.fuellNurAnker && !streng && anker.has(o.att) &&
+          ivAbstand([sendIv(trS * 1000, i * cfg.gap_clean_ms, t)], anker.get(o.att)) > ANKER_RAND_MS) return false;
+      basis = ivIntersect(basis, o.zusatz && o.zusatzStreng ? imZeitraum(o, trS, i, t) : tset(o, trS * 1000, i * cfg.gap_clean_ms, t));
+    }
+    if (!basis.length) return false;
+    if (cfg.off_first && alt.some((o, i) => offZuerst(o, t, i, n)) && !liste.some((o, i) => offZuerst(o, t, i, n))) return false;
+    const zuLang = l => l.filter(o => travelS(world, "ram", dist(o, t)) > maxOffS).length;
+    if (zuLang(liste) > zuLang(alt)) return false;
+    const akt = agAktionen(t, trains.get(t.id), n).concat(liste.map((o, i) => ({att: o.att, rel: i * cfg.gap_clean_ms - travelS(world, "ram", dist(o, t)) * 1000})));
+    for (let i = 0; i < akt.length; i++) for (let j = i + 1; j < akt.length; j++) if (akt[i].att === akt[j].att && Math.abs(akt[i].rel - akt[j].rel) < gapSicher) return false;
+    return true;
+  };
+  // Geht eine Off vor dem ersten AG los, aber keine davon darf als letzte ankommen (sie sind Wallbrecher, landen also vor den
+  // anderen)? Dann orientieren sich die AGs an einer Off, die erst nach ihnen losgeht (Dennis 05.12.2026); zählt wie „Off vor AG“
+  const wallKonflikt = (t, liste) => {
+    const n = liste.length;
+    if (n < 2 || !trains.has(t.id) || !staffelVon(AZ(t))) return false;
+    const agRel = Math.min(...trains.get(t.id).map(g => offsetErstesAG(n) - travelS(world, "snob", dist(g.v, t)) * 1000));
+    const L = liste.map(o => travelS(world, "ram", dist(o, t)) * 1000), ram = o => ((o.units || {}).ram) || 0;
+    const vor = liste.map((o, k) => k).filter(k => (n - 1) * cfg.gap_clean_ms - L[k] <= agRel - VOR_AG_MS);
+    return vor.length > 0 && !vor.some(k => !liste.some((o, i) => i !== k && ram(liste[k]) >= ram(o) + WALL_RAMMEN));
+  };
+  const listeKosten = (t, liste) => {
+    const vorher = cleanOffs.get(t.id);
+    cleanOffs.set(t.id, liste);
+    let c = cfg.off_first && wallKonflikt(t, liste) ? R.offZuerst : 0;
+    try { liste.forEach((o, i) => { c += offKosten(o, t, i, liste.length, true) + buendelK(o, t, i, liste); }); } finally { cleanOffs.set(t.id, vorher); }
+    return c;
+  };
+  const buendelTausch = () => {
+    const t0 = Date.now(), budget = input._buendelMs != null ? input._buendelMs : 4000;
+    const zl = zielListe.filter(t => trains.has(t.id) && cleanOffs.get(t.id).length);
+    const kost = new Map(zl.map(t => [t.id, listeKosten(t, cleanOffs.get(t.id))]));
+    let n = 0;
+    for (let runde = 0; runde < 3; runde++) {
+      let besser = false;
+      for (let a = 0; a < zl.length; a++) for (let b = a + 1; b < zl.length; b++) {
+        const t1 = zl[a], t2 = zl[b];
+        for (let i = 0; i < cleanOffs.get(t1.id).length; i++) for (let j = 0; j < cleanOffs.get(t2.id).length; j++) {
+          const L1 = cleanOffs.get(t1.id), L2 = cleanOffs.get(t2.id), o1 = L1[i], o2 = L2[j];
+          // „nur in bestehende Sitzungen“: zusätzliche Offs bleiben, wo sie in eine Sitzung passen
+          if (o1.att !== o2.att || Date.now() - t0 > budget || (zusatzModus === "sitzung" && (o1.zusatz || o2.zusatz))) continue;
+          const f1 = [o1.zusatz, o1.zusatzStreng], f2 = [o2.zusatz, o2.zusatzStreng];
+          const N1 = L1.slice(), N2 = L2.slice(); N1[i] = o2; N2[j] = o1;
+          [o2.zusatz, o2.zusatzStreng] = f1; [o1.zusatz, o1.zusatzStreng] = f2;
+          if (listeOk(t1, N1, L1) && listeOk(t2, N2, L2)) {
+            const k1 = listeKosten(t1, N1), k2 = listeKosten(t2, N2);
+            if (k1 + k2 < kost.get(t1.id) + kost.get(t2.id) - 1) {
+              cleanOffs.set(t1.id, N1); cleanOffs.set(t2.id, N2); kost.set(t1.id, k1); kost.set(t2.id, k2); besser = true; n++;
+              continue;
+            }
+          }
+          [o1.zusatz, o1.zusatzStreng] = f1; [o2.zusatz, o2.zusatzStreng] = f2;
+        }
+      }
+      if (!besser) break;
+    }
+    return n;
+  };
+  if (langZuerst && !streng && !fest && !input._schnell) buendelTausch();
   if (!fest) rammenZuerst();
   // Freie Offs (Dennis 12.11.2026 22:00): warum keine mehr auf ein AG-Ziel passt, je Off der erste Grund, der sie hält
   const freieOffs = cleanPool();
@@ -1941,6 +2110,9 @@ function planKern(input) {
               A2.forEach(a => { alt += kostenMit(a, sendsOhne(a, new Set()), []); });
               const besitzer = new Set([t1.owner, t2.owner].filter(o => o != null)), neuT = new Map([[t1.id, T1], [t2.id, T2]]);
               besitzer.forEach(o => { k += ankKost(o, neuT); alt += ankKost(o, null); });
+              // Nachbardörfer aufs selbe Ziel (05.12.2026): ein Tausch, der nur die Abstände in einer Sitzung lockert, trennt sie nicht
+              // wieder; je Minute Laufzeitunterschied BUENDEL_TAUSCH_MIN, also unter einer Sitzung, über dem Abstand
+              k += buendelMin(t1, N1) + buendelMin(t2, N2); alt += buendelMin(t1, L1) + buendelMin(t2, L2);
               if (k < alt - 1e-6) {
                 cleanOffs.set(t1.id, N1); cleanOffs.set(t2.id, N2);
                 INF.set(t1.id, x1); INF.set(t2.id, x2); T.set(t1.id, T1); T.set(t2.id, T2);

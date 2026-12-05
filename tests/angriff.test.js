@@ -1337,10 +1337,16 @@ test("Clean-Offs vom Spieler des Trains vor kurzen Sitzungen (Dennis 12.11.2026)
     r.ziele.filter(z => z.geadelt).forEach(z => { const tr = new Set(r.items.filter(i => i.t.id === z.id && i.kind === "ag").map(i => i.att));
       r.items.filter(i => i.t.id === z.id && i.kind === "clean").forEach(i => { n++; if (tr.has(i.att)) e++; }); });
     return {e, n, r}; };
-  const vor = anteil({clean_eigene: "vorrang"}), nach = anteil({clean_eigene: "nachrang"});
+  // kurze Laufzeit zuerst wie bis 05.12.2026: hier gibt es für jedes Ziel passende eigene Offs
+  const vor = anteil({clean_eigene: "vorrang", clean_lauf: "kurz"}), nach = anteil({clean_eigene: "nachrang", clean_lauf: "kurz"});
   assert.ok(vor.e / vor.n > nach.e / nach.n, "Vorrang: mehr eigene Clean-Offs " + vor.e + "/" + vor.n + " gegen " + nach.e + "/" + nach.n);
   assert.equal(vor.e, vor.n);
-  assert.deepEqual(K.pruefePlan(vor.r, szenario({clean_eigene: "vorrang"})), []);
+  assert.deepEqual(K.pruefePlan(vor.r, szenario({clean_eigene: "vorrang", clean_lauf: "kurz"})), []);
+  // lange Laufzeit zuerst (Standard seit 05.12.2026): die Lücke 20 bis 22 Uhr im Abschickzeitraum lässt hinter der weitesten
+  // Off nicht jede eigene zu; Vorrang bleibt mindestens so eigen wie Nachrang, der Plan bleibt gültig
+  const vorL = anteil({clean_eigene: "vorrang"}), nachL = anteil({clean_eigene: "nachrang"});
+  assert.ok(vorL.e / vorL.n >= nachL.e / nachL.n, "lang: " + vorL.e + "/" + vorL.n + " gegen " + nachL.e + "/" + nachL.n);
+  assert.deepEqual(K.pruefePlan(vorL.r, szenario({clean_eigene: "vorrang"})), []);
 });
 
 test("Zustimmungs-Paladin steht im Dorf: alle ganzen Trains von dort mit 3 AGs, Paladin läuft nicht mit (Dennis 12.11.2026)", () => {
@@ -2184,4 +2190,71 @@ test("Train-Sekunde: die zuletzt ankommende Clean-Off geht vor dem ersten AG los
     assert.equal(letzte.v.id, 1, "die weit entfernte landet in der Train-Sekunde");
     assert.ok(offs[0].arrivalMs < letzte.arrivalMs - 30000, "die nahe landet vorher");
   }
+});
+
+// Dennis 05.12.2026 02:59: „wenn ich einfach direkt alle Langzeit-Offs losschicke, hab ich alles geclustert, und es ist eh besser,
+// Kurzlaufzeit-Offs flexibel an der Front zu haben“; Offs aus Nachbardörfern gehen zusammen auf dasselbe Ziel
+const langEingabe = (cfg, offs, ziele, agDoerfer) => {
+  const v = (id, x, y, extra) => Object.assign({id, name: "D" + id, x, y, pts: 10000, units: truppen({axe: 6000, light: 3000, ram: 280, catapult: 50, spy: 100}), nobles: 0}, extra);
+  const ag = (id, x, y) => ({id, name: "AG" + id, x, y, pts: 10000, units: Object.assign(DEFF(4), {snob: 4}), nobles: 4});
+  return {world: K.makeWorld(), cfg: Object.assign({seed: 3, clean_per_target: 2, uebrige_auf_ag: "aus", max_lauf_ag_h: 0, ohne_fakes: true, fakes_per_village: 0}, cfg),
+    attackers: [{id: 101, name: "A", points: 300000, villages: offs.map(([id, x, y, extra]) => v(id, x, y, extra)).concat(agDoerfer.map(([id, x, y]) => ag(id, x, y)))}],
+    agTargets: ziele.map(([id, x, y]) => ({id, x, y, owner: 900})), fakeTargets: [], arrival: K.parseAnkunft("05.11.2026 20:00:00:000 bis 23:00:00:000"),
+    windows: K.parseFenster("04.11.2026 00:00 bis 05.11.2026 23:00").fenster, now: Date.UTC(2026, 10, 3, 12, 0)};
+};
+
+test("Clean-Offs: lange Laufzeit zuerst, kurze bleiben frei; „kurz“ wie bis 05.12.2026 (Dennis 05.12.2026 02:59)", () => {
+  assert.equal(K.CFG_DEFAULT.clean_lauf, "lang");
+  const offs = [[1, 640, 600], [2, 640, 601], [3, 606, 600], [4, 606, 601]];
+  for (const sb of [true, false]) {
+    const inp = langEingabe({staffel_buendeln: sb}, offs, [[950, 600, 600]], [[960, 612, 600]]), r = K.plan(inp);
+    assert.deepEqual(K.pruefePlan(r, inp), []);
+    const clean = r.items.filter(i => i.kind === "clean").sort((a, b) => a.sendMs - b.sendMs);
+    assert.deepEqual(clean.map(i => i.v.id).sort(), [1, 2], "die weiten Offs auf das Ziel");
+    assert.deepEqual(r.freieOffs.map(o => o.id).sort(), [3, 4], "die nahen bleiben frei");
+    // Nachbardörfer: zusammen abgeschickt, aber mit dem Mindestabstand
+    const d = clean[1].sendMs - clean[0].sendMs;
+    assert.ok(d >= inp.cfg.min_send_gap_s * 1000 || d >= K.CFG_DEFAULT.min_send_gap_s * 1000, "Mindestabstand " + d);
+    assert.ok(d <= 15 * 60000, "zusammen abgeschickt: " + Math.round(d / 1000) + " s");
+    const agSend = Math.min(...r.items.filter(i => i.kind === "ag").map(i => i.sendMs));
+    assert.ok(clean.every(i => i.sendMs < agSend), "beide vor dem AG");
+  }
+  // „kurz“ wie bisher: eine weite Off vor dem AG (Off vor AG), dazu die nahe; eine weite bleibt frei
+  const kurz = langEingabe({clean_lauf: "kurz"}, offs, [[950, 600, 600]], [[960, 612, 600]]), rk = K.plan(kurz);
+  assert.deepEqual(K.pruefePlan(rk, kurz), []);
+  const ck = rk.items.filter(i => i.kind === "clean").map(i => i.v.id);
+  assert.ok(ck.some(id => id >= 3) && rk.freieOffs.some(o => o.id <= 2), "kurz: nahe Off verplant, weite frei: " + ck.join(","));
+});
+
+test("Clean-Offs aus Nachbardörfern gehen aufs selbe Ziel (Dennis 05.12.2026 02:59)", () => {
+  // zwei Paare benachbarter Dörfer, 10 Felder auseinander; zwei Ziele mit je einem Train. Ohne Bündeln je Ziel bekäme jedes
+  // Ziel die weiteste Off und dann eine aus dem anderen Paar (5 h Unterschied beim Abschicken)
+  const offs = [[1, 640, 600], [2, 640, 601], [3, 650, 600], [4, 650, 601]];
+  for (const sb of [true, false]) {
+    const inp = langEingabe({staffel_buendeln: sb}, offs, [[950, 600, 600], [951, 600, 604]], [[960, 612, 600], [961, 612, 604]]), r = K.plan(inp);
+    assert.deepEqual(K.pruefePlan(r, inp), []);
+    const ziele = r.ziele.filter(z => z.geadelt);
+    assert.equal(ziele.length, 2);
+    ziele.forEach(z => {
+      const c = r.items.filter(i => i.t.id === z.id && i.kind === "clean");
+      assert.equal(c.length, 2);
+      assert.equal(c[0].v.x, c[1].v.x, "Ziel " + z.id + ": beide aus demselben Paar, " + c.map(i => i.v.x + "|" + i.v.y).join(" und "));
+      assert.ok(Math.abs(c[0].sendMs - c[1].sendMs) <= 15 * 60000, "zusammen abgeschickt");
+    });
+  }
+});
+
+test("Wallbrecher-Prüfung mit Truppen unterwegs: zählt die Rammen, mit denen die Off losgeht (05.12.2026)", () => {
+  // die nahe Off ist gerade unterwegs (zu Hause 0 Rammen), kommt aber vor ihrer Abschickzeit zurück; bisher galt die weite Off
+  // deshalb als Wallbrecher (260 gegen 0 Rammen) und durfte nicht zuletzt ankommen, die letzte ging erst nach dem AG los
+  const u = truppen({axe: 5047, light: 2600, ram: 260, catapult: 300, spy: 100});
+  const heim = truppen({spy: 100});
+  const offs = [[1, 640, 600, {units: u}], [2, 606, 600, {units: u, unitsHeim: heim, ab: Date.UTC(2026, 10, 4, 6, 0)}]];
+  const inp = langEingabe({}, offs, [[950, 600, 600]], [[960, 612, 600]]), r = K.plan(inp);
+  assert.deepEqual(K.pruefePlan(r, inp), []);
+  const clean = r.items.filter(i => i.kind === "clean").sort((a, b) => a.arrivalMs - b.arrivalMs);
+  assert.equal(clean.length, 2);
+  const agSend = Math.min(...r.items.filter(i => i.kind === "ag").map(i => i.sendMs));
+  assert.equal(clean[1].v.id, 1, "die weite Off landet zuletzt");
+  assert.ok(clean[1].sendMs <= agSend - 60000, "und geht vor dem AG los");
 });
