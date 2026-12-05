@@ -43,6 +43,15 @@
   .na-zeile.weg .nm{color:var(--muted); text-decoration:line-through}
   .na-zeile.weg .vg{font:11px/1 ui-monospace,Consolas,monospace; color:var(--muted); flex:0 0 auto}
   .na-zeile.weg .vg.aehnlich{color:var(--accent,var(--ink-2)); cursor:help}
+  /* Nachschub: Gruppen einer neuen Welle stehen unten in der Kategorie, leicht grün hinterlegt mit Randstreifen.
+     Die Überschrift nennt das Datum, die Farbe ist also nicht das einzige Erkennungszeichen.
+     Andere Farbe gewünscht: nur die beiden Werte in der nächsten Zeile tauschen. */
+  #liste{--neu-bg:var(--good-bg); --neu-kante:var(--good)}
+  .na-grp.neu{color:var(--neu-kante)}
+  .na-grp.neu::before{content:""; display:inline-block; width:9px; height:9px; margin-right:6px; vertical-align:-1px;
+    background:var(--neu-bg); border:1px solid var(--neu-kante); border-radius:2px}
+  .na-liste.neu .na-zeile{background:var(--neu-bg); box-shadow:inset 2px 0 0 var(--neu-kante)}
+  .na-liste.neu .na-zeile:hover{border-color:var(--neu-kante)}
   .na-kop{flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; width:26px; height:22px;
     padding:0; cursor:pointer; color:var(--ink-2); background:var(--panel-2); border:1px solid var(--edge);
     border-radius:var(--radius)}

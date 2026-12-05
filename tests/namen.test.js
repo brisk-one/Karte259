@@ -105,12 +105,35 @@ test("Namensvorrat: Längenlimit und keine Dubletten", () => {
     assert.ok(k.kat && k.gruppen.length, "Kategorie ohne Gruppen: " + k.kat);
     k.gruppen.forEach(g => g.n.forEach(n => alle.push(n)));
   });
-  assert.ok(alle.length > 1000, "Vorrat zu klein: " + alle.length);
+  assert.ok(alle.length >= 1650, "Vorrat zu klein: " + alle.length);   // 1159 vom 21.11. plus 500 vom 05.12.2026
   const lang = alle.filter(n => n.length > 26);
   assert.deepEqual(lang, [], "über 26 Zeichen");
   // 26 Zeichen plus „[156] “ bleibt im Dorfnamenfeld (32 Zeichen) des Spiels
   const doppelt = alle.filter((n, i) => alle.indexOf(n) !== i);
   assert.deepEqual([...new Set(doppelt)], [], "doppelte Namen");
+  // dieselbe Vergleichsform hieße: die Seite kann die beiden Namen nicht auseinanderhalten
+  const normen = alle.map(N.normName);
+  assert.deepEqual(alle.filter(n => !N.normName(n)), [], "Name ohne vergleichbare Zeichen");
+  const gleich = alle.filter((n, i) => normen.indexOf(normen[i]) !== i);
+  assert.deepEqual(gleich, [], "Namen, die sich nur in Akzenten, Satzzeichen oder Großschreibung unterscheiden");
+});
+
+test("Nachschub steht je Kategorie unten und ist als neu markiert (Dennis 05.12.2026)", () => {
+  DATEN.forEach(k => {
+    let neuGesehen = false;
+    k.gruppen.forEach(g => {
+      if (!g.neu) {
+        assert.ok(!neuGesehen, "alte Gruppe hinter einer neuen in " + k.kat + ": " + g.g);
+        return;
+      }
+      neuGesehen = true;
+      assert.match(g.neu, /^\d{2}\.\d{2}\.\d{4}$/, "Datum der Welle in " + k.kat);
+      assert.ok(g.g, "neue Gruppe ohne Überschrift in " + k.kat);
+      assert.ok(g.n.length, "leere neue Gruppe in " + k.kat);
+    });
+  });
+  // Bewusst keine feste Zahl je Welle: das neu-Feld darf später entfallen (siehe Kopf von namen-daten.js).
+  // Dass nichts verloren geht, sichert die Mindestgröße im Test darüber.
 });
 
 test("Doppelte Nummer: das Dorf mit fremdem Namen wird zum Umnummerieren vorgeschlagen", () => {
@@ -202,6 +225,24 @@ test("Editierdistanz und Schwelle", () => {
   assert.equal(N.aehnlichSchwelle(15), 2);
   assert.equal(N.aehnlichSchwelle(25), 3);
   assert.equal(N.normName("  Shop ODER stirb!  "), "shop oder stirb");
+});
+
+test("Akzente zählen beim Vergleich nicht, Umlaute schon (Dennis 05.12.2026)", () => {
+  assert.equal(N.normName("Paylé"), "payle");
+  assert.equal(N.normName("Shops-Élysées"), N.normName("Shops-Elysees"));
+  assert.equal(N.normName("Größe Ärger Übel"), "größe ärger übel", "Umlaute und ß bleiben eigene Buchstaben");
+  assert.notEqual(N.normName("Käufer"), N.normName("Kaufer"));
+  // wer den Namen im Spiel ohne Akzent tippt, hat ihn trotzdem vergeben, und zwar als exakten Treffer
+  const v = N.vergebenAusListe(N.stand([
+    zeile("[201] Payle", 1, 1),
+    zeile("[202] Shops-Elysees", 2, 2),
+    zeile("[203] Frederic Shoppin", 3, 3)
+  ].join("\n")).doerfer, DATEN);
+  assert.ok(v["Paylé"] && v["Paylé"].genau, "Paylé ohne Akzent");
+  assert.equal(v["Paylé"].nummer, 201);
+  assert.ok(v["Shops-Élysées"] && v["Shops-Élysées"].genau, "Shops-Élysées ohne Akzente");
+  assert.ok(v["Frédéric Shoppin"] && v["Frédéric Shoppin"].genau, "Frédéric Shoppin ohne Akzente");
+  assert.equal(Object.keys(v).length, 3);
 });
 
 test("Der Vorrat selbst bleibt eindeutig genug", () => {

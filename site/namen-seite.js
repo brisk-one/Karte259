@@ -6,6 +6,8 @@
    er wurde hier kopiert. Ein zweiter Klick auf einen selbst kopierten Namen nimmt die Vergabe zurück und gibt die
    Nummer wieder frei (Dennis 24.11.2026 18:15); bei Namen aus der Dorfliste geht das nicht, die stehen im Spiel. Die Liste ist die verlässlichere Quelle, weil sie den echten Stand im Spiel zeigt; sie wird
    bei jedem Einlesen neu ausgewertet, während die kopierten im localStorage bleiben.
+   Nachschub (Dennis 05.12.2026): neu erzeugte Namen stehen je Kategorie unten in einer eigenen Gruppe und sind
+   leicht farbig hinterlegt; welche das sind, sagt das Feld „neu“ in namen-daten.js.
    Gespeichert wird nur im localStorage dieses Browsers: eingefügte Liste, nächste Nummer, kopierte Namen. */
 (function () {
 "use strict";
@@ -131,21 +133,21 @@ function zeichnen() {
     gesamt += kat.gruppen.reduce((s, g) => s + g.n.length, 0);
     if (katWahl && kat.kat !== katWahl) return;
     const block = document.createDocumentFragment();
-    let inKat = 0;
+    let inKat = 0, neuInKat = 0;
     kat.gruppen.forEach(g => {
       const namen = g.n.filter(n => treffer(n, suche) && !(verstecken && istVergeben(n)));
       if (!namen.length) return;
-      if (g.g) {
-        const h = el("p", "na-grp", g.g);
-        block.appendChild(h);
-      }
-      const liste = el("div", "na-liste");
+      // Gruppen einer neuen Welle (Feld „neu“ in den Daten) stehen am Ende der Kategorie und sind farbig hinterlegt
+      const titel = g.g || (g.neu ? "Neu vom " + g.neu : "");
+      if (titel) block.appendChild(el("p", "na-grp" + (g.neu ? " neu" : ""), titel));
+      const liste = el("div", "na-liste" + (g.neu ? " neu" : ""));
       namen.forEach(n => liste.appendChild(zeile(n)));
       block.appendChild(liste);
       inKat += namen.length;
+      if (g.neu) neuInKat += namen.length;
     });
     if (!inKat) return;
-    const h = el("p", "na-kat", kat.kat + " (" + inKat + ")");
+    const h = el("p", "na-kat", kat.kat + " (" + inKat + (neuInKat ? ", davon " + neuInKat + " neu" : "") + ")");
     wrap.appendChild(h);
     wrap.appendChild(block);
     gezeigt += inKat;

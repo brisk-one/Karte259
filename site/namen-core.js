@@ -124,9 +124,14 @@ function stand(text, daten) {
    Ein ähnlicher Treffer zählt nur, wenn genau ein Vorratsname so nah liegt. Liegen zwei gleich nah (im Vorrat gibt
    es Paare wie Kaufpino/Kaufmino), bleibt der Name frei, statt den falschen zu streichen. */
 
-/** Vergleichsform: klein, ohne Satzzeichen, einfache Leerzeichen. */
+/** Vergleichsform: klein, ohne Satzzeichen, einfache Leerzeichen. Akzente fallen auf den Grundbuchstaben
+    („Paylé“ wie „Payle“, „Shops-Élysées“ wie „Shops-Elysees“), weil man sie im Spiel selten mittippt. Würde der
+    Buchstabe mit Akzent nur gestrichen, läge der ohne Akzent getippte Name je Akzent ein Zeichen daneben: bei
+    „Shops-Élysées“ zwei, mehr als die Schwelle für diese Länge erlaubt, der Name bliebe also als frei stehen.
+    Umlaute bleiben eigene Buchstaben (das Trema U+0308 wird deshalb nicht entfernt). */
 function normName(s) {
-  return String(s || "").toLowerCase().replace(/[^a-z0-9äöüß ]+/g, "").replace(/\s+/g, " ").trim();
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u0307\u0309-\u036f]/g, "").normalize("NFC")
+    .toLowerCase().replace(/[^a-z0-9äöüß ]+/g, "").replace(/\s+/g, " ").trim();
 }
 
 /** Erlaubte Editierdistanz für einen Namen dieser Länge: 1 bis 3 Zeichen. */
