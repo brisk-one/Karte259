@@ -101,6 +101,9 @@ const CFG_DEFAULT = {
 
 /* ---------- Abschicksitzungen (v0.5, Spezifikation 15) ---------- */
 const SITZUNG_PAUSE_MS = 15 * 60000;       // längere Pause: neue Abschicksitzung
+// Sitzungen auflösen (06.12.2026): Sitzungen bis zu so vielen Abschickvorgängen versucht die Zeitplanung als Ganzes in die
+// Nachbarsitzung zu legen; Zeitbudget je Zeitplanung
+const SITZ_AUFLOESEN_MAX = 8, AUFLOESEN_MS = 1500;
 const FAKE_RAND_MS = 10 * 60000;           // Fakes höchstens so weit vor oder nach einer Sitzung
 const FAKE_ANK_RAND_MS = 30 * 60000;       // Fakes kommen höchstens so weit vor oder nach den Offs und AGs ihres Zielspielers an
 const FAIR_S = 43200;                       // Fairness: zwölf Stunden Rammenlaufzeit (24 Felder) je Fake pro eigenem Dorf, den ein Angreifer schon hat
@@ -1956,7 +1959,7 @@ function planKern(input) {
     const stand = () => new Map(geadelt.filter(t => trains.has(t.id)).map(t => [t.id, cleanOffs.get(t.id).map(o => [o, o.zusatz, o.zusatzStreng])]));
     const zurueckAuf = st => st.forEach((l, id) => { cleanOffs.set(id, l.map(([o, z, zs]) => { o.zusatz = z; o.zusatzStreng = zs; return o; })); });
     const abnahme = () => {
-      const vb = kernBloecke(), z = zeitenPlanen(vb, Object.assign({}, zeitCtx, {warnings: [], nurKern: true, schnell: false}));
+      const vb = kernBloecke(), z = zeitenPlanen(vb, Object.assign({}, zeitCtx, {warnings: [], nurKern: true, schnell: false, aufloesen: false}));
       let aus = 0, nacht = 0;
       vb.forEach(b => {
         if (b.T == null) return;
@@ -3029,10 +3032,8 @@ function zeitenPlanen(blocks, ctx) {
   // Zufall die Fakeverteilung dazwischen verbraucht; sonst verschoben sich Offs und AGs und vorher passende Fakes fielen weg
   const rngK = ctx.seed != null ? mulberry32(ctx.seed * 7919 + 17) : rng;
   const reihe = kern.map(b => ({b, r: rngK()})).sort((p, q) => q.b.aktionen.length - p.b.aktionen.length || p.r - q.r).map(x => x.b);
-  const lauf = art => {
-    T.clear();
-    kern.forEach(b => T.set(b, startLage(b, art)));
-    if (!fest) for (let pass = 0; pass < (ctx.schnell ? 2 : 4); pass++) {
+  const verbessern = maxPass => {
+    for (let pass = 0; pass < maxPass; pass++) {
       let geaendert = false;
       for (const b of reihe) {
         const basen = basenOhne(b);
@@ -3051,11 +3052,79 @@ function zeitenPlanen(blocks, ctx) {
       }
       if (!geaendert) break;
     }
+  };
+  const lauf = art => {
+    T.clear();
+    kern.forEach(b => T.set(b, startLage(b, art)));
+    if (!fest) verbessern(ctx.schnell ? 2 : 4);
     return {c: gesamt(), T: new Map(T)};
   };
   const starts = halten ? [ctx.vorgabe ? "vorgabe" : "halten"] : ctx.vorgabe ? ["vorgabe", "anker"] : ctx.schnell ? ["anker"] : ["anker", "frueh", "spaet"];
   let best = null;
   if (kern.length) starts.forEach(art => { const r = lauf(art); if (!best || r.c < best.c - 1e-9) best = r; });
+  // Sitzungen auflösen (Dennis 06.12.2026 21:12: „Hier wäre ohne Probleme eine bessere, engere Clusterung möglich gewesen“):
+  // die Suche oben verschiebt immer nur ein Ziel. Eine Sitzung, die erst verschwindet, wenn mehrere Ziele zugleich rücken (drei
+  // AG-Trains, die nur zusammen in die Sitzung davor passen; einzeln kostet jeder Schritt mehr, als er bringt), blieb stehen.
+  // Hier je Spieler jede Sitzung mit bis zu SITZ_AUFLOESEN_MAX Abschickvorgängen, kleine zuerst: alle ihre Ziele nacheinander
+  // aus ihr heraus vor die Sitzung davor oder hinter die danach legen (je Ziel die günstigste Lage dort, die schon verlegten
+  // zählen mit), dann zwei Durchgänge nachbessern; der Zug gilt, wenn der ganze Plan billiger wird. Nicht beim Nachjustieren,
+  // nicht in der schnellen Suche, nicht bei festen Zeitpunkten; Zeitbudget ctx.aufloesenMs (Standard AUFLOESEN_MS).
+  if (best && !fest && !halten && !ctx.schnell && ctx.aufloesen !== false && kern.length > 1) {
+    const t0 = Date.now(), budget = ctx.aufloesenMs != null ? ctx.aufloesenMs : AUFLOESEN_MS;
+    T.clear(); best.T.forEach((t, b) => T.set(b, t));
+    let bestC = best.c;
+    const sitzungenVon = a => {
+      const arr = [];
+      proAtt.get(a).forEach(b => { const t = T.get(b); if (t != null) b.aktionen.forEach(x => { if (x.att === a) arr.push({s: t + x.rel, b}); }); });
+      arr.sort((p, q) => p.s - q.s);
+      const out = [];
+      arr.forEach(e => {
+        const l = out[out.length - 1];
+        if (l && e.s - l.bis <= SITZUNG_PAUSE_MS) { l.bis = e.s; l.bl.add(e.b); l.n++; } else out.push({von: e.s, bis: e.s, bl: new Set([e.b]), n: 1});
+      });
+      return out;
+    };
+    const versucht = new Set();
+    for (let weiter = true; weiter && Date.now() - t0 < budget;) {
+      weiter = false;
+      for (const a of proAtt.keys()) {
+        const si = sitzungenVon(a);
+        if (si.length < 2) continue;
+        const reihe2 = si.map((x, k) => k).filter(k => si[k].n <= SITZ_AUFLOESEN_MAX).sort((p, q) => si[p].n - si[q].n || si[p].von - si[q].von);
+        for (const k of reihe2) {
+          const S = si[k];
+          for (const dir of [-1, 1]) {
+            if (!si[k + dir] || Date.now() - t0 > budget) continue;
+            const schl = a + ":" + dir + ":" + [...S.bl].map(b => b.key).sort().join(",");
+            if (versucht.has(schl)) continue;
+            versucht.add(schl);
+            const vorher = new Map(T);
+            const inS = b => b.aktionen.filter(x => x.att === a && T.get(b) + x.rel >= S.von && T.get(b) + x.rel <= S.bis);
+            const bl = [...S.bl].map(b => ({b, x: inS(b)})).filter(e => e.x.length)
+              .sort((p, q) => dir * (Math.min(...q.x.map(x => x.rel)) + T.get(q.b) - Math.min(...p.x.map(x => x.rel)) - T.get(p.b)));
+            for (const {b, x} of bl) {
+              const basen = basenOhne(b);
+              const raus = c => x.every(y => (dir < 0 ? c + y.rel < S.von - SITZUNG_PAUSE_MS : c + y.rel > S.bis + SITZUNG_PAUSE_MS));
+              let bc = null, bk = Infinity;
+              for (const c of kandidatenAlle(b).concat(anlegen(b, basen))) {
+                if (!raus(c)) continue;
+                const kk = blockKosten(b, c, basen);
+                if (kk < bk) { bk = kk; bc = c; }
+              }
+              if (bc != null) T.set(b, bc);
+            }
+            verbessern(2);
+            const c = gesamt();
+            if (c < bestC - 1e-9) { bestC = c; weiter = true; break; }
+            T.clear(); vorher.forEach((t, b) => T.set(b, t));
+          }
+          if (weiter) break;
+        }
+        if (weiter) break;
+      }
+    }
+    best = {c: bestC, T: new Map(T)};
+  }
   const sends = new Map();
   kern.forEach(b => {
     b.T = best.T.get(b); ok++;
@@ -4229,7 +4298,8 @@ const api = {UNITS, OVERVIEW_COLUMNS, POP, SPEED, DSU_TYPE, KIND_NAME, WORLD_DEF
              RANGFOLGE, SITZUNG_PAUSE_MS, festAusPlan, wahlWert, ANKUNFT_MAX_MS, ANKUNFT_RAT_MS, ankunftsListe, oaTeile, tagesTeile, nachtGekuerzt,
              mulberry32, Fluss, parsePlan, importArt, importDSU, importWB, planPruefen, fakesNachImport, nachAbschick,
              parseBefehle, parseBefehleAlle, rueckkehr, RUECK_MIN_OFF, befehleAbgleichen, agsAngleichen, offsZeitenNeu, VORLAGE_ALLE, VORLAGE_EXPORT, vorlageEinheiten, zuegeBuendeln, AG_TRAIN_NOTIZ,
-             begleitAufstocken, BEGLEIT_EINHEITEN, ankunftEingabe, laufArt, LAUF_OFF_MIN_BH};
+             begleitAufstocken, BEGLEIT_EINHEITEN, ankunftEingabe, laufArt, LAUF_OFF_MIN_BH,
+             zeitenPlanen};   // zeitenPlanen nur für Tests (Blöcke wie in planKern)
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else root.Angriff = api;
 })(typeof window !== "undefined" ? window : globalThis);

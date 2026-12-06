@@ -2244,6 +2244,30 @@ test("Clean-Offs aus Nachbardörfern gehen aufs selbe Ziel (Dennis 05.12.2026 02
   }
 });
 
+test("Zeitplanung löst eine Sitzung auf, die nur mehrere Ziele zusammen räumen können (Dennis 06.12.2026 21:12)", () => {
+  // P ist fest (Abschicken 12:00). A (8 h Laufzeit) und B (7:40 h) dürfen zwischen 20 und 23 Uhr ankommen, also ab 12:00 bzw.
+  // 12:20 losgehen. Einzeln lohnt kein Zug: geht A zu P, steht B allein; B allein erreicht P nicht (12:20 ist mehr als 15 min
+  // nach 12:00). Erst A um 12:05 bis 12:15 und B um 12:20 zusammen ergeben eine Sitzung statt zwei.
+  const h = x => Date.UTC(2026, 11, 7, 0, 0) + x * 3600000, alles = [[h(-48), h(48)]];
+  const att = new Map([[0, {wunsch: alles, fenster: alles, wunschF: alles, fensterF: alles}]]);
+  const A = {from: h(20), to: h(23)}, P = {from: h(20), to: h(20)};
+  const block = (key, id, laufH) => ({art: "ag", key, ziel: {id, x: 0, y: 0, owner: null},
+    items: [{att: 0, aktion: id, offset: 0, travelMs: laufH * 3600000, kind: "ag", v: {ab: 0}}]});
+  const lauf = aufloesen => {
+    const bl = [block("P", 1, 8), block("A", 2, 8), block("B", 3, 23 / 3)];
+    const ctx = {A, att, gapMs: 5000, zielMs: 10000, rng: K.mulberry32(1), world: K.makeWorld(), R: K.RANGFOLGE.standard, streng: false,
+      anker: new Map([[0, h(13 + 2 / 60)]]), seed: 1, spanneMs: 0, halten: null, warnings: [], nurKern: true, schnell: false, aufloesen,
+      AZ: z => (z.id === 1 ? P : A), vorgabe: new Map([["P", h(20)], ["A", h(21)], ["B", h(13 + 5 / 60 + 23 / 3)]])};
+    const z = K.zeitenPlanen(bl, ctx);
+    return {n: z.sitzungen.get(0).length, send: bl.map(b => (b.T - b.items[0].travelMs - h(0)) / 60000)};
+  };
+  const ohne = lauf(false), mit = lauf(undefined);
+  assert.equal(ohne.n, 2, "ohne Auflösen bleiben zwei Sitzungen: " + JSON.stringify(ohne.send));
+  assert.equal(mit.n, 1, "mit Auflösen eine: " + JSON.stringify(mit.send));
+  assert.equal(mit.send[0], 12 * 60, "P bleibt");
+  assert.ok(mit.send[2] >= 12 * 60 + 20 && mit.send[1] > 12 * 60 && mit.send[1] <= 12 * 60 + 15, "A schlägt die Brücke zu B");
+});
+
 test("Wallbrecher als einzige Off vor dem AG landet zuletzt (Dennis 05.12.2026 03:46, 1a)", () => {
   // die weite Off hat 60 Rammen mehr (Wallbrecher) und ist die einzige, die vor dem AG losgeht; bisher landete sie zuerst und
   // die nahe zuletzt, die erst nach dem AG losging
