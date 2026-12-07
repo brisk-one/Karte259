@@ -23,12 +23,13 @@
      sie das erreichbare Ziel mit der wenigsten Deff.
    - Fakes: je Ziel aus verschiedenen Dörfern, Schwert wenn vorhanden, sonst Speer, gleiche Ankunft; Dörfer mit den wenigsten
      Fakes zuerst, Abschick möglichst mindestens abstandS von allen anderen Abschickzeiten entfernt.
-   Ohne DOM, im Browser window.Deff (braucht window.Angriff und window.Sortieren), in Node module.exports. */
+   Ohne DOM, im Browser window.Deff (braucht window.Angriff, window.Sortieren und window.Booster), in Node module.exports. */
 (function (root) {
 "use strict";
 const node = typeof module !== "undefined" && module.exports;
 const K = node ? require("./angriff-core.js") : root.Angriff;
 const So = node ? require("./sortieren.js") : root.Sortieren;
+const Bo = node ? require("./booster-core.js") : root.Booster;
 
 const DEFF_UNITS = ["spear", "sword", "archer", "heavy", "spy"];
 /** Verteidigung [allgemein, Kavallerie] je Einheit, laut get_unit_info Welt 259 (data/unit_info.json, 14.11.2026). */
@@ -89,8 +90,76 @@ function deffDoerfer(villages, cfg, world) {
   }).filter(d => d.bh >= c.minBH);
 }
 
+/* ---------- Boost beim Gegner (Dennis 07.12.2026 22:15) ----------
+   Zieht der Gegner Freundschaft (1 bis 20 %) oder das Banner der Bedrängnis (10/20/30 %), läuft Unterstützung in seine Dörfer
+   schneller, also auch die Deff auf die AG-Ziele. Erkennen über die Bestätigungsseite einer Unterstützung (Strg+A): aus Herkunft,
+   Ziel, langsamster Einheit und Entfernung die Laufzeit ohne Boost rechnen und mit der angezeigten Dauer vergleichen.
+   Laufzeit wie DS-Ultimate (Bo.laufzeitS): round(Minuten je Feld × 60 × Entfernung ÷ (1 + Boost)). */
+const CHECK_STUFEN = [0].concat(Bo.FREUNDSCHAFT, [30]);
+const KOORD = /\((\d{1,3})\|(\d{1,3})\)\s*K\d{1,2}/;
+const SERVERZEIT = /Serverzeit:\s*(\d{1,2}):(\d{2}):(\d{2})\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/i;
+const ZAHL = /^(\d{1,3}(?:\.\d{3})+|\d+)$/;
 /**
- * Plan rechnen. eingabe {ziele (agZiele), villages (leseDorfTruppen), world, now, cfg}.
+ * Bestätigungsseiten lesen („Unterstützung für … bestätigen“, mehrere hintereinander möglich, je Seite bis „Serverzeit“).
+ * spalten: Einheiten der Welt in Spaltenreihenfolge (Miliz wird übergangen); bonus(x, y): Bonus-Art des Zieldorfs (großes
+ * Belagerungsdorf), optional. Ergebnis [{nr, art: "unterst"|"angriff", von, nach, spieler, dauerS, units, slow, d, ohneS,
+ * prozent (erkannte Stufe oder null), stufen (alle passenden), zeit (Serverzeit ms oder null), fehler}].
+ */
+function laufzeitCheck(text, world, spalten, bonus) {
+  const W = world || K.WORLD_DEFAULT, cols = (spalten && spalten.length ? spalten : K.UNITS).filter(u => u !== "militia");
+  const seiten = [];
+  let akt = [];
+  String(text || "").split(/\r?\n/).forEach(z => { akt.push(z); if (SERVERZEIT.test(z)) { seiten.push(akt); akt = []; } });
+  if (akt.some(z => /Dauer:/.test(z))) seiten.push(akt);
+  return seiten.filter(zs => zs.some(z => /Dauer:/.test(z) || /bestätigen/.test(z))).map((zs, i) => {
+    const c = {nr: i + 1, fehler: null};
+    const sz = zs.map(z => SERVERZEIT.exec(z)).find(Boolean);
+    c.zeit = sz ? K.berlinToUtc(+sz[6], +sz[5], +sz[4], +sz[1], +sz[2], +sz[3], 0) : null;
+    const ib = zs.findIndex(z => /(Unterstützung|Angriff)\b.*bestätigen/i.test(z));
+    if (ib >= 0) c.art = /Unterstützung/i.test(zs[ib]) ? "unterst" : "angriff";
+    const zielZ = zs.find(z => /^\s*Ziel:/.test(z)), spielerZ = zs.find(z => /^\s*Spieler:/.test(z)), dauerZ = zs.find(z => /Dauer:/.test(z));
+    const km = zielZ && KOORD.exec(zielZ);
+    if (km) c.nach = {x: +km[1], y: +km[2], name: zielZ.replace(/^\s*Ziel:\s*/, "").slice(0, zielZ.replace(/^\s*Ziel:\s*/, "").indexOf("(")).trim()};
+    if (spielerZ) c.spieler = spielerZ.replace(/^\s*Spieler:\s*/, "").trim();
+    // Herkunft: letzte Koordinate vor der Zeile „… bestätigen“ (Kopf der Seite mit dem aktuellen Dorf)
+    const vorher = (ib >= 0 ? zs.slice(0, ib) : zs).filter(z => z !== zielZ);
+    for (let j = vorher.length - 1; j >= 0 && !c.von; j--) {
+      const m = KOORD.exec(vorher[j]);
+      if (m) c.von = {x: +m[1], y: +m[2], name: vorher[j].slice(0, m.index).trim()};
+    }
+    const dm = dauerZ && /Dauer:\s*(\d+):(\d{2}):(\d{2})/.exec(dauerZ);
+    if (dm) c.dauerS = +dm[1] * 3600 + +dm[2] * 60 + +dm[3];
+    // Truppen: die erste Zeile nach der Dauer mit genau so vielen Zahlen, wie die Welt Einheiten hat
+    const ab = Math.max(0, zs.indexOf(dauerZ));
+    const tz = zs.slice(ab).map(z => z.trim().split(/\s+/)).find(t => t.length === cols.length && t.every(x => ZAHL.test(x)));
+    if (tz) { c.units = Object.fromEntries(K.UNITS.map(u => [u, 0])); cols.forEach((u, j) => { if (u in c.units) c.units[u] = +tz[j].replace(/\./g, ""); }); }
+    if (c.art === "angriff") c.fehler = "Das ist ein Angriff. Der Boost gilt nur für Unterstützung: „Unterstützen“ statt „Angreifen“ nehmen.";
+    else if (!c.nach || !c.von) c.fehler = "Herkunft oder Ziel nicht erkannt";
+    else if (c.dauerS == null) c.fehler = "Dauer nicht erkannt";
+    else if (!c.units || !K.UNITS.some(u => c.units[u] > 0)) c.fehler = "Truppen nicht erkannt";
+    if (c.fehler) return c;
+    c.slow = K.langsamste(c.units, W);
+    const b = bonus ? bonus(c.nach.x, c.nach.y) : 0;
+    c.d = Bo.entfernung(c.von, {x: c.nach.x, y: c.nach.y, b}, c.slow);
+    c.ohneS = Bo.laufzeitS(W, c.slow, c.d, 0);
+    // erkannte Stufe: genau passende, sonst ±1 s; mehrere (nur bei sehr kurzer Laufzeit): die höchste, denn ohne Boost
+    // geschickte Deff käme bei Boost vor dem AG an
+    const lauf = p => Bo.laufzeitS(W, c.slow, c.d, p / 100);
+    let st = CHECK_STUFEN.filter(p => lauf(p) === c.dauerS);
+    if (!st.length) st = CHECK_STUFEN.filter(p => Math.abs(lauf(p) - c.dauerS) <= 1);
+    c.stufen = st;
+    c.prozent = st.length ? Math.max(...st) : null;
+    if (c.prozent == null) c.fehler = "Dauer passt zu keiner Boost-Stufe (ohne Boost wären es " + Bo.fmtDauer(c.ohneS * 1000) + ")";
+    return c;
+  });
+}
+/** Einstellung aus einer erkannten Stufe: 0 kein Boost, 30 nur Banner, sonst Freundschaft (10 und 20 % rechnen als Banner gleich). */
+const wahlAusStufe = p => p >= 30 ? {freundschaft: 0, banner: p} : {freundschaft: p > 0 ? p : 0, banner: 0};
+
+/**
+ * Plan rechnen. eingabe {ziele (agZiele), villages (leseDorfTruppen), world, now, cfg, laufend,
+ * boost: {wahl: {freundschaft, banner}, aus: Koordinaten „x|y“ der AG-Ziele ohne Boost}}.
+ * Mit Boost (Gegner hat ihn gezogen) laufen Deff und Fakes auf die übrigen Ziele kürzer; Ankunft bleibt 1 s hinter dem AG.
  * Ergebnis {ziele: [{t, letzteAG, ankunft, ags, echt: [cmd], fakes: [cmd], bh, soll, erreicht, kandidaten, geloest, geloestBH}],
  *           befehle (nach Abschick),
  *           ungenutzt: [Deff-Dörfer ohne Ziel], soll}. cmd {art: "deff"|"fake", von, nach, units, slow, sendMs, arrivalMs, bh, pala, verstaerkung}.
@@ -100,20 +169,25 @@ function planen(eingabe) {
   const ab = (eingabe.now != null ? eingabe.now : Date.now()) + c.vorlaufMin * 60000;
   const soll = sollWert(c), genug = soll * c.toleranz / 100;
   const quellen = deffDoerfer(eingabe.villages, c, world);
-  const send = (v, unit, z) => z.ankunft - K.travelS(world, unit, K.dist(v, z.t)) * 1000;
+  const eff = eingabe.boost ? Bo.effekt(eingabe.boost.wahl) : null;
+  const aus = new Set((eingabe.boost && eingabe.boost.aus) || []);
+  const boostVon = z => eff && !eff.fehler && !aus.has(koord(z.t)) ? eff.wert : 0;
+  const send = (v, unit, z) => z.ankunft - Bo.laufzeitS(world, unit, K.dist(v, z.t), z.boost) * 1000;
   // schon laufende Deff (nach dem letzten AG) zählt mit
   const ziele = (eingabe.ziele || []).map(z => {
     const l = (eingabe.laufend || []).filter(b => b.nach && b.nach.x === z.t.x && b.nach.y === z.t.y && b.arrivalMs > z.letzteAG && bh(b.units, pop) >= c.minBH);
     const lw = l.reduce((s, b) => s + wert(b.units), 0), lb = l.reduce((s, b) => s + bh(b.units, pop), 0);
-    return {t: z.t, letzteAG: z.letzteAG, ags: z.ags, von: z.von, ankunft: z.letzteAG + c.nachAgMs, echt: [], fakes: [],
-            wert: lw, bh: lb, laufendWert: lw, laufendBH: lb, laufend: l.length, soll};
+    const zz = {t: z.t, letzteAG: z.letzteAG, ags: z.ags, von: z.von, ankunft: z.letzteAG + c.nachAgMs, echt: [], fakes: [],
+                wert: lw, bh: lb, laufendWert: lw, laufendBH: lb, laufend: l.length, soll};
+    zz.boost = boostVon(zz); zz.boostFeld = zz.boost ? eff.feld : null;
+    return zz;
   });
   ziele.forEach(z => { z.kandidaten = quellen.filter(q => send(q, q.slow, z) >= ab); });
   const frei = new Set(quellen);
   const reihenfolge = ziele.slice().sort((a, b) => a.kandidaten.length - b.kandidaten.length || a.ankunft - b.ankunft);
   // wie viele noch offene Ziele ein Dorf erreicht: knappe Dörfer zuletzt nehmen
   const bedarf = q => reihenfolge.filter(z => z.wert < genug && z.kandidaten.includes(q)).length;
-  const cmd = (q, z) => ({art: "deff", von: q, nach: z.t, units: q.units, slow: q.slow, pala: q.pala, bh: q.bh, wert: q.wert, arrivalMs: z.ankunft, sendMs: send(q, q.slow, z)});
+  const cmd = (q, z) => ({art: "deff", von: q, nach: z.t, units: q.units, slow: q.slow, pala: q.pala, bh: q.bh, wert: q.wert, arrivalMs: z.ankunft, sendMs: send(q, q.slow, z), boost: z.boost, boostFeld: z.boostFeld});
   const dazu = (z, q, extra) => { frei.delete(q); z.echt.push(Object.assign(cmd(q, z), extra)); z.wert += q.wert; z.bh += q.bh; };
   reihenfolge.forEach(z => {
     while (z.wert < genug) {
@@ -173,11 +247,11 @@ function planen(eingabe) {
       f.r[f.unit]--; f.r.n++; schon.add(f.k); sends.push(f.s);
       const u = leer(); u[f.unit] = 1;
       z.fakes.push({art: "fake", von: {x: f.r.v.x, y: f.r.v.y, name: f.r.v.name}, nach: z.t, units: u, slow: f.unit, pala: false, bh: 0, wert: 0,
-                    arrivalMs: z.ankunft, sendMs: f.s});
+                    arrivalMs: z.ankunft, sendMs: f.s, boost: z.boost, boostFeld: z.boostFeld});
     }
   });
   const befehle = ziele.flatMap(z => z.echt.concat(z.fakes)).sort((a, b) => a.sendMs - b.sendMs);
-  return {ziele, befehle, ungenutzt: quellen.filter(q => frei.has(q)), quellen, soll, genug, mindest, ab};
+  return {ziele, befehle, ungenutzt: quellen.filter(q => frei.has(q)), quellen, soll, genug, mindest, ab, boost: eff && !eff.fehler ? eff : null};
 }
 
 /** Export für den JSON-Import von DS-Ultimate; idVon(x, y) liefert die Dorf-ID (Weltdaten). Einheiten als Zahlen. */
@@ -188,7 +262,8 @@ function exportDSU(befehle, idVon, meta) {
     const s = idVon(b.von.x, b.von.y), d = idVon(b.nach.x, b.nach.y);
     if (s == null || d == null) { fehlt.push(b); return; }
     const o = {source: s, destination: d, slowest_unit: K.UNITS.indexOf(b.slow), arrival_time: Math.floor(b.arrivalMs / 1000),
-               type: DSU_SUPPORT[b.art], support_boost: 0, tribe_skill: 0, ms: b.arrivalMs % 1000};
+               type: DSU_SUPPORT[b.art], support_boost: b.boostFeld === "support_boost" ? b.boost : 0,
+               tribe_skill: b.boostFeld === "tribe_skill" ? b.boost : 0, ms: b.arrivalMs % 1000};
     K.UNITS.forEach(u => { o[u] = b.units[u] || 0; });
     items.push(o);
   });
@@ -196,8 +271,11 @@ function exportDSU(befehle, idVon, meta) {
 }
 
 /** Dieselben Befehle als DS-Workbench-Zeilen (DS-Ultimate: „Import Workbench“): Herkunft&Ziel&Einheit&Ankunft ms&Symbol&false&false&
-    Einheiten als Base64 (ds-ultimatev2, AttackPlannerController::importWB). */
+    Einheiten als Base64 (ds-ultimatev2, AttackPlannerController::importWB). Workbench-Zeilen tragen keinen Boost; DS-Ultimate rechnete
+    die Abschickzeit ohne ihn, die Deff käme vor dem AG an. Mit Boost deshalb gesperrt: {text: "", n: 0, fehlt: [], boost: Zahl}. */
 function exportWB(befehle, idVon) {
+  const mitBoost = befehle.filter(b => b.boost > 0).length;
+  if (mitBoost) return {text: "", n: 0, fehlt: [], boost: mitBoost};
   const b64 = t => typeof Buffer !== "undefined" ? Buffer.from(t).toString("base64") : btoa(t);
   const zeilen = [], fehlt = [];
   befehle.forEach(b => {
@@ -209,7 +287,8 @@ function exportWB(befehle, idVon) {
   return {text: zeilen.join("\n"), n: zeilen.length, fehlt};
 }
 
-const api = {DEFF_UNITS, DEF, PAKET, STANDARD, GRENZEN, DSU_SUPPORT, einstellungen, agZiele, laufendeUnterstuetzung, deffDoerfer, planen, exportDSU, exportWB, bh, wert, sollWert};
+const api = {DEFF_UNITS, DEF, PAKET, STANDARD, GRENZEN, DSU_SUPPORT, CHECK_STUFEN, einstellungen, agZiele, laufendeUnterstuetzung, deffDoerfer,
+             laufzeitCheck, wahlAusStufe, planen, exportDSU, exportWB, bh, wert, sollWert};
 if (node) module.exports = api;
 else root.Deff = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -172,3 +172,82 @@ test("Export als Workbench-Zeilen (Dennis 05:45: Liste direkt nach DS-Ultimate):
   assert.deepEqual(fake.slice(0, 5), ["12", "99", "sword", String(T0 + 1250), "46"]);
   assert.ok(!echt[7].split("/").some(x => x.split("=")[1].includes("/")), "Base64 ohne Schrägstrich (DS-Ultimate trennt daran)");
 });
+
+/* ---------- Boost beim Gegner (Dennis 07.12.2026 22:15): Laufzeit-Check und Planung mit Boost. Nur Kunstdaten. ---------- */
+const Bo = require("../site/booster-core.js");
+/** Bestätigungsseite einer Unterstützung wie nach Strg+A (Aufbau wie im Spiel, Namen und Koordinaten erfunden). */
+function bestaetigung(von, nach, dauerS, truppen, o) {
+  o = o || {};
+  const hms = Math.floor(dauerS / 3600) + ":" + String(Math.floor(dauerS / 60) % 60).padStart(2, "0") + ":" + String(dauerS % 60).padStart(2, "0");
+  return [" Übersichten", " Karte", "Rangliste", "(12.|345.678 P)", "Hauptgebäude   Rekrutieren   Versammlungsplatz",
+    "[007] Testdorf\t(" + von.x + "|" + von.y + ") K55\t", " Angebot! 1:02:03", "1000\t\t2000\t\t3000\t\t40000\t\t(100)200/300", "5\t", " 1\t 2",
+    (o.angriff ? "Angriff auf" : "Unterstützung für") + " [003] Zielort bestätigen", "Befehl ", "Ziel:\t[003] Zielort (" + nach.x + "|" + nach.y + ") K55",
+    "Spieler:\tBeispielspieler", "Dauer:\t" + hms, "Ankunft:\tmorgen um 01:02:03", "", "",
+    K.UNITS.map(u => truppen[u] || 0).join("\t"), "", "Serverzeit: " + (o.zeit || "22:13:46 07/12/2026"), "Chat", "Welt 259 Welteinstellungen"].join("\n");
+}
+
+test("Laufzeit-Check: aus Dauer und Entfernung die Boost-Stufe erkennen (kein Boost, Freundschaft, Banner)", () => {
+  const von = {x: 512, y: 488}, nach = {x: 510, y: 480};          // 8,25 Felder
+  const ohne = Bo.laufzeitS(W, "axe", Math.hypot(2, 8), 0);
+  assert.equal(ohne, 8906);                                         // 2:28:26
+  const c0 = D.laufzeitCheck(bestaetigung(von, nach, ohne, {axe: 93}), W)[0];
+  assert.deepEqual([c0.fehler, c0.art, c0.slow, c0.ohneS, c0.dauerS, c0.prozent], [null, "unterst", "axe", 8906, 8906, 0]);
+  assert.deepEqual([c0.von.name, c0.nach.name, c0.spieler, c0.nach.x, c0.von.y], ["[007] Testdorf", "[003] Zielort", "Beispielspieler", 510, 488]);
+  assert.equal(c0.zeit, K.berlinToUtc(2026, 12, 7, 22, 13, 46, 0));
+  const c15 = D.laufzeitCheck(bestaetigung(von, nach, Bo.laufzeitS(W, "axe", Math.hypot(2, 8), 0.15), {axe: 93, knight: 1}), W)[0];
+  assert.deepEqual([c15.prozent, c15.stufen, c15.slow], [15, [15], "axe"]);
+  assert.deepEqual(D.wahlAusStufe(15), {freundschaft: 15, banner: 0});
+  const c30 = D.laufzeitCheck(bestaetigung(von, nach, Bo.laufzeitS(W, "sword", Math.hypot(2, 8), 0.3), {sword: 1, spear: 5}), W)[0];
+  assert.deepEqual([c30.slow, c30.prozent], ["sword", 30]);
+  assert.deepEqual(D.wahlAusStufe(30), {freundschaft: 0, banner: 30});
+  assert.deepEqual(D.wahlAusStufe(0), {freundschaft: 0, banner: 0});
+});
+
+test("Laufzeit-Check: mehrere Seiten, Angriff, unpassende Dauer, fehlende Angaben", () => {
+  const von = {x: 512, y: 488}, nach = {x: 510, y: 480}, d = Math.hypot(2, 8);
+  const zwei = bestaetigung(von, nach, Bo.laufzeitS(W, "axe", d, 0), {axe: 10}) + "\n" +
+               bestaetigung(von, nach, Bo.laufzeitS(W, "axe", d, 0.07), {axe: 10}, {zeit: "22:40:00 07/12/2026"});
+  const cs = D.laufzeitCheck(zwei, W);
+  assert.deepEqual(cs.map(c => [c.nr, c.prozent]), [[1, 0], [2, 7]]);
+  assert.ok(cs[1].zeit > cs[0].zeit);
+  assert.match(D.laufzeitCheck(bestaetigung(von, nach, 8906, {axe: 10}, {angriff: true}), W)[0].fehler, /Angriff/);
+  assert.match(D.laufzeitCheck(bestaetigung(von, nach, 8000, {axe: 10}), W)[0].fehler, /keiner Boost-Stufe.*2:28:26/);
+  assert.match(D.laufzeitCheck(bestaetigung(von, nach, 8906, {}), W)[0].fehler, /Truppen/);
+  assert.deepEqual(D.laufzeitCheck("irgendein Text\nohne Bestätigung", W), []);
+  // großes Belagerungsdorf: immer 15 Felder (wie DS-Ultimate)
+  const gb = D.laufzeitCheck(bestaetigung(von, nach, Bo.laufzeitS(W, "axe", 15, 0), {axe: 10}), W, null, () => 12)[0];
+  assert.deepEqual([gb.d, gb.prozent], [15, 0]);
+});
+
+test("Planen mit Gegner-Boost: Ankunft bleibt 1 s hinter dem AG, Abschick später, mehr Dörfer erreichen; abgewählte Ziele ohne Boost", () => {
+  const v = lage([{name: "Nah", x: 505, y: 505, eigene: {spear: 7000, sword: 7000}},
+                  {name: "Mitte", x: 480, y: 500, eigene: {spear: 7000, sword: 7000}},
+                  {name: "F", x: 503, y: 503, eigene: {sword: 3}}]);
+  const ziele = D.agZiele([ag({x: 500, y: 500}, {x: 510, y: 510}, T0), ag({x: 470, y: 500}, {x: 510, y: 510}, T0 + 500)]);
+  // „Mitte“ → 470|500 sind 10 Felder Schwert (13200 s); jetzt so, dass es nur mit 20 % Boost (11000 s) noch reicht
+  const now = T0 + 1500 - 12000 * 1000 - 5 * 60000;
+  const ohne = D.planen({ziele, villages: v, world: W, now, cfg: {fakes: 1}});
+  const mit = D.planen({ziele, villages: v, world: W, now, cfg: {fakes: 1}, boost: {wahl: {freundschaft: 20}}});
+  const zO = ohne.ziele.find(z => z.t.x === 470), zM = mit.ziele.find(z => z.t.x === 470);
+  assert.equal(zO.echt.length, 0, "ohne Boost zu weit");
+  assert.deepEqual(zM.echt.map(e => e.von.name), ["Mitte"]);
+  const e = zM.echt[0];
+  assert.deepEqual([e.arrivalMs, e.sendMs, e.boost, e.boostFeld], [T0 + 1500, T0 + 1500 - 11000 * 1000, 0.2, "tribe_skill"]);
+  assert.deepEqual([mit.boost.prozent, zM.boost], [20, 0.2]);
+  const nO = ohne.ziele.find(z => z.t.x === 500).echt[0], nM = mit.ziele.find(z => z.t.x === 500).echt[0];
+  assert.equal(nM.sendMs - nO.sendMs, (Bo.laufzeitS(W, "sword", Math.hypot(5, 5), 0) - Bo.laufzeitS(W, "sword", Math.hypot(5, 5), 0.2)) * 1000);
+  assert.ok(mit.befehle.every(b => b.boost === 0.2), "Fakes laufen mit demselben Boost");
+  // Ziel abgewählt (etwa Banner nur in einem Dorf): dort ohne Boost
+  const teil = D.planen({ziele, villages: v, world: W, now, cfg: {fakes: 1}, boost: {wahl: {banner: 20}, aus: ["500|500"]}});
+  const t5 = teil.ziele.find(z => z.t.x === 500);
+  assert.deepEqual([t5.boost, t5.echt[0].sendMs], [0, nO.sendMs]);
+  assert.equal(teil.ziele.find(z => z.t.x === 470).echt[0].boostFeld, "support_boost");
+  // Export: Boost-Felder für DS-Ultimate, Workbench-Zeilen gesperrt
+  const ids = {"505|505": 11, "480|500": 12, "503|503": 13, "500|500": 98, "470|500": 99};
+  const idVon = (x, y) => ids[x + "|" + y];
+  const j = JSON.parse(D.exportDSU(teil.befehle, idVon).text);
+  const i99 = j.items.find(i => i.destination === 99 && i.type === 0), i98 = j.items.find(i => i.destination === 98 && i.type === 0);
+  assert.deepEqual([i99.support_boost, i99.tribe_skill, i98.support_boost, i98.tribe_skill], [0.2, 0, 0, 0]);
+  assert.deepEqual(D.exportWB(teil.befehle, idVon), {text: "", n: 0, fehlt: [], boost: teil.befehle.filter(b => b.boost > 0).length});
+  assert.ok(D.exportWB(ohne.befehle, idVon).n > 0, "ohne Boost wie bisher");
+});

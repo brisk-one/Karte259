@@ -26,7 +26,7 @@ BEREICHE = {
     "truppen": r"^(site/truppen|tests/truppen)",
     "sortieren": r"^(site/angriff-core\.js|site/sortieren|tests/sortieren)",
     "begleit": r"^(site/angriff-core\.js|site/aufstocken|tests/begleit)",
-    "deff": r"^(site/angriff-core\.js|site/sortieren\.js|site/deff|tests/deff)",
+    "deff": r"^(site/angriff-core\.js|site/sortieren\.js|site/booster-core\.js|site/deff|tests/deff)",
     "booster": r"^(site/angriff-core\.js|site/booster|tests/booster)",
 }
 # gemeinsam genutzt oder der Ablauf selbst: alles testen
