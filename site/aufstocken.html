@@ -33,6 +33,8 @@
   .ap-sum b{font-size:14px}
   .ap-exp{display:flex; flex-wrap:wrap; gap:6px; align-items:center}
   .ap-exp .wer{font-weight:700; min-width:10ch}
+  .au-expwahl{display:flex; flex-wrap:wrap; gap:4px 16px; font-size:12.5px; margin-bottom:4px}
+  .au-expwahl label{display:inline-flex; align-items:center; gap:4px; cursor:pointer}
   .ap-kind{font-weight:700; white-space:nowrap}
   .k-off{color:var(--accent)} .k-ag{color:var(--good)} .k-fake{color:var(--muted)}
   .au-neu{display:inline-block; margin-left:5px; padding:0 5px; border-radius:var(--radius); background:var(--accent-soft);
@@ -45,6 +47,10 @@
   tr.geaendert td{background:color-mix(in srgb, var(--accent-soft) 60%, transparent)}
   .au-plan{display:grid; gap:4px}
   .au-korb{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; border:1px dashed var(--edge); border-radius:var(--radius); padding:6px 8px; font-size:12px}
+  .au-korb-d > summary{cursor:pointer; font-size:12px; color:var(--muted); font-weight:700}
+  .au-korb-d[open] > summary{margin-bottom:6px}
+  .au-umbruch{max-height:none; overflow:visible} .au-umbruch td{white-space:normal; overflow-wrap:anywhere; vertical-align:top}
+  .au-liste{display:grid; gap:2px}
   .au-korb .lab{font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); font-weight:700}
   .au-korb-z{display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px}
   .au-plan .kopf{display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center}
@@ -92,6 +98,9 @@
         <button class="tw" type="button" id="plan-datei-knopf">Dateien laden …</button>
         <input type="file" id="plan-datei" accept=".json,.txt,application/json,text/plain" multiple hidden>
         <button class="tw" type="button" id="plan-leeren">Alle leeren</button>
+        <button class="tw" type="button" id="stand-speichern" title="Pläne, Befehlsübersichten, angepasste Zeiten und Begleitschutz als Datei">Stand speichern</button>
+        <button class="tw" type="button" id="stand-laden" title="Gespeicherten Stand laden; der bisherige liegt dann unter „Entfernte Pläne“">Stand laden …</button>
+        <input type="file" id="stand-datei" accept=".json,application/json" hidden>
         <span class="ap-note" id="plan-note"></span>
       </div>
     </div>

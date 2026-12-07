@@ -393,6 +393,35 @@ function exportBox(auswahl, meta) {
   });
   return box;
 }
+/** Export mit Auswahl (Dennis 07.12.2026 11:59): alle Offs, AGs und Fakes; noch nicht abgeschickte Offs, AGs und Fakes;
+    noch nicht abgeschickte Offs und AGs. „Noch nicht abgeschickt“: nicht unterwegs und Abschickzeit nicht vorbei. Darunter je
+    Zeile (ganzer Plan, je Spieler) „Kopieren“ und „Datei“. auswahl: [[wer, {alle, offen_fakes, offen}, dateiname]]. */
+const EXPORT_WAHL = [["offen_fakes", "noch nicht abgeschickte Offs, AGs und Fakes"], ["offen", "noch nicht abgeschickte Offs und AGs"], ["alle", "alle Offs, AGs und Fakes"]];
+function exportWahlBox(auswahl, meta, k) {
+  const box = el("div", "au-teil");
+  if (!EXPORT_WAHL.some(([w]) => w === S.expWahl)) S.expWahl = "offen_fakes";
+  const text = its => S.expFmt === "wb" ? K.importWB(its) : JSON.stringify(K.importDSU(its, Object.assign({world: WELT, twWorld: WELT}, meta || {})));
+  const wahl = el("div", "au-expwahl");
+  EXPORT_WAHL.forEach(([w, lab]) => {
+    const l = el("label"), r = el("input");
+    r.type = "radio"; r.name = "expwahl-" + k; r.value = w; r.checked = S.expWahl === w; r.setAttribute("data-k", "expwahl:" + k + ":" + w);
+    r.addEventListener("change", () => { S.expWahl = w; speichern(); spaeter(zeigenKern); });
+    l.append(r, document.createTextNode(" " + lab + " (" + auswahl[0][1][w].length + ")"));
+    wahl.append(l);
+  });
+  box.append(wahl);
+  auswahl.forEach(([wer, mengen, name]) => {
+    const its = mengen[S.expWahl], z = el("div", "ap-exp");
+    z.append(el("span", "wer", wer + (auswahl.length > 1 ? " (" + its.length + ")" : "")));
+    const b = el("button", "tw", "Kopieren"); b.type = "button"; b.disabled = !its.length;
+    b.addEventListener("click", () => kopieren(text(its), b, its.length));
+    const d = el("button", "tw", "Datei"); d.type = "button"; d.disabled = !its.length; d.title = "als Datei herunterladen";
+    d.addEventListener("click", () => herunterladen(text(its), name + "_" + S.expWahl + (S.expFmt === "wb" ? ".txt" : ".json"), S.expFmt === "wb" ? "text/plain" : "application/json"));
+    z.append(b, d);
+    box.append(z);
+  });
+  return box;
+}
 const dateiTeil = s => s.replace(/[^A-Za-z0-9äöüÄÖÜß_-]+/g, "_");
 /** Abschicksitzungen eines Spielers aus allen seinen Befehlen (alte und neue), mit Zahlen je Art. */
 function sitzungen(its) {
@@ -525,10 +554,16 @@ function wiederherstellen(k) {
   planGeaendert(); planFelder();
 }
 const befehlZahl = t => { try { return K.parsePlan(t).items.length; } catch (e) { return 0; } };
+// eingeklappt (Dennis 07.12.2026 11:57: übersichtlicher), bleibt beim Neuaufbau offen, wenn er geöffnet wurde
+let KORB_OFFEN = false;
 function papierkorbZeile() {
   if (!S.papierkorb.length) return null;
+  const aussen = el("details", "au-korb-d");
+  aussen.open = KORB_OFFEN;
+  aussen.addEventListener("toggle", () => { KORB_OFFEN = aussen.open; });
+  aussen.append(el("summary", null, "Entfernte Pläne wiederherstellen (" + S.papierkorb.length + ")"));
   const korb = el("div", "au-korb");
-  korb.append(el("span", "lab", "Entfernt"));
+  aussen.append(korb);
   S.papierkorb.forEach((e, k) => {
     const z = el("span", "au-korb-z"), p0 = e.plaene[0];
     const n = e.plaene.reduce((s0, p) => s0 + befehlZahl(p.text), 0);
@@ -543,7 +578,7 @@ function papierkorbZeile() {
     z.append(w, x);
     korb.append(z);
   });
-  return korb;
+  return aussen;
 }
 /** Eingabefelder für die Pläne; neu gebaut nur beim Hinzufügen und Entfernen, sonst bleibt der Fokus. */
 function planFelder() {
@@ -715,13 +750,15 @@ function abweichungenZeigen() {
   const dorfText = k => { const i = byXY.get(k.x * 1000 + k.y); return koord(k) + (i != null ? " " + V.rows[i][4] : ""); };
   const zielText = k => { const i = byXY.get(k.x * 1000 + k.y); return koord(k) + (i != null ? " (" + spielerName(V.rows[i][1]) + ")" : ""); };
   const art = b => el("span", "ap-kind " + (b.units.snob > 0 ? "k-ag" : "k-off"), b.units.snob > 0 ? "AG" : "Off");
+  // mehrere Einträge untereinander statt in einer langen Zeile (Dennis 07.12.2026 11:57: kein Scrollbalken)
+  const liste = l => { const d = el("div", "au-liste"); l.forEach(x => d.append(el("div", null, x))); return d; };
   const tabelle = (kopf, zeilen) => {
     const t = el("table"), th = el("tr");
     kopf.forEach(k => th.append(el("th", null, k)));
     const tb = el("tbody");
     zeilen.forEach(z => { const tr = el("tr"); z.forEach(c => { const td = el("td"); if (c instanceof Node) td.append(c); else td.textContent = c; tr.append(td); }); tb.append(tr); });
     const kp = el("thead"); kp.append(th); t.append(kp, tb);
-    const d = el("div", "ap-scroll"); d.append(t);
+    const d = el("div", "ap-scroll au-umbruch"); d.append(t);
     return d;
   };
   const teile = [el("h3", null, "Abweichungen vom Plan laut Befehlsübersicht")];
@@ -739,7 +776,7 @@ function abweichungenZeigen() {
     teile.push(el("h4", null, "Aus einem anderen Dorf als im Plan"),
       tabelle(["Ziel", "Art", "Läuft aus", "Ankunft", "Laut Plan Off aus"], a.andereHerkunft.flatMap(x => x.laufend.map((b, i) =>
         [i ? "" : zielText(x.t) + (x.ag ? ", AG-Ziel" : ""), art(b), dorfText(b.von), zeitKurz(b.arrivalMs, true),
-         i ? "" : (x.geplant.length ? x.geplant.map(it => koord(it.v) + " (" + x.stand(it) + ")").join(", ") : "keine Off im Plan")]))));
+         i ? "" : (x.geplant.length ? liste(x.geplant.map(it => koord(it.v) + " (" + x.stand(it) + ")")) : "keine Off im Plan")]))));
   }
   if (a.fehlen.length) {
     teile.push(el("h4", null, "Offs aus dem Plan, die in der Übersicht ihres Spielers fehlen (Abschickzeit vorbei)"),
@@ -871,7 +908,7 @@ function begleitBox(its) {
   const box = el("div", "au-box");
   const ags = its.filter(x => x.art === "ag"), ort = it => it.v ? koord(it.v) : "Dorf-ID " + it.source;
   box.append(el("h3", null, "Begleitschutz der AGs"),
-    el("p", "ap-note", "„Begleitschutz aufstocken“: Ein AG, das Schwert, Axt oder LKav als Begleitschutz trägt und unter dem Mindestwert liegt, wird auf den Mindestwert aufgestockt; mit mehreren davon die, von der am meisten dabei ist. Ein AG ganz ohne bekommt laut Truppenübersicht seines Dorfs 50 Axt (mehr Axt als Schwert im Dorf) oder 60 Schwert, reicht das Freie nicht, 30 LKav; ohne Übersicht oder ohne genug Freies bleibt es und steht unten. Unverändert bleiben Befehle, die schon unterwegs sind, AGs, die den Mindestwert schon haben (etwa das AG mit der ganzen Off), und „alle“. Mindestwert 0 schaltet die Einheit ab. Danach die betroffenen Spieler neu nach DS-Ultimate importieren (unten „nur geänderte“ oder „noch nicht abgeschickt“)."));
+    el("p", "ap-note", "„Begleitschutz aufstocken“: Ein AG, das Schwert, Axt oder LKav als Begleitschutz trägt und unter dem Mindestwert liegt, wird auf den Mindestwert aufgestockt; mit mehreren davon die, von der am meisten dabei ist. Ein AG ganz ohne bekommt laut Truppenübersicht seines Dorfs 50 Axt (mehr Axt als Schwert im Dorf) oder 60 Schwert, reicht das Freie nicht, 30 LKav; ohne Übersicht oder ohne genug Freies bleibt es und steht unten. Unverändert bleiben Befehle, die schon unterwegs sind, AGs, die den Mindestwert schon haben (etwa das AG mit der ganzen Off), und „alle“. Mindestwert 0 schaltet die Einheit ab. Danach die betroffenen Spieler neu nach DS-Ultimate importieren (unten „noch nicht abgeschickte Offs, AGs und Fakes“)."));
   const zahl = (u, lab) => eingabe("n", S.begleitMin[u], v => { const n = parseInt(v, 10); if (!isNaN(n)) S.begleitMin[u] = Math.min(100000, Math.max(0, n)); speichern(); spaeter(zeigenKern); },
     {type: "number", min: 0, max: 100000, "data-k": "begleit:" + u, title: lab});
   const r1 = el("div", "ap-row");
@@ -952,8 +989,8 @@ function zeigenKern() {
   // dazu je Plan „noch nicht abgeschickt mit Fakes“ (Dennis 04.12.2026 02:59): Offs, AGs und Fakes mit den Zeiten von hier,
   // ohne abgeschickte und ohne solche, deren Abschickzeit vorbei ist (wie „Neuer Plan für DS-Ultimate“)
   const jetzt = Date.now(), offenJetzt = x => x.gesendet == null && (x.sendMs == null || x.sendMs >= jetzt);
-  const knoepfe = (a, name, f) => [["Offs und AGs", a, name], ["davon noch nicht abgeschickt", a.filter(offen), name + "_offen"], ["nur geänderte", a.filter(geaendert), name + "_geaendert"]]
-    .concat(f && f.length ? [["noch nicht abgeschickt mit Fakes", a.filter(offenJetzt).concat(f.filter(offenJetzt)), name + "_offen_mit_fakes"]] : []);
+  // Export je Plan aufgeräumt (Dennis 07.12.2026 11:59): eine Auswahl mit drei Möglichkeiten, dann „Kopieren“ und „Datei“
+  const wahlen = (a, f) => ({alle: a.concat(f || []), offen_fakes: a.filter(offenJetzt).concat((f || []).filter(offenJetzt)), offen: a.filter(offenJetzt)});
   const teile = [neuerPlanBox(), zeitenBox(its), begleitBox(its), formatZeile("kern")];
   const abw = abweichungen();
   if (abw && abw.n) {
@@ -965,7 +1002,7 @@ function zeigenKern() {
     p.append(l);
     teile.unshift(p);
   }
-  if (its.some(geaendert)) teile.push(el("p", "ap-warn", "Geänderte Befehle (Zeit oder Begleitschutz): Die betroffenen Spieler brauchen ihren Plan neu. In DS-Ultimate einen neuen Plan anlegen (oder die alten Befehle löschen) und „noch nicht abgeschickt“ importieren; nur die geänderten Befehle tauschen geht mit „nur geänderte“."));
+  if (its.some(geaendert)) teile.push(el("p", "ap-warn", "Geänderte Befehle (Zeit oder Begleitschutz): Die betroffenen Spieler brauchen ihren Plan neu. In DS-Ultimate einen neuen Plan anlegen (oder die alten Befehle löschen) und „noch nicht abgeschickte Offs, AGs und Fakes“ importieren."));
   // je eingelesenem Plan getrennt (Dennis 13.11.2026 17:20)
   PLAN.je.forEach((j, i) => {
     const a = its.filter(x => x.plan === i);
@@ -978,9 +1015,9 @@ function zeigenKern() {
     d.append(el("summary", null, planLabel(i) + ": " + a.filter(x => x.art === "off").length + " Offs, " + a.filter(x => x.art === "ag").length + " AGs" +
       (nW ? ", " + nW + " unterwegs" : "") + (nG ? ", " + nG + " geändert" : "") +
       (fk.length ? " · dazu " + plural(fk.length, "Fake", "Fakes") + (fkW ? " (" + fkW + " unterwegs)" : "") + " in Abschnitt 4; alle offenen Befehle zusammen oben unter „Neuer Plan für DS-Ultimate“" : "")));
-    const ausw = [[namen.length > 1 ? "Ganzer Plan" : (namen[0] || "Plan"), knoepfe(a, dateiPlan(i) + "_offs_ags", fk)]];
-    if (namen.length > 1) namen.forEach(n => ausw.push([n, knoepfe(a.filter(x => x.spieler === n), dateiPlan(i) + "_offs_ags_" + dateiTeil(n), fk.filter(x => x.spieler === n))]));
-    d.append(...[pruefListe(a, false), exportBox(ausw, planMeta(i)), befehlsTabelle(a)].filter(Boolean));
+    const ausw = [[namen.length > 1 ? "Ganzer Plan" : (namen[0] || "Plan"), wahlen(a, fk), dateiPlan(i)]];
+    if (namen.length > 1) namen.forEach(n => ausw.push([n, wahlen(a.filter(x => x.spieler === n), fk.filter(x => x.spieler === n)), dateiPlan(i) + "_" + dateiTeil(n)]));
+    d.append(...[pruefListe(a, false), exportWahlBox(ausw, planMeta(i), "plan" + i), befehlsTabelle(a)].filter(Boolean));
     teile.push(d);
   });
   box.replaceChildren(...teile.filter(Boolean));
@@ -1204,6 +1241,36 @@ $("plan-leeren").addEventListener("click", () => {
   S.texte = [""]; S.namen = [""]; S.zeiten = {}; S.begleit = {};
   S.befehle = ""; S.befehleJe = {}; S.befehleFrei = []; befehlsSig = null;
   planGeaendert(); planFelder();
+});
+/* Stand als Datei (Dennis 07.12.2026 11:57, wie „Planung speichern“ im Planer): Pläne mit Namen, Befehlsübersichten,
+   angepasste Zeiten, Begleitschutz, Einstellungen. Laden ersetzt den Stand; der bisherige liegt dann unter „Entfernt“. */
+const STAND_ART = "karte259-dsu-config";
+$("stand-speichern").addEventListener("click", () => {
+  const t = new Date(), z = n => String(n).padStart(2, "0");
+  const name = "dsu_config_" + WELT + "_" + t.getFullYear() + "-" + z(t.getMonth() + 1) + "-" + z(t.getDate()) + "_" + z(t.getHours()) + z(t.getMinutes()) + ".json";
+  const S2 = Object.assign({}, S, {papierkorb: []});
+  const url = URL.createObjectURL(new Blob([JSON.stringify({art: STAND_ART, v: 1, welt: WELT, gespeichert: t.toISOString(), S: S2})], {type: "application/json"}));
+  const a = el("a"); a.href = url; a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  const n = S.texte.filter(x => x.trim()).length;
+  $("plan-note").textContent = "Gespeichert als " + name + ": " + plural(n, "Plan", "Pläne") + (PLAN ? " mit " + plural(PLAN.items.length, "Befehl", "Befehlen") : "") + ", Befehlsübersichten, Zeiten und Begleitschutz.";
+});
+$("stand-laden").addEventListener("click", () => $("stand-datei").click());
+$("stand-datei").addEventListener("change", e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  f.text().then(txt => {
+    let d = null;
+    try { d = JSON.parse(txt); } catch (err) { d = null; }
+    if (!d || d.art !== STAND_ART || d.v !== 1 || !d.S || typeof d.S !== "object" || !Array.isArray(d.S.texte)) { $("plan-note").textContent = "Keine gespeicherte DS Ultimate Config: " + f.name; return; }
+    inPapierkorb(S.texte.map((t, i) => ({text: t, name: S.namen[i] || "", pos: i})),
+      {gemeinsam: S.befehle, je: Object.assign({}, S.befehleJe), frei: S.befehleFrei.slice()});
+    const neu = Object.assign({}, d.S, {papierkorb: S.papierkorb});
+    try { localStorage.setItem(SPEICHER, JSON.stringify(neu)); } catch (err) { $("plan-note").textContent = "Speicher des Browsers voll oder gesperrt"; return; }
+    location.reload();
+  }).catch(() => { $("plan-note").textContent = "Datei nicht lesbar: " + f.name; });
 });
 $("plan-datei-knopf").addEventListener("click", () => $("plan-datei").click());
 $("plan-datei").addEventListener("change", e => {
