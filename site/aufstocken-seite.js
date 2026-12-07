@@ -528,6 +528,20 @@ function befehleNotizen() {
    Platz und den dabei verworfenen Zeitänderungen und dem Begleitschutz in den Papierkorb (höchstens 5, mit dem Stand
    gespeichert). „Wiederherstellen“ setzt sie an ihren Platz zurück; neuere Änderungen gehen vor. */
 const PAPIERKORB_MAX = 5;
+// Befehlsübersichten gehören zum Plan, mit dem sie eingelesen wurden (Dennis 07.12.2026 11:14 und 12:10)
+const befehleStand = () => ({gemeinsam: S.befehle, je: Object.assign({}, S.befehleJe), frei: S.befehleFrei.slice()});
+const befehleDa = () => !!(S.befehle.trim() || Object.values(S.befehleJe).some(t => (t || "").trim()) || S.befehleFrei.some(t => t.trim()));
+function befehleLeeren() { S.befehle = ""; S.befehleJe = {}; S.befehleFrei = []; befehlsSig = null; }
+/** Wird der letzte Plan geleert oder durch einen anderen ersetzt (Feld leeren, neu einfügen, entfernen), kommen die
+ *  Befehlsübersichten mit dem alten Plan in den Papierkorb; „Wiederherstellen“ bringt beide zurück. Bei mehreren Plänen
+ *  bleiben sie, solange ein anderer Plan steht. Ergebnis: true, wenn geleert. */
+function befehleMitPlanWeg(i) {
+  const alt = S.texte[i] || "";
+  if (!alt.trim() || !befehleDa() || S.texte.some((x, j) => j !== i && x.trim())) return false;
+  inPapierkorb([{text: alt, name: S.namen[i] || "", pos: i}], befehleStand());
+  befehleLeeren();
+  return true;
+}
 function inPapierkorb(plaene, befehle) {
   const echte = plaene.filter(p => p.text.trim());
   if (!echte.length) return;
@@ -591,14 +605,19 @@ function planFelder() {
     if (S.texte.length > 1) {
       const x = el("button", "tw", "entfernen"); x.type = "button";
       x.addEventListener("click", () => {
-        inPapierkorb([{text: S.texte[i], name: S.namen[i] || "", pos: i}]);
+        if (!befehleMitPlanWeg(i)) inPapierkorb([{text: S.texte[i], name: S.namen[i] || "", pos: i}]);
         S.texte.splice(i, 1); S.namen.splice(i, 1); S.zeiten = {}; S.begleit = {}; planGeaendert(); planFelder();
       });
       kopf.append(x);
     }
     const ta = el("textarea", "ap-ta" + (S.texte.length > 1 ? " klein" : "")); ta.spellcheck = false; ta.value = t;
     ta.placeholder = '{"title":null,"uvMode":0,"world":"de259","items":[…]}';
-    const neu = () => { if (S.texte[i] === ta.value) return; S.texte[i] = ta.value; planGeaendert(); };
+    const neu = () => {
+      if (S.texte[i] === ta.value) return;
+      const weg = befehleMitPlanWeg(i);
+      S.texte[i] = ta.value; planGeaendert();
+      if (weg) { planFelder(); const t = $("plaene").querySelectorAll("textarea")[i]; if (t) t.focus(); }
+    };
     ta.addEventListener("change", neu);
     ta.addEventListener("paste", () => setTimeout(neu, 0));
     d.append(kopf, ta);
@@ -1236,10 +1255,9 @@ $("plan-dazu").addEventListener("click", () => { S.texte.push(""); S.namen.push(
 $("plan-leeren").addEventListener("click", () => {
   // „Alle leeren“ leert auch die Befehlsübersichten (Dennis 07.12.2026 11:14: sonst blieb eine alte zum neuen Plan stehen);
   // „Wiederherstellen“ bringt sie mit dem Plan zurück
-  inPapierkorb(S.texte.map((t, i) => ({text: t, name: S.namen[i] || "", pos: i})),
-    {gemeinsam: S.befehle, je: Object.assign({}, S.befehleJe), frei: S.befehleFrei.slice()});
+  inPapierkorb(S.texte.map((t, i) => ({text: t, name: S.namen[i] || "", pos: i})), befehleStand());
   S.texte = [""]; S.namen = [""]; S.zeiten = {}; S.begleit = {};
-  S.befehle = ""; S.befehleJe = {}; S.befehleFrei = []; befehlsSig = null;
+  befehleLeeren();
   planGeaendert(); planFelder();
 });
 /* Stand als Datei (Dennis 07.12.2026 11:57, wie „Planung speichern“ im Planer): Pläne mit Namen, Befehlsübersichten,
