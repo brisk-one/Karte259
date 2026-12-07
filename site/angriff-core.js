@@ -4118,13 +4118,25 @@ function agsAngleichen(items, opt) {
     // läuft schon etwas auf das Ziel, zählen nicht abgeschickte Offs von Spielern mit Übersicht nicht; sonst alles wie geplant
     const laeuft = alle.some(o => o.unterwegs);
     const kand = laeuft ? alle.filter(o => !o.geplant) : alle;
-    const a = kand.reduce((b, o) => (o.arrivalMs > b.arrivalMs ? o : b), kand[0]);
+    let a = kand.reduce((b, o) => (o.arrivalMs > b.arrivalMs ? o : b), kand[0]);
+    // Zuletzt ankommend wäre eine noch nicht abgeschickte Off, aber es läuft schon etwas (Dennis 07.12.2026 12:02): der Train
+    // richtet sich nach der zuletzt ankommenden laufenden Off, die noch nicht abgeschickten Offs kommen vor die laufenden (wie
+    // unten in offsNach), wenn alle das noch ab jetzt + 1 min schaffen; sonst bleibt sie der Anker und rückt selbst nicht mit
+    let ankerOffen = laeuft && a.it && a.it.gesendet == null ? a.it : null;
+    if (ankerOffen && laeuft) {
+      const lfd = alle.filter(o => o.unterwegs), la = lfd.reduce((b, o) => (o.arrivalMs > b.arrivalMs ? o : b), lfd[0]);
+      const grenze0 = Math.min(...lfd.map(o => o.arrivalMs));
+      const spaet = z.offs.filter(o => o.gesendet == null && o.sendMs != null && o.arrivalMs >= la.arrivalMs).sort((p, q) => q.arrivalMs - p.arrivalMs);
+      // nur mit Übersicht des Spielers (ohne sie zählen seine Offs wie geplant, der Train bleibt wie bisher)
+      if (spaet.every(o => mitUeb.has(o.spieler)) && spaet.every((o, j) => Math.floor((grenze0 - 60000 - j * 31500) / 1000) * 1000 - (o.arrivalMs - o.sendMs) >= ab)) { a = la; ankerOffen = null; }
+    }
     const anker = a.arrivalMs;
     const info = {anker: {arrivalMs: anker, unterwegs: a.unterwegs, imPlan: !!a.it, von: a.it ? a.it.v : a.f.von, spieler: a.it ? a.it.spieler : null},
                   laufende: alle.filter(o => o.unterwegs).length, fremd: fremd.length, ohneAbschick: laeuft ? alle.length - kand.length : 0};
     const offen = z.ags.filter(x => x.gesendet == null).sort((p, q) => p.arrivalMs - q.arrivalMs);
     const fest = z.ags.filter(x => x.gesendet != null);
-    const nach = T => alle.filter(o => o !== a && o.arrivalMs > T);
+    // aktuelle Ankunft: offsNach kann noch nicht abgeschickte Offs inzwischen verschoben haben (Dennis 07.12.2026 12:02)
+    const nach = T => alle.filter(o => o !== a && (o.it && o.it.gesendet == null ? o.it.arrivalMs : o.arrivalMs) > T);
     const danach = T => { const l = nach(T); return {nachTrain: l.length, nachGeplant: l.filter(o => o.geplant).length}; };
     // Nur angleichen, wo laut Plan die letzte Off schon läuft (Dennis 04.12.2026 02:27): sonst bleibt der Train, bis sie
     // läuft; laufende Offs, die schon nach dem Train landen, stehen im Hinweis. Ausnahme wie bisher (14.11.2026 03:25): fehlt
@@ -4155,8 +4167,9 @@ function agsAngleichen(items, opt) {
       if (!isFinite(T)) return r;
       const laufAnk = alle.filter(o => o.unterwegs && o.arrivalMs < T).map(o => o.arrivalMs);
       const grenze = Math.min(T, ...laufAnk);
-      // ohne Übersicht des Spielers: nur Offs, die erst noch losgehen (frühere sind vermutlich unterwegs)
-      const frei = z.offs.filter(o => o.gesendet == null && o.sendMs != null && (mitUeb.has(o.spieler) || o.sendMs >= ab));
+      // nur Offs, die erst noch losgehen: ohne Übersicht des Spielers sind frühere vermutlich unterwegs, mit Übersicht wurden sie
+      // verpasst und zählen nicht als „schafft es nicht mehr vor den Train“ (Dennis 07.12.2026 12:02)
+      const frei = z.offs.filter(o => o !== ankerOffen && o.gesendet == null && o.sendMs != null && o.sendMs >= ab);
       const vor = [];
       frei.forEach(o => {
         const dd = d && o.arrivalMs < T0 ? d : 0, nA = o.arrivalMs + dd, nS = o.sendMs + dd;
