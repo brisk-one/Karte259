@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="de" data-theme="classic">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DS Ultimate Boosteranpasser · Welt 259</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23416729'/%3E%3Crect x='5' y='5' width='6' height='6' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<style>
+  #seite .body > *{min-width:0}
+  .ap-note{font-size:11.5px; color:var(--muted)}
+  .ap-warn{color:var(--bad); font-weight:700}
+  .ap-done{font-size:11.5px; color:var(--good); font-weight:700}
+  .ap-row{display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center}
+  textarea.ap-ta{width:100%; min-height:120px; resize:vertical; font:12px/1.4 ui-monospace,Consolas,monospace; color:var(--ink);
+    background:var(--field); border:1px solid var(--edge); border-radius:var(--radius); padding:6px 8px; box-sizing:border-box}
+  .ap-scroll{max-height:620px; overflow:auto; border:1px solid var(--edge-line); border-radius:var(--radius)}
+  .ap-scroll table{margin:0}
+
+  /* Boost wählen: zwei Karten, die aktive leuchtet */
+  .bo-wahl{display:grid; grid-template-columns:1fr auto 1fr; gap:10px; align-items:stretch}
+  .bo-oder{align-self:center; font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:700}
+  .bo-karte{position:relative; display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto auto; gap:6px 12px; align-items:center;
+    border:1px solid var(--edge-soft); border-radius:var(--radius); padding:12px 14px; background:var(--row);
+    transition:border-color .15s, background .15s, box-shadow .15s}
+  .bo-karte.an{border-color:var(--accent); background:var(--accent-soft); box-shadow:0 0 0 1px var(--accent) inset}
+  .bo-icon{grid-row:span 2; width:46px; height:46px; display:grid; place-items:center; border-radius:50%;
+    border:1px solid var(--edge-soft); color:var(--muted); background:var(--field)}
+  .bo-karte.an .bo-icon{color:var(--accent-ink); background:var(--btn-on); border-color:var(--accent)}
+  .bo-icon svg{width:26px; height:26px}
+  .bo-titel{display:grid; gap:1px}
+  .bo-titel b{font-size:14px}
+  .bo-titel small{font-size:11px; color:var(--muted)}
+  .bo-stell{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px}
+  .bo-stell select{font-size:13px; font-weight:700; padding:4px 8px; min-width:7.5em}
+  .bo-wirkung{font-size:11.5px; color:var(--ink-2)}
+  .bo-karte.an .bo-wirkung{color:var(--accent); font-weight:700}
+  .bo-badge{position:absolute; top:8px; right:10px; font-size:9.5px; font-weight:800; letter-spacing:.12em; text-transform:uppercase;
+    padding:1px 6px; border-radius:var(--radius); background:var(--btn-on); color:var(--accent-ink); visibility:hidden}
+  .bo-karte.an .bo-badge{visibility:visible}
+  @media (max-width:720px){ .bo-wahl{grid-template-columns:1fr} .bo-oder{justify-self:center} }
+  .bo-zeit input{font:12px/1.4 ui-monospace,Consolas,monospace; width:17ch; padding:4px 6px; color:var(--ink); background:var(--field);
+    border:1px solid var(--edge); border-radius:var(--radius)}
+  .bo-zeit input.falsch{border-color:var(--bad); color:var(--bad)}
+  .bo-zeit label{display:inline-flex; gap:6px; align-items:center; font-weight:700; font-size:12px}
+  .bo-hinweis{font-size:11.5px; border-left:4px solid var(--accent); padding:4px 10px; background:var(--accent-soft); margin:0}
+
+  /* Wirkt auf: Zieldörfer je Spieler */
+  details.bo-ziele{border:1px solid var(--edge-soft); border-radius:var(--radius); padding:6px 10px}
+  details.bo-ziele > summary{cursor:pointer; font-size:12px; font-weight:700}
+  details.bo-ziele[open] > summary{margin-bottom:8px}
+  .bo-gruppe{display:grid; gap:5px; margin-bottom:8px}
+  .bo-gruppe > label{font-weight:700; font-size:12px; display:inline-flex; gap:6px; align-items:center}
+  .bo-chips{display:flex; flex-wrap:wrap; gap:5px}
+  .bo-chip{display:inline-flex; gap:5px; align-items:center; font-size:11.5px; padding:2px 8px 2px 5px; border:1px solid var(--edge-soft);
+    border-radius:999px; cursor:pointer; background:var(--field); max-width:100%}
+  .bo-chip.an{border-color:var(--accent); background:var(--accent-soft)}
+  .bo-chip span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .bo-chip small{color:var(--muted)}
+  .bo-ziele input[type="checkbox"]{accent-color:var(--accent); cursor:pointer; margin:0}
+
+  /* Ergebnis */
+  .bo-sum{display:flex; flex-wrap:wrap; gap:8px}
+  .bo-sum > div{border:1px solid var(--edge-soft); border-radius:var(--radius); padding:6px 12px; display:grid; gap:0; min-width:120px; background:var(--row)}
+  .bo-sum b{font-size:20px; line-height:1.15}
+  .bo-sum span{font-size:11px; color:var(--muted)}
+  .bo-sum .gut{border-color:var(--good); background:var(--good-bg)} .bo-sum .gut b{color:var(--good)}
+  .bo-sum .schlecht{border-color:var(--bad); background:var(--bad-bg)} .bo-sum .schlecht b{color:var(--bad)}
+  .bo-warn{border:2px solid var(--bad); border-radius:var(--radius); padding:8px 12px; background:var(--bad-bg); display:grid; gap:3px}
+  .bo-warn p{margin:0; color:var(--bad); font-weight:700; font-size:12.5px}
+  .bo-export{border:2px solid var(--accent); border-radius:var(--radius); padding:10px 12px; display:grid; gap:6px; background:var(--accent-soft)}
+  .bo-export h3{margin:0; font-size:14px}
+  .bo-export .ap-row button.tw:first-child{font-size:12.5px; padding-inline:14px}
+  .bo-tab th, .bo-tab td{text-align:left; font-size:12px}
+  .bo-tab td.r, .bo-tab th.r{text-align:right}
+  .bo-tab .dorf{max-width:26ch; overflow:hidden; text-overflow:ellipsis}
+  .bo-tab .alt{color:var(--muted)}
+  .bo-plus{color:var(--good); font-weight:700}
+  .bo-st{display:inline-block; padding:0 6px; border-radius:var(--radius); font-size:10.5px; font-weight:700; border:1px solid var(--edge-soft); color:var(--muted)}
+  .bo-st.gut{border-color:var(--good); color:var(--good); background:var(--good-bg)}
+  .bo-st.schlecht{border-color:var(--bad); color:var(--bad); background:var(--bad-bg)}
+  .bo-st.mittel{border-color:var(--accent); color:var(--accent)}
+  tr.vorbei td{color:var(--bad); text-decoration:line-through}
+  tr.vorbei td .bo-st{text-decoration:none}
+</style>
+</head>
+<body>
+<header class="appbar" id="appbar"></header>
+
+<div class="wrap" id="zusatz-sperre"><section class="panel"><h2>DS Ultimate Boosteranpasser</h2>
+  <div class="body"><p class="empty" id="zusatz-msg">Lade …</p></div></section></div>
+<main class="wrap" id="seite" hidden>
+  <section class="panel" aria-labelledby="h-plan">
+    <h2 id="h-plan">1 · Plan einlesen
+      <span class="hint">In DS-Ultimate im Angriffsplaner „Export“, den Text für den Import (JSON) kopieren und hier einfügen. Bleibt in deinem Browser.</span></h2>
+    <div class="body" style="display:grid; gap:6px">
+      <textarea class="ap-ta" id="plan" spellcheck="false" placeholder="JSON-Export aus DS-Ultimate hier einfügen: {&quot;title&quot;: …, &quot;items&quot;: [ … ]}"></textarea>
+      <div class="ap-row">
+        <button class="tw" type="button" id="datei-knopf">Datei laden …</button>
+        <input type="file" id="datei" accept=".json,application/json,text/plain" hidden>
+        <button class="tw" type="button" id="leeren">Leeren</button>
+        <span class="ap-note" id="plan-note"></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-boost">
+    <h2 id="h-boost">2 · Boost
+      <span class="hint">Entweder Freundschaft oder Banner, nicht beides. Schneller läuft jede Unterstützung, die abgeschickt wird, solange der Effekt aktiv ist (48 Stunden).</span></h2>
+    <div class="body" style="display:grid; gap:10px">
+      <div class="bo-wahl">
+        <div class="bo-karte" id="karte-freundschaft">
+          <span class="bo-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg></span>
+          <span class="bo-titel"><b>Freundschaft</b><small>Stammesskill · 1 bis 20 %</small></span>
+          <span class="bo-stell"><select id="sel-freundschaft" aria-label="Stufe Freundschaft"></select><span class="bo-wirkung" id="wirk-freundschaft"></span></span>
+          <span class="bo-badge">aktiv</span>
+        </div>
+        <span class="bo-oder">oder</span>
+        <div class="bo-karte" id="karte-banner">
+          <span class="bo-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V3"/><path d="M6 4h12l-3 4 3 4H6"/></svg></span>
+          <span class="bo-titel"><b>Banner der Bedrängnis</b><small>Gegenstand · 10, 20 oder 30 %</small></span>
+          <span class="bo-stell"><select id="sel-banner" aria-label="Stufe Banner der Bedrängnis"></select><span class="bo-wirkung" id="wirk-banner"></span></span>
+          <span class="bo-badge">aktiv</span>
+        </div>
+      </div>
+      <div class="ap-row bo-zeit">
+        <label for="ab">Aktiviert</label>
+        <input id="ab" type="text" placeholder="jetzt" autocomplete="off" title="Zeitpunkt, zu dem der Effekt aktiviert wurde oder wird, etwa „07.12. 21:40:00“ oder nur „21:40“; leer heißt jetzt">
+        <button class="tw" type="button" id="ab-jetzt">jetzt</button>
+        <span class="ap-note" id="ab-note"></span>
+      </div>
+      <p class="bo-hinweis" id="banner-hinweis" hidden>Das Banner gilt laut InnoGames-Hilfe nur für ein Dorf. Unten bei „Wirkt auf“ nur das Dorf anhaken, in dem es gezogen wird.</p>
+      <details class="bo-ziele" id="ziele" hidden></details>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-erg">
+    <h2 id="h-erg">3 · Angepasster Plan <span class="hint" id="erg-hint"></span></h2>
+    <div class="body" id="erg" style="display:grid; gap:10px"><p class="empty">Noch kein Plan eingelesen.</p></div>
+  </section>
+
+  <footer>DS Ultimate Boosteranpasser für Welt 259: Unterstützungen eines DS-Ultimate-Plans an Freundschaft oder Banner der Bedrängnis anpassen.
+    Die Ankunft bleibt, die Abschickzeit rückt nach hinten; gerechnet wie DS-Ultimate (Laufzeit ÷ (1 + Boost)). Der Plan bleibt in diesem Browser.
+    <button class="tw" type="button" id="zusatz-sperren" title="Entfernt den gespeicherten Schlüssel, die Reiter verschwinden">Zusatzfunktionen in diesem Browser sperren</button></footer>
+</main>
+
+<script src="app.js"></script>
+<script>
+buildAppbar("booster", "DS Ultimate Boosteranpasser");
+/* Passwortschutz wie bei der DS Ultimate Config: die Skripte starten erst nach dem Freischalten. */
+(async function () {
+  const msg = $("zusatz-msg"), z = zusatzSchluessel();
+  let ok = false;
+  if (z) {
+    try { const d = await zusatzDatei(); ok = d.salt === z.salt && await zusatzEntschluesseln(z.k, d.pruef) === ZUSATZ_PRUEF; }
+    catch (e) { ok = false; }
+  }
+  if (!ok) {
+    if (z) { zusatzSperren(); buildAppbar("booster", "DS Ultimate Boosteranpasser"); }
+    msg.textContent = z ? "Das Passwort hat sich geändert. Bitte oben neu freischalten." : "Gesperrt. Oben „Zusatzfunktionen freischalten“ und das Passwort eingeben.";
+    return;
+  }
+  $("zusatz-sperre").remove();
+  $("seite").hidden = false;
+  for (const src of ["angriff-core.js", "booster-core.js", "booster-seite.js"])
+    await new Promise((fertig, fehl) => { const s = document.createElement("script"); s.src = src; s.onload = fertig; s.onerror = fehl; document.body.appendChild(s); });
+})();
+</script>
+</body>
+</html>

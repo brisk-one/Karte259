@@ -123,7 +123,8 @@ const PAGES = [["./", "Punkteübersicht", "index"], ["praegen.html", "Prägerech
                ["dashboard.html", "Dashboard", "dashboard"], ["karte.html", "Karte", "karte"], ["moral.html", "Moral", "moral"],
                ["sortieren.html", "Dörfer sortieren", "sortieren"], ["namen.html", "Dorfnamen", "namen", true],
                ["angriff.html", "Angriffsplaner", "angriff", true],
-               ["aufstocken.html", "DS Ultimate Config", "aufstocken", true], ["deff.html", "Deffplaner", "deff", true]];
+               ["aufstocken.html", "DS Ultimate Config", "aufstocken", true],
+               ["booster.html", "DS Ultimate Boosteranpasser", "booster", true], ["deff.html", "Deffplaner", "deff", true]];
 function buildAppbar(current, title) {
   const bar = $("appbar");
   if (!bar) return;

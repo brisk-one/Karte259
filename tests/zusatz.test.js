@@ -64,6 +64,18 @@ test("deff.html: Reiter „Deffplaner“ (Dennis 14.11.2026 04:46) gesperrt wie 
   assert.match(fs.readFileSync(path.join(SITE, "app.js"), "utf8"), /\["deff\.html", "Deffplaner", "deff", true\]/);
 });
 
+test("booster.html: Reiter „DS Ultimate Boosteranpasser“ (Dennis 07.12.2026) gesperrt wie der Planer, direkt hinter der DS Ultimate Config", () => {
+  const h = fs.readFileSync(path.join(SITE, "booster.html"), "utf8");
+  assert.match(h, /id="zusatz-sperre"/);
+  assert.match(h, /<main class="wrap" id="seite" hidden>/);
+  assert.ok(!/<script src="(angriff-core|booster-core|booster-seite)\.js">/.test(h), "kein direktes Laden vor der Prüfung");
+  assert.match(h, /\["angriff-core\.js", "booster-core\.js", "booster-seite\.js"\]/);
+  assert.match(h, /zusatzEntschluesseln\(z\.k, d\.pruef\) === ZUSATZ_PRUEF/);
+  for (const f of ["booster-core.js", "booster-seite.js"]) assert.ok(fs.existsSync(path.join(SITE, f)), f);
+  assert.match(fs.readFileSync(path.join(SITE, "app.js"), "utf8"),
+    /\["aufstocken\.html", "DS Ultimate Config", "aufstocken", true\],\s*\["booster\.html", "DS Ultimate Boosteranpasser", "booster", true\]/);
+});
+
 test("namen.html: Reiter „Dorfnamen“ (Dennis 21.11.2026) gesperrt wie der Planer, Skripte erst nach dem Freischalten", () => {
   const h = fs.readFileSync(path.join(SITE, "namen.html"), "utf8");
   assert.match(h, /id="zusatz-sperre"/);

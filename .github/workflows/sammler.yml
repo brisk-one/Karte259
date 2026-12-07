@@ -206,6 +206,10 @@ jobs:
         if: steps.welche.outputs.namen != 'false'
         run: node --test tests/namen.test.js
 
+      - name: Tests Boosteranpasser
+        if: steps.welche.outputs.booster != 'false'
+        run: node --test tests/booster.test.js
+
       - name: Seite bauen
         run: python3 -m collector.build_site --out _site
 

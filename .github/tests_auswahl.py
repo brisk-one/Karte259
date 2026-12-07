@@ -21,12 +21,13 @@ import sys
 BEREICHE = {
     "praegen": r"^(site/praegen|tests/praegen)",
     "angriff": r"^(site/angriff-core\.js|tests/angriff\.test\.js)",
-    "zusatz": r"^(site/(zusatz\.json|app\.js|angriff\.html|aufstocken\.html|deff\.html|namen\.html)|tools/zusatz|tests/zusatz)",
+    "zusatz": r"^(site/(zusatz\.json|app\.js|angriff\.html|aufstocken\.html|deff\.html|namen\.html|booster\.html)|tools/zusatz|tests/zusatz)",
     "namen": r"^(site/namen|tests/namen)",
     "truppen": r"^(site/truppen|tests/truppen)",
     "sortieren": r"^(site/angriff-core\.js|site/sortieren|tests/sortieren)",
     "begleit": r"^(site/angriff-core\.js|site/aufstocken|tests/begleit)",
     "deff": r"^(site/angriff-core\.js|site/sortieren\.js|site/deff|tests/deff)",
+    "booster": r"^(site/angriff-core\.js|site/booster|tests/booster)",
 }
 # gemeinsam genutzt oder der Ablauf selbst: alles testen
 ALLE = r"^(\.github/|site/app\.js$|site/style\.css$|package\.json$)"
@@ -39,6 +40,7 @@ BEFEHL = {
     "namen": "node --test tests/namen.test.js",
     "begleit": "node --test tests/begleit.test.js",
     "deff": "node --test tests/deff.test.js",
+    "booster": "node --test tests/booster.test.js",
 }
 PYTHON = r"^(collector/|tests/test_.*\.py$|\.github/)"
 

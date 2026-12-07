@@ -27,6 +27,12 @@ class TestsAuswahlTest(unittest.TestCase):
         self.assertTrue(A.auswahl(["site/sortieren.js"])["deff"])     # liest die Truppenübersicht
         self.assertTrue(A.auswahl(["site/deff.html"])["zusatz"])
 
+    def test_boosteranpasser(self):
+        self.assertEqual([b for b, ja in A.auswahl(["site/booster-core.js"]).items() if ja], ["booster"])
+        self.assertTrue(A.auswahl(["site/angriff-core.js"])["booster"])     # liest den Plan mit parsePlan
+        self.assertTrue(A.auswahl(["site/booster.html"])["zusatz"])
+        self.assertFalse(A.auswahl(["site/deff-core.js"])["booster"])
+
     def test_begleitschutz(self):
         self.assertTrue(A.auswahl(["site/angriff-core.js"])["begleit"])
         self.assertTrue(A.auswahl(["site/aufstocken-seite.js"])["begleit"])
