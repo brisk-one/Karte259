@@ -2372,3 +2372,25 @@ test("Hinweis, wenn ein fester Zeitpunkt Abschicken außerhalb der Zeiträume er
   const z = K.plan(mk("05.11.2026 08:10:00:000 bis 22:59:00:000"));
   assert.ok(!z.warnings.some(x => x.art === "zeitpunkt"), "Zeitraum: kein Hinweis");
 });
+
+test("Gesamt bündeln: mehrere Ziele zugleich, nie schlechter, Plan gültig (Dennis 08.12.2026 14:54)", () => {
+  const offs = [[1, 627, 639], [2, 644, 647], [3, 636, 643], [4, 623, 597], [5, 624, 645], [6, 647, 606], [7, 628, 641], [8, 646, 632]];
+  const v = (id, x, y) => ({id, name: "D" + id, x, y, pts: 10000, units: truppen({axe: 6000, light: 3000, ram: 280, catapult: 50, spy: 100}), nobles: 0});
+  const ag = (id, x, y) => ({id, name: "AG" + id, x, y, pts: 10000, units: Object.assign(DEFF(8), {snob: 8}), nobles: 8});
+  const inp = {world: K.makeWorld(), cfg: {seed: 1, clean_per_target: 2, uebrige_auf_ag: "aus", max_lauf_ag_h: 0, ohne_fakes: true, fakes_per_village: 0, ankunft_spanne_h: 0},
+    attackers: [{id: 101, name: "A", points: 300000, villages: offs.map(([i, x, y]) => v(i, x, y)).concat([ag(960, 614, 608), ag(961, 607, 643)])}],
+    agTargets: [[950, 600, 600], [951, 595, 625], [952, 610, 640]].map(([id, x, y]) => ({id, x, y, owner: 900})), fakeTargets: [],
+    arrival: K.parseAnkunft("05.11.2026 08:00:00:000 bis 22:59:00:000"),
+    windows: K.parseFenster("04.11.2026 15:00 bis 05.11.2026 01:00\n05.11.2026 09:00 bis 22:00").fenster, now: Date.UTC(2026, 10, 3, 12, 0)};
+  const r = K.plan(inp), g = K.gesamtBuendeln(inp, r);
+  const wr = K.wahlWert(r), wg = K.wahlWert(g);
+  assert.ok(g.gesamtGebuendelt && wg.sitzungen < wr.sitzungen, "weniger Sitzungen: " + wr.sitzungen + " → " + wg.sitzungen);
+  assert.equal(wg.geadelt, wr.geadelt);
+  assert.equal(wg.aussen, 0);
+  assert.deepEqual(K.pruefePlan(g, inp), []);
+  // nie schlechter, auch wenn es nichts zu verbessern gibt
+  const g2 = K.gesamtBuendeln(inp, g);
+  assert.ok(!K.besser(wg, K.wahlWert(g2), "standard"));
+  // mit fester Zuteilung („Zeiten nachjustieren“) und „streng“ unverändert
+  assert.equal(K.gesamtBuendeln(Object.assign({}, inp, {cfg: Object.assign({}, inp.cfg, {zeitraeume: "streng"})}), r), r);
+});

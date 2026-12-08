@@ -825,6 +825,154 @@ function nachbuendeln(input, r, zielAnk) {
   }
   return best;
 }
+/**
+ * Gesamt bündeln (Dennis 08.12.2026 14:54: „lassen sich die Offs hier wirklich nicht noch stärker bündeln?“): die Zeitplanung
+ * verschiebt je Schritt ein Ziel; weniger Sitzungen brauchen oft mehrere Ziele zugleich, dazu andere Clean-Offs oder AG-Trains
+ * je Ziel. Diese Suche arbeitet auf einem schnellen Modell (Abschickzeit = Ankunft minus Laufzeit, Clean-Offs bis zur
+ * Staffelspanne früher, Sitzungen je Spieler mit höchstens 15 min Pause, außerhalb der Abschickzeiträume teuer, Ankunft je
+ * Zielspieler über der Spanne teuer) und ändert Ankunft je AG-Ziel, Ankunft der übrigen Offs, Clean-Offs zwischen Zielen und
+ * AG-Trains zwischen Zielen (simuliertes Abkühlen, einige Neustarts, Zeitbudget). Die besten Modelle werden mit der festen
+ * Zuteilung („Zeiten nachjustieren“) richtig geplant; übernommen wird nur ein Plan, der nach der Rangfolge besser ist.
+ * Läuft einmal auf dem besten Plan aller Zufallswerte (die Seite ruft es nach der Auswahl), nicht in plan().
+ */
+const GESAMT_MS = 2500, GESAMT_SCHRITTE = 25000, GESAMT_STARTS = 6;
+function gesamtBuendeln(input, r) {
+  const cfg = Object.assign({}, CFG_DEFAULT, input.cfg), rf = cfg.zeit_rangfolge, R = RANGFOLGE[rf] || RANGFOLGE.standard;
+  if (!R.block || cfg.zeitraeume === "streng" || input._schnell || input.fest || !r || r.fehler || !r.items) return r;
+  const world = input.world || makeWorld(), teile = oaTeile(input, world);
+  const fest0 = festAusPlan(r), ids = Object.keys(fest0.ag);
+  if (!teile.length || !ids.length) return r;
+  const t0 = Date.now(), rng = mulberry32(((cfg.seed | 0) || 1) * 7919 + 13);
+  const tById = new Map((input.agTargets || []).map(t => [String(t.id), t]));
+  const vById = new Map(), wunsch = new Map();
+  (input.attackers || []).forEach(a => {
+    a.villages.forEach(v => vById.set(v.id, Object.assign({att: a.id}, v)));
+    wunsch.set(a.id, ivNorm((a.windows && a.windows.length ? a.windows : input.windows) || []));
+  });
+  const slowJe = new Map();
+  r.items.forEach(it => { if (it.kind !== "fake" && it.v) slowJe.set(it.v.id + ":" + it.kind, it.slow); });
+  const lauf = (vid, kind, t) => { const v = vById.get(vid), sl = slowJe.get(vid + ":" + kind) || (kind === "ag" ? "snob" : "ram"); return v ? travelS(world, sl, dist(v, t)) * 1000 : null; };
+  const stHi = Math.max(0, +cfg.off_staffel_max || 0) * 60000;
+  // AG-Train nur auf ein Ziel in Reichweite und, bei festem Richtwert, mit erlaubter Laufzeit
+  const maxAgS = cfg.lauf_ag_art === "fest" && +cfg.max_lauf_ag_h > 0 ? +cfg.max_lauf_ag_h * 3600 : Infinity;
+  const agOk = (vid, t) => { const v = vById.get(vid); return !!v && dist(v, t) <= world.snob_max_dist + 1e-9 && travelS(world, "snob", dist(v, t)) <= maxAgS; };
+  // feste Abschickzeiten (Off-Ziele) je Spieler; übrige Offs mit eigener Ankunft
+  const festSend = [];
+  r.items.forEach(it => { if (it.kind === "offziel") festSend.push({att: it.att, s: it.sendMs, k: it.att + ":" + it.aktion}); });
+  const fs = [], seen = new Set();
+  festSend.forEach(x => { if (!seen.has(x.k)) { seen.add(x.k); fs.push(x); } });
+  const restIts = [];
+  const restSeen = new Set();
+  r.items.forEach(it => { if (it.kind === "rest" && !restSeen.has(it.t.id + ":" + it.v.id)) { restSeen.add(it.t.id + ":" + it.v.id); restIts.push(it); } });
+  const ziele = ids.map(id => tById.get(id)).filter(Boolean);
+  if (ziele.length !== ids.length) return r;
+  const inTeil = T => teile.findIndex(p => T >= p.from && T <= p.to);
+  const zufallT = () => { const p = teile[Math.floor(rng() * teile.length)]; return Math.round(p.from + rng() * (p.to - p.from)); };
+  const klemm = T => { if (inTeil(T) >= 0) return T; let b = null, bd = Infinity; teile.forEach(p => { const x = Math.min(p.to, Math.max(p.from, T)), d = Math.abs(x - T); if (d < bd) { bd = d; b = x; } }); return b; };
+  const spanne = Math.max(0, +cfg.ankunft_spanne_h || 0) * 3600000;
+  const aussenK = (a, lo, hi) => { const w = wunsch.get(a); if (!w || !w.length) return 0; return ivIntersect([[lo, hi]], w).length ? 0 : (istNacht(world, hi) ? 3 : 1); };
+  // Zustand: T je Ziel, Trains und Clean-Offs je Ziel, T je übrige Off
+  const start = {T: ids.map(id => fest0.T["ag:" + id]), tr: ids.map(id => fest0.ag[id].trains.map(g => Object.assign({}, g))),
+                 cl: ids.map(id => fest0.ag[id].clean.map(c => Object.assign({}, c))), rT: restIts.map(it => fest0.T["rest:" + it.t.id + ":" + it.v.id])};
+  if (start.T.some(T => T == null) || start.rT.some(T => T == null)) return r;
+  const kosten = z => {
+    const jeAtt = new Map(), add = (a, lo, hi) => { if (!jeAtt.has(a)) jeAtt.set(a, []); jeAtt.get(a).push([lo, hi]); };
+    let aus = 0;
+    for (let i = 0; i < ids.length; i++) {
+      const t = ziele[i], T = z.T[i];
+      for (const g of z.tr[i]) { const L = lauf(g.v, "ag", t); if (L == null) return Infinity; const v = vById.get(g.v), s = T - L; add(v.att, s, s); aus += aussenK(v.att, s, s); }
+      // Clean-Offs wie die Staffel in planKern: eine in der Train-Sekunde, die anderen so weit vor, dass sie mit ihr losgehen
+      // (1 min bis Staffelende); gewählt wird die Train-Off mit der kleinsten Spanne der Abschickzeiten
+      const Ls = z.cl[i].map(c => lauf(c.v, "clean", t));
+      if (Ls.some(L => L == null)) return Infinity;
+      let bestS = null, bestB = Infinity;
+      for (let k = 0; k < Ls.length; k++) {
+        const ss = Ls.map((L, j) => j === k ? T - L : T - L - (stHi >= 60000 ? Math.min(stHi, Math.max(60000, Ls[k] - L)) : 0));
+        const b = Math.max(...ss) - Math.min(...ss);
+        if (b < bestB) { bestB = b; bestS = ss; }
+      }
+      z.cl[i].forEach((c, j) => { const v = vById.get(c.v), x = bestS[j]; add(v.att, x, x); aus += aussenK(v.att, x, x); });
+    }
+    restIts.forEach((it, j) => { const s = z.rT[j] - it.travelMs; add(it.att, s, s); aus += aussenK(it.att, s, s); });
+    fs.forEach(x => add(x.att, x.s, x.s));
+    let sitz = 0, dauer = 0;
+    jeAtt.forEach(l => {
+      l.sort((p, q) => p[1] - q[1]);
+      let p = -Infinity, von = 0;
+      for (const [lo, hi] of l) {
+        const x = Math.max(lo, Math.min(hi, p));
+        if (x - p <= SITZUNG_PAUSE_MS && p > -Infinity) { if (x > p) p = x; }
+        else { if (p > -Infinity) dauer += p - von; sitz++; p = hi; von = Math.max(lo, hi - 0); }
+      }
+      if (p > -Infinity) dauer += p - von;
+    });
+    let sp = 0;
+    if (spanne) {
+      const jeOwner = new Map();
+      ziele.forEach((t, i) => { const m = jeOwner.get(t.owner) || [Infinity, -Infinity]; jeOwner.set(t.owner, [Math.min(m[0], z.T[i]), Math.max(m[1], z.T[i])]); });
+      jeOwner.forEach(([a, b]) => { sp += Math.max(0, b - a - spanne) / 3600000; });
+    }
+    return aus * (R.aus || 5000) + sitz * R.sitzung + sp * R.sitzung + dauer / 60000 * R.minute;
+  };
+  const kopie = z => ({T: z.T.slice(), tr: z.tr.map(l => l.slice()), cl: z.cl.map(l => l.slice()), rT: z.rT.slice()});
+  const schritt = z => {
+    const n = kopie(z), u = rng(), i = Math.floor(rng() * ids.length);
+    if (u < 0.3) n.T[i] = klemm(n.T[i] + Math.round((rng() * 2 - 1) * 3 * 3600000));
+    else if (u < 0.4) n.T[i] = zufallT();
+    else if (u < 0.65 && ids.length > 1) {
+      const j = (i + 1 + Math.floor(rng() * (ids.length - 1))) % ids.length;
+      const a = n.cl[i].filter(c => !c.zusatz), b = n.cl[j].filter(c => !c.zusatz);
+      if (a.length && b.length) {
+        const x = a[Math.floor(rng() * a.length)], y = b[Math.floor(rng() * b.length)];
+        n.cl[i] = n.cl[i].map(c => (c === x ? y : c)); n.cl[j] = n.cl[j].map(c => (c === y ? x : c));
+      }
+    } else if (u < 0.75 && ids.length > 1) {
+      const j = (i + 1 + Math.floor(rng() * (ids.length - 1))) % ids.length;
+      if (n.tr[i].every(g => agOk(g.v, ziele[j])) && n.tr[j].every(g => agOk(g.v, ziele[i]))) [n.tr[i], n.tr[j]] = [n.tr[j], n.tr[i]];
+    } else if (u < 0.85 && n.T.length > 1) {
+      // zwei Ziele zugleich um denselben Betrag
+      const d = Math.round((rng() * 2 - 1) * 2 * 3600000), j = (i + 1) % ids.length;
+      n.T[i] = klemm(n.T[i] + d); n.T[j] = klemm(n.T[j] + d);
+    } else if (n.rT.length) { const k = Math.floor(rng() * n.rT.length); n.rT[k] = rng() < 0.5 ? zufallT() : klemm(n.rT[k] + Math.round((rng() * 2 - 1) * 3 * 3600000)); }
+    return n;
+  };
+  const k0 = kosten(start);
+  const kand = [];
+  for (let st = 0; st < GESAMT_STARTS && Date.now() - t0 < GESAMT_MS * 0.6; st++) {
+    let z = kopie(start);
+    if (st > 0) { z.T = z.T.map(() => zufallT()); z.rT = z.rT.map(() => zufallT()); }
+    let c = kosten(z), temp = Math.max(R.sitzung, 1);
+    for (let k = 0; k < GESAMT_SCHRITTE; k++) {
+      const n = schritt(z), cn = kosten(n);
+      if (cn <= c || rng() < Math.exp((c - cn) / temp)) { z = n; c = cn; }
+      temp = Math.max(1, temp * 0.9997);
+    }
+    if (c < k0 - R.sitzung / 2) kand.push({z, c});
+  }
+  if (!kand.length) return r;
+  kand.sort((a, b) => a.c - b.c);
+  let best = r, bw = wahlWert(r);
+  const verstoesse0 = pruefePlan(r, input).length;
+  const gesehenK = new Set();
+  for (const {z} of kand) {
+    if (Date.now() - t0 > GESAMT_MS) break;
+    const key = JSON.stringify([z.T.map(x => Math.round(x / 60000)), z.cl.map(l => l.map(c => c.v).sort()), z.tr.map(l => l.map(g => g.v))]);
+    if (gesehenK.has(key)) continue;
+    gesehenK.add(key);
+    const fest = {zielAnk: Object.assign({}, fest0.zielAnk), ag: {}, offziel: fest0.offziel, rest: fest0.rest, T: Object.assign({}, fest0.T)};
+    ids.forEach((id, i) => {
+      fest.ag[id] = {trains: z.tr[i], clean: z.cl[i]};
+      fest.T["ag:" + id] = z.T[i];
+      const j = inTeil(z.T[i]); if (j >= 0) fest.zielAnk[id] = j;
+    });
+    restIts.forEach((it, j) => { fest.T["rest:" + it.t.id + ":" + it.v.id] = z.rT[j]; });
+    const r2 = planKern(Object.assign({}, input, {fest, zielAnk: fest.zielAnk}));
+    const w2 = wahlWert(r2);
+    if (w2 && besser(w2, bw, rf) && pruefePlan(r2, input).length <= verstoesse0) { best = r2; bw = w2; best.gesamtGebuendelt = true; }
+  }
+  if (best !== r) { if (r.zeitraumWahl) best.zeitraumWahl = r.zeitraumWahl; if (r.nachgebuendelt) best.nachgebuendelt = r.nachgebuendelt; }
+  return best;
+}
 /** „Ohne Fakes planen“ (Dennis 02.12.2026): keine Fakeziele, keine Fakes je Dorf oder Ziel, kein Angreifer mit Fakes. */
 function ohneFakes(input) {
   return Object.assign({}, input, {fakeTargets: [], extraFakeTargets: [],
@@ -4319,7 +4467,7 @@ function offsZeitenNeu(items, opt) {
 
 const api = {UNITS, OVERVIEW_COLUMNS, POP, SPEED, DSU_TYPE, KIND_NAME, WORLD_DEFAULT, CFG_DEFAULT, makeWorld, erfolgsChance, moral,
              berlinToUtc, berlinParts, fmtZeit, parseAnkunft, parseFenster, parseDatum, parseUhrzeit, fmtDatum, fmtUhrzeit,
-             zeitraumAusFeldern, zeitraumAusZeile, OFFEN_MS, ANK_OFFEN_MS, taeglichAusFeldern, taeglichAm, TAEGLICH_MAX_TAGE, fensterAusZeilen, istNacht, ivNorm, ivIntersect, ivShift, ivHas,
+             gesamtBuendeln, zeitraumAusFeldern, zeitraumAusZeile, OFFEN_MS, ANK_OFFEN_MS, taeglichAusFeldern, taeglichAm, TAEGLICH_MAX_TAGE, fensterAusZeilen, istNacht, ivNorm, ivIntersect, ivShift, ivHas,
              parseOverview, offInfo, classify, fakeAus, begleitschutz, plan, pruefePlan, toDSU, toWB, exportAuswahl, parseKoordListe,
              travelS, dist, popOf, langsamste, ivAbstand, sitzungenAus, dichtesterPunkt, besser, ankunftKandidaten, bewerteAnkunft, zeitHinweise,
              RANGFOLGE, SITZUNG_PAUSE_MS, festAusPlan, wahlWert, ANKUNFT_MAX_MS, ANKUNFT_RAT_MS, ankunftsListe, oaTeile, tagesTeile, nachtGekuerzt,

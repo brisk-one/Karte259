@@ -1436,7 +1436,7 @@ function imHintergrund(jobs, fortschritt) {
       if (token !== RECHEN_TOKEN) return;
       if (naechster >= jobs.length) return ok(aus);
       const i = naechster++, j = jobs[i];
-      try { aus[i] = K.plan(j.seed != null ? Object.assign({}, j.input, {cfg: Object.assign({}, j.input.cfg, {seed: j.seed})}) : j.input); }
+      try { const inp = j.seed != null ? Object.assign({}, j.input, {cfg: Object.assign({}, j.input.cfg, {seed: j.seed})}) : j.input; aus[i] = j.gesamt ? K.gesamtBuendeln(inp, j.gesamt) : K.plan(inp); }
       catch (e) { aus[i] = {fehler: String(e)}; }
       fortschritt(++fertig, jobs.length);
       setTimeout(eins, 20);
@@ -1451,7 +1451,7 @@ function imHintergrund(jobs, fortschritt) {
       if (naechster >= jobs.length) return;
       const i = naechster++;
       w.idx = i;
-      w.postMessage({core: CORE_URL, token, input: jobs[i].input, seed: jobs[i].seed});
+      w.postMessage({core: CORE_URL, token, input: jobs[i].input, seed: jobs[i].seed, gesamt: jobs[i].gesamt || null});
     };
     RECHNER.forEach(w => {
       w.onmessage = e => {
@@ -1504,6 +1504,16 @@ function rechnen() {
     if (pflicht || !(a.knapp && a.knapp.unterRichtwert > 0) && !unterVoll(a).length) return [a, null];
     return imHintergrund(jobs("weniger_ziele"), (f, n) => hinweis(" (Variante weniger Ziele)", f, n))
       .then(lb => [a, besterPlan(lb, rf)]);
+  }).then(ab => {
+    // gesamt bündeln (Dennis 08.12.2026 14:54): einmal auf den besten Plänen, Ankunft und Zuteilung mehrerer Ziele zugleich
+    if (!ab || lauf !== RECHNEN_LAUF) return ab;
+    const gJobs = ab.filter(x => x && !x.fehler).map(x => ({input: mit(x.cfg.clean_knapp, x.cfg.staffel_buendeln !== false), seed: x.cfg.seed, gesamt: x}));
+    if (!gJobs.length) return ab;
+    $("calc-hint").textContent = "rechnet im Hintergrund: Sitzungen gesamt bündeln …";
+    return imHintergrund(gJobs, () => {}).then(gs => ab.map(x => {
+      const j = gJobs.findIndex(g => g.gesamt === x), g = j >= 0 ? gs[j] : null;
+      return g && !g.fehler ? g : x;
+    }));
   }).then(ab => {
     if (!ab || lauf !== RECHNEN_LAUF) return;
     const [a, b0] = ab, b = b0 && !b0.fehler ? b0 : null;
@@ -1678,7 +1688,7 @@ function zeigen() {
   const wann = ERG.berechnet ? K.fmtZeit(ERG.berechnet).slice(0, 6) + " " + K.fmtZeit(ERG.berechnet).slice(11, 16) : "";
   $("calc-hint").textContent = r.stats.geadelt + " von " + r.stats.ziele + " Zielen geadelt · " + r.items.length + " Befehle · " +
     (ERG.nachjustiert ? "Zeiten nachjustiert, Dörfer und Ziele wie vorher, " + ERG.nachjustiert.n + (ERG.nachjustiert.n === 1 ? " Ziel" : " Ziele") + " verschoben (höchstens " + ERG.nachjustiert.max + " min) · "
-      : ERG.varianten ? "bester von " + ERG.varianten + " Plänen (Zufallswert " + (r.cfg && r.cfg.seed) + ", Staffel " + (r.cfg && r.cfg.staffel_buendeln === false ? "wie bisher" : "je Ziel gebündelt") + ") · " : "") + nf.format(Math.round(ERG.ms / 100) / 10) + " s" +
+      : ERG.varianten ? "bester von " + ERG.varianten + " Plänen (Zufallswert " + (r.cfg && r.cfg.seed) + ", Staffel " + (r.cfg && r.cfg.staffel_buendeln === false ? "wie bisher" : "je Ziel gebündelt") + (r.gesamtGebuendelt ? ", Sitzungen gesamt gebündelt" : "") + ") · " : "") + nf.format(Math.round(ERG.ms / 100) / 10) + " s" +
     // Kennung (Dennis 03.12.2026 20:31: „ist das der gleiche Plan?“): gleiche Kennung, gleiche Befehle
     " · Kennung " + planKennung(r) + (wann ? " · berechnet " + wann : "") +
     (ERG.wiederhergestellt ? " · nach dem Neuladen wiederhergestellt" + (ERG.veraltet ? ", Eingaben seitdem geändert: neu berechnen oder Zeiten nachjustieren" : "") : "");

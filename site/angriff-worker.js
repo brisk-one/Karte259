@@ -10,7 +10,8 @@ self.onmessage = e => {
     if (geladen !== m.core) { importScripts(m.core); geladen = m.core; }
     const K = self.Angriff, t0 = Date.now();
     const input = m.seed != null ? Object.assign({}, m.input, {cfg: Object.assign({}, m.input.cfg, {seed: m.seed})}) : m.input;
-    self.postMessage({token: m.token, seed: m.seed, r: K.plan(input), ms: Date.now() - t0});
+    // gesamt: einmal auf dem besten Plan weiter bündeln (Dennis 08.12.2026 14:54)
+    self.postMessage({token: m.token, seed: m.seed, r: m.gesamt ? K.gesamtBuendeln(input, m.gesamt) : K.plan(input), ms: Date.now() - t0});
   } catch (err) {
     self.postMessage({token: m.token, seed: m.seed, error: String((err && err.stack) || err)});
   }
