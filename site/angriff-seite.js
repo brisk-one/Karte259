@@ -1445,7 +1445,7 @@ function imHintergrund(jobs, fortschritt) {
   });
   if (typeof Worker === "undefined" || !CORE_URL) return direkt();
   const n = Math.max(1, Math.min(jobs.length, (navigator.hardwareConcurrency || 2) - 1));
-  try { for (let i = 0; i < n; i++) RECHNER.push(new Worker("angriff-worker.js")); } catch (e) { rechnerStopp(); return direkt(); }
+  try { for (let i = 0; i < n; i++) RECHNER.push(new Worker("angriff-worker.js?v=" + Math.floor(Date.now() / 600000))); } catch (e) { rechnerStopp(); return direkt(); }
   return new Promise(ok => {
     const geben = w => {
       if (naechster >= jobs.length) return;

@@ -128,7 +128,7 @@ buildAppbar("namen", "Dorfnamen");
   $("zusatz-sperre").remove();
   $("seite").hidden = false;
   for (const src of ["namen-core.js", "namen-daten.js", "namen-seite.js"])
-    await new Promise((fertig, fehl) => { const s = document.createElement("script"); s.src = src; s.onload = fertig; s.onerror = fehl; document.body.appendChild(s); });
+    await new Promise((fertig, fehl) => { const s = document.createElement("script"); s.src = src + "?v=" + Math.floor(Date.now() / 600000); /* frisch nach Updates (08.12.2026) */ s.onload = fertig; s.onerror = fehl; document.body.appendChild(s); });
 })();
 </script>
 </body>
