@@ -932,7 +932,8 @@ test("Zeitraum je Ziel: Rechner wählt, nie schlechter als alle Ziele in einem Z
 });
 
 test("Häkchen je Abschickzeitraum: Fakes in ihren eigenen Zeiträumen, Offs und AGs in ihren (Dennis 19.11.2026 00:32)", () => {
-  const OA = K.parseFenster("02.11.2026 16:00 bis 20:00").fenster, FK = K.parseFenster("02.11.2026 21:00 bis 23:30").fenster;
+  // Fake-Zeitraum vor dem für Offs und AGs: seit 08.12.2026 gehen Fakes nur vor dem ersten AG los (Dennis 14:52)
+  const OA = K.parseFenster("02.11.2026 18:30 bis 23:30").fenster, FK = K.parseFenster("02.11.2026 14:00 bis 18:00").fenster;
   const inn = (w, ms) => w.some(([a, b]) => ms >= a && ms <= b);
   const input = szenario({}, {windows: OA, windowsFake: FK});
   const r = K.plan(input);
@@ -946,7 +947,7 @@ test("Häkchen je Abschickzeitraum: Fakes in ihren eigenen Zeiträumen, Offs und
   const alt = szenario({}, {windows: OA.concat(FK)});
   assert.deepEqual(K.plan(alt).items.map(i => i.sendMs), K.plan(Object.assign({}, alt, {windowsFake: OA.concat(FK)})).items.map(i => i.sendMs));
   // Zeilen je Art
-  const z = [{vonDatum: "02.11.2026", vonZeit: "16:00", bisDatum: "", bisZeit: "20:00", fake: false}, {vonDatum: "02.11.2026", vonZeit: "21:00", bisDatum: "", bisZeit: "23:30", oa: false}];
+  const z = [{vonDatum: "02.11.2026", vonZeit: "18:30", bisDatum: "", bisZeit: "23:30", fake: false}, {vonDatum: "02.11.2026", vonZeit: "14:00", bisDatum: "", bisZeit: "18:00", oa: false}];
   assert.deepEqual(K.fensterAusZeilen(z, "oa").fenster, OA);
   assert.deepEqual(K.fensterAusZeilen(z, "fake").fenster, FK);
   assert.equal(K.fensterAusZeilen(z).fenster.length, 2);
@@ -1131,14 +1132,15 @@ test("Fakes je Spieler aufstocken (Dennis 13.11.2026 09:27)", () => {
   const r = K.plan(input);
   assert.deepEqual(K.pruefePlan(r, input), []);
   const beta = r.items.filter(i => i.kind === "fake" && i.att === 102);
-  assert.ok(beta.length >= n0 + 4, "aufgestockt: " + n0 + " → " + beta.length);
+  // seit 08.12.2026 nur vor dem ersten AG, dadurch etwas weniger Platz (Dennis 14:52)
+  assert.ok(beta.length >= n0 + 3, "aufgestockt: " + n0 + " → " + beta.length);
   // Alpha unverändert, Betas Fakes in seinen Sitzungen (mit 10 Minuten Rand), nie zweimal dasselbe Ziel aus einem Dorf
   assert.equal(r.items.filter(i => i.kind === "fake" && i.att === 101).length, r0.items.filter(i => i.kind === "fake" && i.att === 101).length);
   const kern = K.sitzungenAus(r.items.filter(i => i.att === 102 && i.kind !== "fake").map(i => i.sendMs).sort((a, b) => a - b));
   beta.forEach(i => assert.ok(kern.some(([x, y]) => i.sendMs >= x - 600000 && i.sendMs <= y + 600000), "Fake in Sitzung"));
   const paare = beta.map(i => i.v.id + ">" + i.t.id);
   assert.equal(new Set(paare).size, paare.length);
-  assert.ok(r.fakeAufstocken.some(x => x.att === 102 && x.soll === n0 + 6 && x.ist >= n0 + 4 && x.vorher === n0));
+  assert.ok(r.fakeAufstocken.some(x => x.att === 102 && x.soll === n0 + 6 && x.ist >= x.vorher + 3), JSON.stringify(r.fakeAufstocken));
   // unerreichbar viel: Hinweis mit Zahl
   const i2 = szenario({fakes_per_village: 2}); i2.attackers[1].fakeSoll = 5000;
   const r2 = K.plan(i2);
@@ -2393,4 +2395,18 @@ test("Gesamt bündeln: mehrere Ziele zugleich, nie schlechter, Plan gültig (Den
   assert.ok(!K.besser(wg, K.wahlWert(g2), "standard"));
   // mit fester Zuteilung („Zeiten nachjustieren“) und „streng“ unverändert
   assert.equal(K.gesamtBuendeln(Object.assign({}, inp, {cfg: Object.assign({}, inp.cfg, {zeitraeume: "streng"})}), r), r);
+});
+
+test("Fakes gehen vor dem ersten AG los, nie wenn AGs schon laufen (Dennis 08.12.2026 14:52)", () => {
+  let n = 0;
+  for (const seed of [1, 2, 3, 4]) for (const wie of [true, false]) {
+    const input = szenario({seed, fakes_per_village: 2, fake_ank_wie_echt: wie});
+    const r = K.plan(input);
+    assert.deepEqual(K.pruefePlan(r, input), []);
+    const agErst = Math.min(...r.items.filter(i => i.kind === "ag").map(i => i.sendMs));
+    const fakes = r.items.filter(i => i.kind === "fake");
+    n += fakes.length;
+    fakes.forEach(i => assert.ok(i.sendMs <= agErst - 60000, "seed " + seed + ": Fake " + K.fmtZeit(i.sendMs) + " nach erstem AG " + K.fmtZeit(agErst)));
+  }
+  assert.ok(n > 0, "es gibt Fakes");
 });

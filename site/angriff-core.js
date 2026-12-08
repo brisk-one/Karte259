@@ -835,6 +835,8 @@ function nachbuendeln(input, r, zielAnk) {
  * Zuteilung („Zeiten nachjustieren“) richtig geplant; übernommen wird nur ein Plan, der nach der Rangfolge besser ist.
  * Läuft einmal auf dem besten Plan aller Zufallswerte (die Seite ruft es nach der Auswahl), nicht in plan().
  */
+const FAKE_VOR_AG_MS = 60000, FAKE_FRUEH_H = 60, FAKE_PUFFER_MS = 0;   // Puffer: die AGs können sich beim endgültigen Planen noch etwas verschieben
+   // Fakes mindestens 1 min vor dem ersten AG; je Stunde später 60 weniger wert
 const GESAMT_MS = 2500, GESAMT_SCHRITTE = 25000, GESAMT_STARTS = 6;
 function gesamtBuendeln(input, r) {
   const cfg = Object.assign({}, CFG_DEFAULT, input.cfg), rf = cfg.zeit_rangfolge, R = RANGFOLGE[rf] || RANGFOLGE.standard;
@@ -1305,9 +1307,15 @@ function planKern(input) {
     if (!fakeAnkJe) return ANK;
     return (t && t.owner != null && fakeAnkJe.get(t.owner)) || fakeAnkJe.get("alle") || ANK;
   };
-  const sendIvFake = (travelMs, t) => { const L = ANKF(t); return L.length > 1 ? ivNorm(L.map(a => [a.from - travelMs, a.to - travelMs])) : [[L[0].from - travelMs, L[0].to - travelMs]]; };
-  const tsetFake = (v, travelMs, t) => { const L = ANKF(t); return L.length > 1
-    ? ivNorm([].concat(...L.map(a => zeitBasis(a, att.get(v.att).fensterF, travelMs, 0)))) : zeitBasis(L[0], att.get(v.att).fensterF, travelMs, 0); };
+  // Fakes vor den AGs (Dennis 08.12.2026 14:52: „wenn Fakes erst geschickt werden, wenn AGs bereits laufen, macht das keinen
+  // Sinn“, sie sollen Deff dorthin ziehen, wo am Ende keine AGs laufen): Abschicken höchstens bis FAKE_VOR_AG_MS vor dem ersten
+  // AG des Plans; fakeBis wird gesetzt, sobald die vorläufigen Zeiten der Offs und AGs stehen
+  let fakeBis = Infinity;
+  const vorAG = ivs => fakeBis < Infinity ? ivIntersect(ivs, [[-8.64e15, fakeBis]]) : ivs;
+  const sendIvFake = (travelMs, t) => { const L = ANKF(t); return vorAG(L.length > 1 ? ivNorm(L.map(a => [a.from - travelMs, a.to - travelMs])) : [[L[0].from - travelMs, L[0].to - travelMs]]); };
+  const tsetFake = (v, travelMs, t) => { const L = ANKF(t), s0 = L.length > 1
+    ? ivNorm([].concat(...L.map(a => zeitBasis(a, att.get(v.att).fensterF, travelMs, 0)))) : zeitBasis(L[0], att.get(v.att).fensterF, travelMs, 0);
+    return fakeBis < Infinity ? ivIntersect(s0, [[-8.64e15, fakeBis + travelMs]]) : s0; };
   const fakeAnkunft = bloecke => {
     const je = new Map(), dazu = (k, T) => { const x = je.get(k) || [Infinity, -Infinity]; je.set(k, [Math.min(x[0], T), Math.max(x[1], T)]); };
     bloecke.forEach(b => {
@@ -2305,6 +2313,7 @@ function planKern(input) {
     });
     vz.sitzungen.forEach(s => s.forEach(([x]) => { if (x < T0) T0 = x; }));
     if (cfg.fake_ank_wie_echt !== false) fakeAnkJe = fakeAnkunft(vb);
+    vb.forEach(b => { if (b.T != null) b.items.forEach(it => { if (it.kind === "ag") fakeBis = Math.min(fakeBis, b.T + it.offset - it.travelMs - FAKE_VOR_AG_MS - FAKE_PUFFER_MS); }); });
   }
 
   /* ---- 5. Fakes ---- */
@@ -2805,7 +2814,7 @@ function planKern(input) {
     blocks.push({art: "fake", key: "fake:" + t.id + ":" + v.id, ziel: t, frueh: !!frueh, items: [item("fake", v, t, u, "ram", 0, ++aktionNr)]});
   });
 
-  const zeit = zeitenPlanen(blocks, Object.assign({}, zeitCtx, {warnings, vorgabe, fakeAnker, fakeFrueh, fakeExtra, schnell: !!input._schnell}));
+  const zeit = zeitenPlanen(blocks, Object.assign({}, zeitCtx, {warnings, vorgabe, fakeAnker, fakeFrueh, fakeExtra, schnell: !!input._schnell, fakesVorAG: !streng}));
   const items = [];
   blocks.forEach(b => {
     if (b.T == null) return;
@@ -3319,13 +3328,17 @@ function zeitenPlanen(blocks, ctx) {
       return fa && fa.length ? ivNorm(fa) : [[0, Number.MAX_SAFE_INTEGER]];
     };
     const laenge = l => l.reduce((x, y) => x + y[1] - y[0], 0);
+    // Fakes vor dem ersten AG (Dennis 08.12.2026 14:52), nach den endgültigen Zeiten der Offs und AGs; möglichst früh
+    let agErst = Infinity, kernErst = Infinity;
+    kern.forEach(b => { if (b.T != null) b.items.forEach(it => { const s = b.T + it.offset - it.travelMs; if (it.kind === "ag") agErst = Math.min(agErst, s); kernErst = Math.min(kernErst, s); }); });
+    const fakeGrenze = ctx.fakesVorAG && agErst < Infinity ? [[-8.64e15, agErst - FAKE_VOR_AG_MS]] : null;
     fakes.map(b => ({b, r: rng(), l: laenge(b.tset)})).sort((p, q) => p.l - q.l || p.r - q.r).forEach(({b}) => {
       const x = b.aktionen[0];
       if (!sends.has(x.att)) sends.set(x.att, []);
       const arr = sends.get(x.att);
       // Vorlauf-Fakes in die frühe Sitzung, die übrigen in die Sitzungen; nur wo dort kein Platz ist, in die andere
       // (Dennis 13.11.2026: vorher durften alle Fakes in die frühe Sitzung, sie hatte dann bis zu drei Viertel)
-      const tsh = ivShift(b.tset, x.rel), frueh = ivIntersect(tsh, fruehVon(x.att)), normal = ivIntersect(tsh, erlaubt(x.att));
+      const tsh = fakeGrenze ? ivIntersect(ivShift(b.tset, x.rel), fakeGrenze) : ivShift(b.tset, x.rel), frueh = ivIntersect(tsh, fruehVon(x.att)), normal = ivIntersect(tsh, erlaubt(x.att));
       const extraS = ivIntersect(tsh, extraVon(x.att));
       const versuche = b.frueh ? [frueh, normal, extraS] : [normal, extraS, frueh];
       const wunsch = ctx.streng ? [] : (att.get(x.att).wunschF || att.get(x.att).wunsch);
@@ -3338,7 +3351,9 @@ function zeitenPlanen(blocks, ctx) {
         if (d < gapMs) return;
         // die frühe Fake-Sitzung (Vorlauf) zählt wie die Spanne der übrigen Befehle, sonst bliebe sie leer
         const raus = spanne && !ivHas(fruehVon(x.att), c) ? Math.max(0, spanne[0] - c, c - spanne[1]) : 0;
-        const w = Math.min(d, zielMs * 2) / 1000 * 10 - raus / 60000 * 2 + (ivHas(wunsch, c) ? 5 : 0);
+        // möglichst früh (Dennis 08.12.2026 14:52): je Stunde nach dem ersten Off- oder AG-Abschick etwas weniger wert
+        const spaet = fakeGrenze && kernErst < Infinity ? Math.max(0, c - kernErst) / 3600000 * FAKE_FRUEH_H : 0;
+        const w = Math.min(d, zielMs * 2) / 1000 * 10 - raus / 60000 * 2 + (ivHas(wunsch, c) ? 5 : 0) - spaet;
         if (w > bestW) { bestW = w; bestS = c; }
       };
       for (const v of versuche) {
