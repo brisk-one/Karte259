@@ -2783,6 +2783,12 @@ function planKern(input) {
   if (aussenKern.length) warnings.push({art: "ausserhalb", text: new Set(aussenKern.map(it => it.att + ":" + it.aktion)).size +
     " Abschickvorgänge für Offs und AGs außerhalb der Abschickzeiträume" + (aussenKern.some(it => it.nachtSenden) ? ", davon nachts" : "") +
     (aussenKern.some(it => it.zusatz) ? ", davon " + new Set(aussenKern.filter(it => it.zusatz).map(it => it.att + ":" + it.aktion)).size + " zusätzliche Offs" : "") + ", siehe Hinweise je Angreifer"});
+  // fester Zeitpunkt als Ursache (Dennis 08.12.2026 14:51, 1a): nur Start eingetragen, deshalb außerhalb der Abschickzeiträume
+  const einOA = EIN.filter(a => a.oa);
+  if (aussenKern.length && einOA.length && einOA.every(a => a.from === a.to))
+    warnings.push({art: "zeitpunkt", text: "Die Ankunft ist ein fester Zeitpunkt (bei der Ankunft nur der Start ausgefüllt): alle Offs und AGs landen genau dann, " +
+      "deshalb gehen " + new Set(aussenKern.map(it => it.att + ":" + it.aktion)).size + " Abschickvorgänge außerhalb der Abschickzeiträume los" +
+      (aussenKern.some(it => it.nachtSenden) ? ", auch nachts" : "") + ". Mit einem Ankunftszeitraum (Ende eintragen) kann der Planer die Ankunft so legen, dass sie in die Abschickzeiträume passen."});
   if (items.some(it => it.nacht)) warnings.push({art: "nacht", text: "Ankünfte im Nachtbonus (" + world.night.start_hour + " bis " + world.night.end_hour + " Uhr)"});
   if (input.now != null && items.some(it => it.sendMs < input.now)) warnings.push({art: "vergangen", text: "Abschickzeiten in der Vergangenheit"});
 

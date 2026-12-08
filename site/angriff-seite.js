@@ -1222,6 +1222,8 @@ function zeitenBauen() {
         const nb = () => "Nachtbonus (" + W.night.start_hour + " bis " + W.night.end_hour + " Uhr)";
         const tt = x => K.fmtZeit(x.from).slice(0, 19) + " bis " + K.fmtZeit(x.to).slice(K.fmtZeit(x.from).slice(0, 10) === K.fmtZeit(x.to).slice(0, 10) ? 11 : 0, 19);
         z.append(el("span", teile.length && !gek ? "ap-ok" : null, t));
+        // Zeitpunkt deutlich (Dennis 08.12.2026 14:51, 1a): Ende leer heißt nicht „offen“ wie bei den Abschickzeiträumen
+        if (a.from === a.to) z.append(el("div", "ap-note", "Ende leer: alle Offs und AGs landen genau zu dieser Zeit. Für einen Zeitraum (etwa bis 23:00) ein Ende eintragen."));
         if (!teile.length) z.append(el("div", "ap-alarm", "Achtung: liegt ganz im " + nb() + ". Angriffe dürfen dort nie ankommen, so ist nichts planbar."));
         else if (gek) z.append(el("div", "ap-alarm", "Achtung: ragt in den " + nb() + ". Angriffe kommen nie im Nachtbonus an, geplant wird nur " + teile.map(tt).join(" und ") + "."));
         else if (teile[0].to < a.to) z.append(el("span", "ap-note", " · letzte Ankunft " + K.fmtZeit(teile[0].to).slice(11, 19) + ", ab " + W.night.start_hour + " Uhr Nachtbonus"));
@@ -1708,7 +1710,7 @@ function zeigen() {
   if (r.warnings.length) {
     const det = el("details"), sm = el("summary", null, "Hinweise (" + r.warnings.length + ")");
     const ul = el("ul", "ap-list");
-    r.warnings.forEach(w => ul.append(el("li", w.art === "reihenfolge" || w.art === "abstand" ? "warn" : "", w.text)));
+    r.warnings.forEach(w => ul.append(el("li", w.art === "reihenfolge" || w.art === "abstand" || w.art === "zeitpunkt" ? "warn" : "", w.text)));
     det.append(sm, ul); det.open = r.warnings.length <= 8;
     box.append(det);
   }

@@ -2361,3 +2361,14 @@ test("Fester Zeitpunkt kurz nach dem Nachtbonus: keine gestaffelte Off landet im
   }
   assert.ok(n > 100);
 });
+
+test("Hinweis, wenn ein fester Zeitpunkt Abschicken außerhalb der Zeiträume erzwingt (Dennis 08.12.2026 14:51, 1a)", () => {
+  const offs = [[1, 640, 600], [2, 640, 601], [3, 606, 600]];
+  const mk = ank => { const inp = langEingabe({}, offs, [[950, 600, 600]], [[960, 612, 600]]); inp.arrival = K.parseAnkunft(ank); inp.windows = K.parseFenster("05.11.2026 10:00 bis 12:00").fenster; return inp; };
+  const p = K.plan(mk("05.11.2026 08:10:00:000"));
+  assert.ok(p.items.some(i => i.ausserhalb), "Zeitpunkt: außerhalb");
+  const w = p.warnings.find(x => x.art === "zeitpunkt");
+  assert.ok(w && /fester Zeitpunkt/.test(w.text) && /Ende eintragen/.test(w.text));
+  const z = K.plan(mk("05.11.2026 08:10:00:000 bis 22:59:00:000"));
+  assert.ok(!z.warnings.some(x => x.art === "zeitpunkt"), "Zeitraum: kein Hinweis");
+});
