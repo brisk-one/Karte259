@@ -188,6 +188,35 @@ function speichern() {
 /* ---------- Weltdaten ---------- */
 let W = K.makeWorld(), WELT = "de259";
 let P = null, pIdx = {}, V = null, IDS = null, byXY = new Map(), dorfVon = new Map(), ALLY = new Map(), JOIN = null;
+let WELT_GELADEN = 0;
+const WELT_FRISCH_MS = 20 * 60000;
+function weltSetzen(players, villages, ids) {
+  P = players; V = villages;
+  pIdx = Object.fromEntries(P.fields.map((f, i) => [f, i]));
+  byXY = new Map(); dorfVon = new Map();
+  V.rows.forEach((r, i) => {
+    byXY.set(r[0], i);
+    if (r[1] >= 0) { if (!dorfVon.has(r[1])) dorfVon.set(r[1], []); dorfVon.get(r[1]).push(i); }
+  });
+  IDS = ids && ids.ids && ids.ids.length === V.rows.length ? ids.ids : null;
+  WELT_GELADEN = Date.now();
+}
+/** Gespeicherte Spieler-Zeilennummern (Extra-Fakeziele) nach dem Neuladen über den Namen umschreiben. */
+function spielerUmschreiben(vorher) {
+  const neu = new Map(P.rows.map((r, i) => [r[pIdx.name], i]));
+  const um = l => (l || []).map(i => neu.get(vorher.get(i))).filter(i => i != null);
+  S.extraAus = um(S.extraAus); S.extraEin = um(S.extraEin);
+}
+/** Spieler, Dörfer und Dorf-IDs neu laden; die Seite zeigt danach Ziele, Fakeziele und Angreifer mit den neuen Besitzern. */
+async function weltNeu() {
+  const [players, villages, ids] = await Promise.all(["players", "villages", "dorf_ids"].map(n => loadData(n)));
+  if (!players || !villages || !villages.rows) return;
+  // Zeilennummern der Spieler ändern sich: gewählte Zielspieler über den Namen weitertragen
+  const vorher = P && P.rows ? new Map(P.rows.map((r, i) => [i, r[pIdx.name]])) : null;
+  weltSetzen(players, villages, ids);
+  if (vorher) spielerUmschreiben(vorher);
+  attsBauen(); zieleBauen(); fakesBauen(); offZieleBauen(); fakeZieleBauen();
+}
 const spielerName = p => p >= 0 && P ? P.rows[p][pIdx.name] : "Barbaren";
 const koord = xy => Math.floor(xy / 1000) + "|" + (xy % 1000);
 function dorf(xy) {
@@ -2250,13 +2279,7 @@ function auswahlUebernehmen() {
   const [players, villages, ids, units, angriff, allies, moral] =
     await Promise.all(["players", "villages", "dorf_ids", "units", "angriff", "allies", "moral"].map(lade));
   if (!players || !villages) { $("res").replaceChildren(el("p", "ap-warn", "Weltdaten nicht verfügbar.")); return; }
-  P = players; V = villages;
-  pIdx = Object.fromEntries(P.fields.map((f, i) => [f, i]));
-  V.rows.forEach((r, i) => {
-    byXY.set(r[0], i);
-    if (r[1] >= 0) { if (!dorfVon.has(r[1])) dorfVon.set(r[1], []); dorfVon.get(r[1]).push(i); }
-  });
-  IDS = ids && ids.ids && ids.ids.length === V.rows.length ? ids.ids : null;
+  weltSetzen(players, villages, ids);
   window._units = units ? units.units : null;
   W = K.makeWorld(units, angriff);
   if (angriff && angriff.world) WELT = angriff.world;
@@ -2387,7 +2410,16 @@ document.querySelectorAll('input[name="zart"]').forEach(r => r.addEventListener(
 $("fake-karte").addEventListener("click", () => zurKarte("fake"));
 document.querySelectorAll('input[name="zmodus"]').forEach(r => r.addEventListener("change", () => { S.zmodus = r.value; geaendert(); }));
 $("fake-text").addEventListener("input", () => { S.fakeText = $("fake-text").value; geaendert(true); });
-$("calc").addEventListener("click", () => { S.wahlKnapp = null; rechnen(); });
+// Weltdaten vor dem Rechnen auffrischen (Dennis 08.12.2026 18:26: „vor der Planung müssten die Daten aktualisiert werden“):
+// die Seite lädt sie beim Öffnen; ist das länger als WELT_FRISCH_MS her, holt Berechnen erst die aktuellen (stündlich neu)
+$("calc").addEventListener("click", async () => {
+  S.wahlKnapp = null;
+  if (Date.now() - WELT_GELADEN > WELT_FRISCH_MS) {
+    $("calc-hint").textContent = "lädt aktuelle Weltdaten …";
+    await weltNeu().catch(() => null);
+  }
+  rechnen();
+});
 // neu würfeln: die nächsten VARIANTEN Zufallswerte (jede Berechnung probiert VARIANTEN auf einmal)
 $("reroll").addEventListener("click", () => { S.seed = ((S.seed + VARIANTEN - 1) % 100000) + 1; S.wahlKnapp = null; speichern(); rechnen(); });
 $("nachjust").addEventListener("click", nachjustieren);
