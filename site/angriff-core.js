@@ -2523,6 +2523,20 @@ function planKern(input) {
   // beim Zuteilen: die frühe Sitzung nimmt nur ihren Anteil (rund ein Viertel); was nur früh ginge, bleibt danach draußen
   // (Dennis 13.11.2026: vorher landeten dort bis zu drei Viertel der Fakes eines Spielers)
   const fakeZeitJetzt = (v, t) => fakeNormalOk(v, t) || (fruehGewuenscht(v) && fruehMoeglich(v, t)) || fakeExtraOk(v, t);
+  // Welches Dorf faked (Dennis 08.12.2026 18:43: „Fakes immer am Anfang der Off-Aktion“): mit AGs im Plan zählt, wie früh der
+  // Fake frühestens losgehen kann (Dörfer mit langer Laufzeit schicken früh, die Ankunft bleibt wie die echten Angriffe);
+  // ohne AGs wie bisher die Laufzeit (nahe Dörfer zuerst)
+  const fakeErlaubtJe = new Map(), jetzt0 = input.now != null ? input.now : Date.now();
+  const fakeErlaubt = a => {
+    if (!fakeErlaubtJe.has(a)) fakeErlaubtJe.set(a, ivNorm((fakeFenster.get(a) || fakeAnker.get(a) || []).concat(vorlaufMs ? fruehFenster(a) : [], extraFenster(a))));
+    return fakeErlaubtJe.get(a);
+  };
+  const fakeWahlS = (v, t) => {
+    const tr = travelS(world, "ram", dist(v, t));
+    if (streng || !(fakeBis < Infinity)) return tr;
+    const x = ivIntersect(sendIvFake(tr * 1000, t), fakeErlaubt(v.att));
+    return x.length ? Math.max(0, x[0][0] - jetzt0) / 1000 : tr + 8.64e5;
+  };
   // Fakes je Zieldorf (wie bisher) oder je Herkunftsdorf (Dennis 09.11.2026, Konfig); Einstellungen je Spieler gehen vor
   const herkunft = cfg.fake_modus === "herkunft";
   const sollQ = v => { const a = att.get(v.att); return Math.min(a.fakeModus === "dorf" ? a.fakeN : cfg.fakes_per_village, Math.max(1, Math.round(cfg.fakes_max_je_dorf || 4))); };
@@ -2567,7 +2581,7 @@ function planKern(input) {
     if (!istExtra) kand.sort((a, b) => a.q.length - b.q.length);
     kand.forEach(({t, q}) => {
       const schon = new Set(fakes.filter(f => f.t.id === t.id).map(f => f.v.id));
-      const sortiert = q.map(v => ({v, c: travelS(world, "ram", dist(v, t)) + rng() * 1800 + v.fakes * 600 + paarZahl(v, t) * PAAR_S + last(v) * FAIR_S + fruehBonus(v, t) + extraKosten(v, t)}))
+      const sortiert = q.map(v => ({v, c: fakeWahlS(v, t) + rng() * 1800 + v.fakes * 600 + paarZahl(v, t) * PAAR_S + last(v) * FAIR_S + fruehBonus(v, t) + extraKosten(v, t)}))
         .sort((a, b) => a.c - b.c);
       // Topf je Fakeziel: die Spieler mit „ziel“ je eigener Topf mit ihrer Zahl, alle übrigen zusammen die Zahl der Konfig
       const topf = v => { const a = att.get(v.att); return a.fakeModus === "ziel" ? "s" + a.id : "alle"; };
@@ -2621,7 +2635,7 @@ function planKern(input) {
         if (schon.has(t.id)) return;
         // je Fake auf dem Ziel 8 h Aufschlag: Gleichmäßigkeit geht vor Nähe (rund 16 Felder Rammenlaufzeit)
         if (ex && (zahl.get(t.id) || 0) >= cfg.extra_fakes_per_village) return;      // Stammesmitglieder: eigene Zahl je Zieldorf
-        const tr = travelS(world, "ram", dist(v, t)), c = (zahl.get(t.id) || 0) * 28800 + tr + rng() * 1800 + (ex ? 57600 : 0) + paarZahl(v, t) * PAAR_S + fruehBonus(v, t) + extraKosten(v, t);
+        const tr = fakeWahlS(v, t), c = (zahl.get(t.id) || 0) * 28800 + tr + rng() * 1800 + (ex ? 57600 : 0) + paarZahl(v, t) * PAAR_S + fruehBonus(v, t) + extraKosten(v, t);
         if (c >= bestC) return;
         if (ex && !t.manuell && moral(world.moral, a.points, t.ownerPoints || 0, t.ownerDays) < cfg.moral_threshold) return;
         if (!tsetFake(v, tr * 1000, t).length || !(vorlaufMs ? fakeZeitJetzt(v, t) : fakeZeitOk(v, t))) return;

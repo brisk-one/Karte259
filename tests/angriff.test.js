@@ -2439,3 +2439,16 @@ test("Fakes in eigener früher Sitzung, wenn vor der AG-Sitzung keine passt (Den
     assert.ok(n <= 2, "höchstens zwei eigene Fake-Sitzungen bei " + a + ": " + n);
   });
 });
+
+test("Fakes am Anfang der Aktion: Dörfer mit langer Laufzeit faken, damit Fakes früh losgehen (Dennis 08.12.2026 18:43)", () => {
+  const W = K.parseFenster("02.11.2026 10:00 bis 20:00\n02.11.2026 22:00 bis 23:30").fenster;
+  const input = szenario({fakes_per_village: 2}, {windows: W});
+  const r = K.plan(input);
+  assert.deepEqual(K.pruefePlan(r, input), []);
+  const fakes = r.items.filter(i => i.kind === "fake").map(i => i.sendMs).sort((a, b) => a - b);
+  const kern = r.items.filter(i => i.kind !== "fake").map(i => i.sendMs).sort((a, b) => a - b);
+  assert.ok(fakes.length >= 4);
+  // die Hälfte der Fakes geht spätestens 45 min nach der ersten Off los (vorher 77 min)
+  const mitte = fakes[Math.floor((fakes.length - 1) / 2)];
+  assert.ok(mitte <= kern[0] + 45 * 60000, "Median " + K.fmtZeit(mitte) + ", erste Off " + K.fmtZeit(kern[0]));
+});
