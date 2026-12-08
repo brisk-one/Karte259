@@ -835,6 +835,14 @@ function nachbuendeln(input, r, zielAnk) {
  * Zuteilung („Zeiten nachjustieren“) richtig geplant; übernommen wird nur ein Plan, der nach der Rangfolge besser ist.
  * Läuft einmal auf dem besten Plan aller Zufallswerte (die Seite ruft es nach der Auswahl), nicht in plan().
  */
+/** Spätester Fake-Abschick (Dennis 08.12.2026 16:27: „Fakes, die erst mit den AG-Trains zusammen geschickt werden, sind komplett
+ *  nutzlos“): vor der Sitzung, in der das erste AG losgeht, mit einer Sitzungspause Abstand, damit kein Fake in diese Sitzung
+ *  rutscht. sitz: Map Spieler → Sitzungen [[von, bis]]. */
+function fakeGrenzeAus(agS, agAtt, sitz) {
+  if (!(agS < Infinity)) return Infinity;
+  const l = (sitz && sitz.get && sitz.get(agAtt)) || [], s = l.find(([x, y]) => agS >= x - 1000 && agS <= y + 1000);
+  return (s ? Math.min(s[0], agS) : agS) - SITZUNG_PAUSE_MS - FAKE_VOR_AG_MS;
+}
 const FAKE_VOR_AG_MS = 60000, FAKE_FRUEH_H = 60, FAKE_PUFFER_MS = 0;   // Puffer: die AGs können sich beim endgültigen Planen noch etwas verschieben
    // Fakes mindestens 1 min vor dem ersten AG; je Stunde später 60 weniger wert
 const GESAMT_MS = 2500, GESAMT_SCHRITTE = 25000, GESAMT_STARTS = 6;
@@ -1852,7 +1860,9 @@ function planKern(input) {
   }
 
   /* ---- 4. Übrige Offs ---- */
-  const fakeZiele = (input.fakeTargets || []).filter(t => !offZielIds.has(t.id)).map(t => Object.assign({}, t, {pflicht: true}));
+  // nie ein eigenes Dorf (Dennis 08.12.2026 16:27: Fakes auf eigene Dörfer, wenn die Kartendaten noch den alten Besitzer zeigen)
+  const eigeneXY = new Set((input.attackers || []).flatMap(a => a.villages.map(v => v.x + "|" + v.y)));
+  const fakeZiele = (input.fakeTargets || []).filter(t => !offZielIds.has(t.id) && !eigeneXY.has(t.x + "|" + t.y)).map(t => Object.assign({}, t, {pflicht: true}));
   ziele.forEach(t => { if (!trains.has(t.id) && !fakeZiele.some(f => f.id === t.id)) fakeZiele.push(Object.assign({}, t, {pflicht: true, warAG: true})); });
   const restZiele = [];
   if (fest) (fest.rest || []).forEach(([vid, tid]) => { const o = vById.get(vid), t = fakeZiele.find(x => x.id === tid); if (o && t && !o.verplant) { o.verplant = true; restZiele.push({o, t}); } });
@@ -2313,7 +2323,9 @@ function planKern(input) {
     });
     vz.sitzungen.forEach(s => s.forEach(([x]) => { if (x < T0) T0 = x; }));
     if (cfg.fake_ank_wie_echt !== false) fakeAnkJe = fakeAnkunft(vb);
-    vb.forEach(b => { if (b.T != null) b.items.forEach(it => { if (it.kind === "ag") fakeBis = Math.min(fakeBis, b.T + it.offset - it.travelMs - FAKE_VOR_AG_MS - FAKE_PUFFER_MS); }); });
+    let agS = Infinity, agAtt = null;
+    vb.forEach(b => { if (b.T != null) b.items.forEach(it => { const x = b.T + it.offset - it.travelMs; if (it.kind === "ag" && x < agS) { agS = x; agAtt = it.att; } }); });
+    fakeBis = fakeGrenzeAus(agS, agAtt, vz.sitzungen);
   }
 
   /* ---- 5. Fakes ---- */
@@ -3331,7 +3343,10 @@ function zeitenPlanen(blocks, ctx) {
     // Fakes vor dem ersten AG (Dennis 08.12.2026 14:52), nach den endgültigen Zeiten der Offs und AGs; möglichst früh
     let agErst = Infinity, kernErst = Infinity;
     kern.forEach(b => { if (b.T != null) b.items.forEach(it => { const s = b.T + it.offset - it.travelMs; if (it.kind === "ag") agErst = Math.min(agErst, s); kernErst = Math.min(kernErst, s); }); });
-    const fakeGrenze = ctx.fakesVorAG && agErst < Infinity ? [[-8.64e15, agErst - FAKE_VOR_AG_MS]] : null;
+    let agAtt = null;
+    kern.forEach(b => { if (b.T != null) b.items.forEach(it => { if (it.kind === "ag" && b.T + it.offset - it.travelMs === agErst) agAtt = it.att; }); });
+    let vorAgWeg = 0;
+    const fakeGrenze = ctx.fakesVorAG && agErst < Infinity ? [[-8.64e15, fakeGrenzeAus(agErst, agAtt, sitzungen)]] : null;
     fakes.map(b => ({b, r: rng(), l: laenge(b.tset)})).sort((p, q) => p.l - q.l || p.r - q.r).forEach(({b}) => {
       const x = b.aktionen[0];
       if (!sends.has(x.att)) sends.set(x.att, []);
@@ -3369,11 +3384,13 @@ function zeitenPlanen(blocks, ctx) {
         });
         if (bestS != null) break;
       }
-      if (bestS == null) { gestrichen++; return; }
+      if (bestS == null) { if (fakeGrenze && !tsh.length) vorAgWeg++; else gestrichen++; return; }
       b.T = bestS - x.rel; ok++;
       einsortieren(arr, bestS);
     });
     if (gestrichen) warnings.push({art: "fake", text: gestrichen + " Fakes entfallen: kein Platz im Mindestabstand innerhalb der Abschicksitzungen"});
+    if (vorAgWeg) warnings.push({art: "fake", text: vorAgWeg + " Fakes entfallen: sie könnten erst mit den AG-Trains losgehen, Fakes gehen aber nur vor der Sitzung des ersten AG los" +
+      (ctx.fakeFrueh && ctx.fakeFrueh.size ? "" : ". Mit „Erste Fakes vor der ersten Off“ bekommen sie eine eigene frühe Sitzung")});
   }
   if (gezwungen) warnings.push({art: "abstand", text: gezwungen + " Ziele mit Befehlen ohne Mindestabstand von " + gapMs / 1000 + " s (fester Zeitpunkt oder zu dichte Laufzeiten)" +
     (halten ? "; beim Nachjustieren bleiben die Dörfer je Ziel, liegen zwei Befehle eines Spielers im selben Ziel zu dicht, hilft nur „Berechnen“" : "")});

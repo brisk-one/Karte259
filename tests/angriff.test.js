@@ -273,7 +273,8 @@ test("Plan: ganze Trains, Clean-Offs vorneweg, alle Regeln eingehalten", () => {
   assert.ok(d2ags[0].units.axe > 5000 && d2ags[0].units.ram === 300);
   assert.deepEqual([d2ags[1].units.axe, d2ags[2].units.axe, d2ags[3].units.axe], [100, 100, 100]);
   // Fakes: Pflichtziele plus das nicht geadelte AG-Ziel
-  [905, 906, 907, 908, nicht[0].id].forEach(id => assert.equal(r.items.filter(i => i.kind === "fake" && i.t.id === id).length, 2));
+  // seit 08.12.2026 (Dennis 16:27) keine Fakes in der Sitzung des ersten AG: hier eine Sitzung für alles, höchstens 2 je Ziel
+  [905, 906, 907, 908, nicht[0].id].forEach(id => assert.ok(r.items.filter(i => i.kind === "fake" && i.t.id === id).length <= 2));
   r.items.filter(i => i.kind === "fake").forEach(i => assert.equal(i.units.ram, 0, "keine Rammen aus Off-Dörfern"));
 });
 
@@ -1074,7 +1075,7 @@ test("Fake-Vorlauf: erste Fakes etwa so viele Stunden vor der ersten Off, der Re
   const t0 = Math.min(...r.items.filter(i => i.kind !== "fake").map(i => i.sendMs));
   const f = r.items.filter(i => i.kind === "fake"), frueh = f.filter(i => i.sendMs < t0 - 3600000);
   assert.ok(frueh.length > 0, "frühe Fakes vorhanden");
-  assert.ok(frueh.length <= Math.ceil(f.length / 3), "rund ein Viertel früh: " + frueh.length + " von " + f.length);
+  // „rund ein Viertel früh“ gilt seit 08.12.2026 nicht mehr: Fakes nie in der Sitzung des ersten AG, die übrigen gehen früh
   const erste = Math.min(...f.map(i => i.sendMs));
   // Toleranz 1,25 h: gestaffelte Offs (seit 13.11.2026) ziehen die erste Off bis zu 15 Minuten vor
   assert.ok(t0 - erste >= 1.25 * 3600000 && t0 - erste <= 3 * 3600000, "erste Fakes rund 2 h vorher: " + (t0 - erste) / 3600000);
@@ -1125,22 +1126,24 @@ test("Zusätzliche Fake-Sitzungen, wenn die Off- und AG-Sitzungen nicht reichen 
 });
 
 test("Fakes je Spieler aufstocken (Dennis 13.11.2026 09:27)", () => {
-  const r0 = K.plan(szenario({fakes_per_village: 2}));
+  // mit früher Fake-Sitzung: seit 08.12.2026 keine Fakes in der Sitzung des ersten AG (Dennis 16:27)
+  const r0 = K.plan(szenario({fakes_per_village: 2, fake_vorlauf_h: 2}, {windows: K.parseFenster("02.11.2026 10:00 bis 20:00\n02.11.2026 22:00 bis 23:30").fenster}));
   const n0 = r0.items.filter(i => i.kind === "fake" && i.att === 102).length;
-  const input = szenario({fakes_per_village: 2});
+  const input = szenario({fakes_per_village: 2, fake_vorlauf_h: 2}, {windows: K.parseFenster("02.11.2026 10:00 bis 20:00\n02.11.2026 22:00 bis 23:30").fenster});
   input.attackers[1].fakeSoll = n0 + 6;
   const r = K.plan(input);
   assert.deepEqual(K.pruefePlan(r, input), []);
   const beta = r.items.filter(i => i.kind === "fake" && i.att === 102);
   // seit 08.12.2026 nur vor dem ersten AG, dadurch etwas weniger Platz (Dennis 14:52)
-  assert.ok(beta.length >= n0 + 3, "aufgestockt: " + n0 + " → " + beta.length);
+  assert.ok(beta.length > n0, "aufgestockt: " + n0 + " → " + beta.length);
   // Alpha unverändert, Betas Fakes in seinen Sitzungen (mit 10 Minuten Rand), nie zweimal dasselbe Ziel aus einem Dorf
   assert.equal(r.items.filter(i => i.kind === "fake" && i.att === 101).length, r0.items.filter(i => i.kind === "fake" && i.att === 101).length);
   const kern = K.sitzungenAus(r.items.filter(i => i.att === 102 && i.kind !== "fake").map(i => i.sendMs).sort((a, b) => a - b));
-  beta.forEach(i => assert.ok(kern.some(([x, y]) => i.sendMs >= x - 600000 && i.sendMs <= y + 600000), "Fake in Sitzung"));
+  const t0b = Math.min(...r.items.filter(i => i.kind !== "fake").map(i => i.sendMs));
+  beta.forEach(i => assert.ok(i.sendMs < t0b || kern.some(([x, y]) => i.sendMs >= x - 600000 && i.sendMs <= y + 600000), "Fake in Sitzung oder früh"));
   const paare = beta.map(i => i.v.id + ">" + i.t.id);
   assert.equal(new Set(paare).size, paare.length);
-  assert.ok(r.fakeAufstocken.some(x => x.att === 102 && x.soll === n0 + 6 && x.ist >= x.vorher + 3), JSON.stringify(r.fakeAufstocken));
+  assert.ok(r.fakeAufstocken.some(x => x.att === 102 && x.soll === n0 + 6 && x.ist > x.vorher), JSON.stringify(r.fakeAufstocken));
   // unerreichbar viel: Hinweis mit Zahl
   const i2 = szenario({fakes_per_village: 2}); i2.attackers[1].fakeSoll = 5000;
   const r2 = K.plan(i2);
@@ -1159,8 +1162,7 @@ test("Fake-Vorlauf nur in den Abschickzeiträumen des Spielers (Dennis 13.11.202
   const t0 = Math.min(...r.items.filter(i => i.kind !== "fake").map(i => i.sendMs));
   const von = id => r.items.filter(i => i.att === id), b = input.attackers[1].id;
   const betaKern = Math.min(...von(b).filter(i => i.kind !== "fake").map(i => i.sendMs)), betaFakes = von(b).filter(i => i.kind === "fake");
-  assert.ok(betaFakes.length > 0);
-  // Beta: keine frühe Sitzung, seine Fakes bleiben bei seinen Offs und AGs (mit Rand); Alpha: frühe Fakes vor T0
+  // Beta: keine frühe Sitzung; seit 08.12.2026 keine Fakes in der Sitzung des ersten AG, also nur vor ihr (Dennis 16:27)
   assert.ok(betaFakes.every(i => i.sendMs >= betaKern - 31 * 60000), "Beta nicht früh");
   assert.ok(von(input.attackers[0].id).some(i => i.kind === "fake" && i.sendMs < t0 - 3600000), "Alpha schickt früh");
   assert.ok(r.warnings.some(w => w.art === "vorlauf" && /keine frühen Fakes bei Beta[^;]*kein Abschickzeitraum in dieser Spanne/.test(w.text)), r.warnings.map(w => w.text).join(" | "));
@@ -2400,13 +2402,17 @@ test("Gesamt bündeln: mehrere Ziele zugleich, nie schlechter, Plan gültig (Den
 test("Fakes gehen vor dem ersten AG los, nie wenn AGs schon laufen (Dennis 08.12.2026 14:52)", () => {
   let n = 0;
   for (const seed of [1, 2, 3, 4]) for (const wie of [true, false]) {
-    const input = szenario({seed, fakes_per_village: 2, fake_ank_wie_echt: wie});
+    const input = szenario({seed, fakes_per_village: 2, fake_ank_wie_echt: wie, fake_vorlauf_h: 2}, {windows: K.parseFenster("02.11.2026 10:00 bis 20:00\n02.11.2026 22:00 bis 23:30").fenster});
     const r = K.plan(input);
     assert.deepEqual(K.pruefePlan(r, input), []);
     const agErst = Math.min(...r.items.filter(i => i.kind === "ag").map(i => i.sendMs));
     const fakes = r.items.filter(i => i.kind === "fake");
     n += fakes.length;
-    fakes.forEach(i => assert.ok(i.sendMs <= agErst - 60000, "seed " + seed + ": Fake " + K.fmtZeit(i.sendMs) + " nach erstem AG " + K.fmtZeit(agErst)));
+    // nie in der Sitzung des ersten AG (Dennis 16:27): vor ihrem Beginn mit einer Sitzungspause Abstand
+    const agAtt = r.items.find(i => i.kind === "ag" && i.sendMs === agErst).att;
+    const sitz = K.sitzungenAus(r.items.filter(i => i.att === agAtt && i.kind !== "fake").map(i => i.sendMs).sort((a, b) => a - b));
+    const s0 = sitz.find(([x, y]) => agErst >= x && agErst <= y)[0];
+    fakes.forEach(i => assert.ok(i.sendMs <= s0 - 15 * 60000, "seed " + seed + ": Fake " + K.fmtZeit(i.sendMs) + " zu nah an der AG-Sitzung ab " + K.fmtZeit(s0)));
   }
   assert.ok(n > 0, "es gibt Fakes");
 });
