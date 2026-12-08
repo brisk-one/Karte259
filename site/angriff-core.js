@@ -1109,7 +1109,12 @@ function planKern(input) {
           for (const dv of [0, GAP, -GAP, 2 * GAP, -2 * GAP, 3 * GAP, -3 * GAP]) {
             const v = v0 + dv;
             if (dv && (v < 60000 || v > vMax)) continue;
-            const off = -(Math.round(v / 1000) * 1000 + Math.floor(zuf[alt ? j : i][1] * 1000));
+            // Sekunde plus Millisekunden-Zufall nie über das Ende der Spanne (Dennis 08.12.2026 14:39: bei einem Zeitpunkt
+            // 10 min nach dem Nachtbonus landete eine Off um 07:59:59, Runden und Zufall gingen bis 1,5 s über die Spanne)
+            const ms = Math.floor(zuf[alt ? j : i][1] * 1000);
+            let sec = Math.round(v / 1000) * 1000;
+            while (sec + ms > hi && sec > 60000) sec -= 1000;
+            const off = -(sec + ms);
             if (!frei(i, off)) continue;
             const s2 = ivIntersect(s, setFuer(offs[i], off));
             if (s2.length) { out[i] = off; s = s2; vorher = -off; gesendet.push({att: offs[i].att, rel: off - L[i]}); return; }

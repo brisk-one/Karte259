@@ -2347,3 +2347,17 @@ test("AGs angleichen: letzte Off noch nicht abgeschickt, andere laufen schon; Tr
   K.agsAngleichen(items, opt);
   assert.deepEqual([ag.arrivalMs, o3.arrivalMs], vor);
 });
+
+test("Fester Zeitpunkt kurz nach dem Nachtbonus: keine gestaffelte Off landet im Nachtbonus (Dennis 08.12.2026 14:39)", () => {
+  // Zeitpunkt 08:10, Staffel 5 bis 15 min: die Spanne endet genau um 08:00; der Millisekunden-Zufall darf sie nicht überschreiten
+  const offs = [[1, 640, 600], [2, 640, 601], [3, 641, 600], [4, 641, 601], [5, 639, 600], [6, 639, 601]];
+  let n = 0;
+  for (let seed = 1; seed <= 40; seed++) for (const sb of [true, false]) {
+    const inp = langEingabe({seed, staffel_buendeln: sb, clean_per_target: 3, off_staffel_min: 5, off_staffel_max: 15}, offs, [[950, 600, 600], [951, 601, 603]], [[960, 612, 600], [961, 612, 603]]);
+    inp.arrival = K.parseAnkunft("05.11.2026 08:10:00:000");
+    const r = K.plan(inp);
+    r.items.filter(i => i.kind === "clean").forEach(i => { n++; assert.ok(!K.istNacht(inp.world, i.arrivalMs), "seed " + seed + ": " + K.fmtZeit(i.arrivalMs) + "." + i.arrivalMs % 1000); });
+    assert.deepEqual(K.pruefePlan(r, inp).filter(v => /Nachtbonus/.test(v)), []);
+  }
+  assert.ok(n > 100);
+});
