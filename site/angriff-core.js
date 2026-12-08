@@ -319,10 +319,12 @@ function fmtUhrzeit(t, mitMs) {
   if (mitMs) return kurz + ":" + pad(t.s) + ":" + pad(t.ms, 3);
   return t.s || t.ms ? kurz + ":" + pad(t.s) + (t.ms ? ":" + pad(t.ms, 3) : "") : kurz;
 }
+/** „Offen“ (Dennis 08.12.2026 14:33): Abschickzeitraum ohne Ende 21 Tage, leere Ankunft ab jetzt 48 Stunden. */
+const OFFEN_MS = 21 * 864e5, ANK_OFFEN_MS = 48 * 3600000;
 /**
  * Zeitraum aus getrennten Feldern {vonDatum, vonZeit, bisDatum, bisZeit}.
  * Ende ohne Tag: gleicher Tag wie der Start, liegt die Uhrzeit davor, der nächste. Ganz leeres Ende: mit
- * punktErlaubt ein fester Zeitpunkt, sonst ein Fehler. Ergebnis {leer}, {fehler} oder {from, to}.
+ * punktErlaubt ein fester Zeitpunkt, sonst offen (ohne Ende). Ergebnis {leer}, {fehler} oder {from, to}.
  */
 function zeitraumAusFeldern(f, punktErlaubt, now) {
   const w = k => String((f && f[k]) || "").trim();
@@ -340,7 +342,8 @@ function zeitraumAusFeldern(f, punktErlaubt, now) {
   if (!tag) return {fehler: "Tag nicht erkannt: " + vd};
   if (!zeit) return {fehler: "Uhrzeit nicht erkannt: " + vz};
   const from = berlinToUtc(tag.y, tag.mo, tag.d, zeit.h, zeit.mi, zeit.s, zeit.ms);
-  if (!bd && !bz) return punktErlaubt ? {from, to: from} : {fehler: "Ende fehlt"};
+  // Abschickzeitraum ohne Ende (Dennis 08.12.2026 14:33): offen, ab dem Start ohne Grenze (OFFEN_MS)
+  if (!bd && !bz) return punktErlaubt ? {from, to: from} : {from, to: from + OFFEN_MS, offen: true};
   if (!bz) return {fehler: "Endzeit fehlt"};
   const bisTag = bd ? parseDatum(bd) : tag, bisZeit = parseUhrzeit(bz);
   if (!bisTag) return {fehler: "Tag nicht erkannt: " + bd};
@@ -4305,7 +4308,7 @@ function offsZeitenNeu(items, opt) {
 
 const api = {UNITS, OVERVIEW_COLUMNS, POP, SPEED, DSU_TYPE, KIND_NAME, WORLD_DEFAULT, CFG_DEFAULT, makeWorld, erfolgsChance, moral,
              berlinToUtc, berlinParts, fmtZeit, parseAnkunft, parseFenster, parseDatum, parseUhrzeit, fmtDatum, fmtUhrzeit,
-             zeitraumAusFeldern, zeitraumAusZeile, taeglichAusFeldern, taeglichAm, TAEGLICH_MAX_TAGE, fensterAusZeilen, istNacht, ivNorm, ivIntersect, ivShift, ivHas,
+             zeitraumAusFeldern, zeitraumAusZeile, OFFEN_MS, ANK_OFFEN_MS, taeglichAusFeldern, taeglichAm, TAEGLICH_MAX_TAGE, fensterAusZeilen, istNacht, ivNorm, ivIntersect, ivShift, ivHas,
              parseOverview, offInfo, classify, fakeAus, begleitschutz, plan, pruefePlan, toDSU, toWB, exportAuswahl, parseKoordListe,
              travelS, dist, popOf, langsamste, ivAbstand, sitzungenAus, dichtesterPunkt, besser, ankunftKandidaten, bewerteAnkunft, zeitHinweise,
              RANGFOLGE, SITZUNG_PAUSE_MS, festAusPlan, wahlWert, ANKUNFT_MAX_MS, ANKUNFT_RAT_MS, ankunftsListe, oaTeile, tagesTeile, nachtGekuerzt,

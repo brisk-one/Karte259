@@ -28,7 +28,9 @@ test("Zeitraum aus Feldern: gleiche Ergebnisse wie die Texteingabe, Zeitpunkt nu
   assert.deepEqual(K.zeitraumAusFeldern(f("03.11.2026", "08:00:00:000", "", "09:00:00:000"), true), alt);
   const punkt = K.zeitraumAusFeldern(f("03.11.2026", "08:00:10:200", "", ""), true);
   assert.equal(punkt.from, punkt.to);
-  assert.equal(K.zeitraumAusFeldern(f("03.11.2026", "08:00", "", ""), false).fehler, "Ende fehlt");
+  // ohne Ende offen (Dennis 08.12.2026 14:33)
+  const of = K.zeitraumAusFeldern(f("03.11.2026", "08:00", "", ""), false);
+  assert.deepEqual([of.fehler, of.offen, of.to - of.from], [undefined, true, K.OFFEN_MS]);
   const nacht = K.zeitraumAusFeldern(f("03.11.2026", "23:30", "", "00:30"), false);    // über Mitternacht
   assert.equal(nacht.to - nacht.from, 3600000);
   assert.equal(K.zeitraumAusFeldern(f("03.11.2026", "23:30", "03.11.2026", "00:30")).fehler, "Ende liegt vor dem Anfang");
@@ -47,8 +49,10 @@ test("Abschickzeiträume aus Zeilen: leere Zeilen zählen nicht, Fehler nennen d
   assert.deepEqual(r.fehler, []);
   assert.deepEqual(r.fenster, K.parseFenster("02.11.2026 16:00 bis 20:00\n02.11.2026 22:00 bis 23:30").fenster);
   const f = K.fensterAusZeilen([z("02.11.2026", "16:00", "", "20:00"), z("02.11.2026", "22:00", "", "")]);
-  assert.deepEqual(f.fehler, ["Zeitraum 2: Ende fehlt"]);
-  assert.equal(f.fenster.length, 1);
+  // ohne Ende offen (Dennis 08.12.2026 14:33): kein Fehler, ab 22:00 ohne Grenze
+  assert.deepEqual(f.fehler, []);
+  assert.equal(f.fenster.length, 2);
+  assert.equal(f.fenster[1][1] - f.fenster[1][0], K.OFFEN_MS);
 });
 const leer = () => Object.fromEntries(K.UNITS.map(u => [u, 0]));
 const truppen = o => Object.assign(leer(), o);
@@ -795,7 +799,8 @@ test("Zeitraum „ab jetzt“: Start ist der Zeitpunkt der Rechnung (Dennis 03.1
   assert.equal(K.fmtZeit(r.to), "03.12.2026 18:00:00");
   // Ende früher am Tag: über Mitternacht
   assert.equal(K.fmtZeit(K.zeitraumAusFeldern(Object.assign({}, z, {bisZeit: "02:00"}), false, now).to), "04.12.2026 02:00:00");
-  assert.match(K.zeitraumAusFeldern(Object.assign({}, z, {bisZeit: ""}), false, now).fehler, /Ende fehlt/);
+  const offen = K.zeitraumAusFeldern(Object.assign({}, z, {bisZeit: ""}), false, now);
+  assert.deepEqual([offen.from, offen.to, offen.offen], [now, now + K.OFFEN_MS, true]);
   assert.equal(K.zeitraumAusFeldern(Object.assign({}, z, {abJetzt: false}), false, now).fehler, "Starttag fehlt");
 });
 

@@ -302,8 +302,11 @@ function spalten() {
   const ids = (window._units || []).map(u => u.id);
   return ids.length ? ids.concat(["militia"]) : K.OVERVIEW_COLUMNS;
 }
+/* Ganz leere gemeinsame Abschickzeiträume (Dennis 08.12.2026 14:33): ab jetzt, ohne Ende, für Offs, AGs und Fakes. */
+const FEN_OFFEN = [{vonDatum: "", vonZeit: "", bisDatum: "", bisZeit: "", abJetzt: true}];
+const fenGemeinsam = () => S.fen.some(z => !K.zeitraumAusFeldern(z).leer) ? S.fen : FEN_OFFEN;
 function tageBisAbschicken(own) {
-  const f = own.fenster.length ? own.fenster : K.fensterAusZeilen(S.fen).fenster;
+  const f = own.fenster.length ? own.fenster : K.fensterAusZeilen(fenGemeinsam()).fenster;
   return f.length ? Math.max(0, (f[0][0] - Date.now()) / 864e5) : 0;
 }
 function analysieren(i) {
@@ -1130,7 +1133,7 @@ function zeitraumListe(box, zeilen, fn, opt) {
 }
 function fensterNote(ziel, zeilen, leerText) {
   const f = K.fensterAusZeilen(zeilen);
-  const text = fen => fen.map(x => K.fmtZeit(x[0]).slice(0, 16) + " bis " + K.fmtZeit(x[1]).slice(0, 16)).join(" · ");
+  const text = fen => fen.map(x => K.fmtZeit(x[0]).slice(0, 16) + (x[1] - x[0] >= K.OFFEN_MS ? ", ohne Ende" : " bis " + K.fmtZeit(x[1]).slice(0, 16))).join(" · ");
   const teile = text(f.fenster);
   if (f.fehler.length || !teile || !zeilen.some(z => z.oa === false || z.fake === false)) {
     ziel.replaceChildren(el("span", f.fehler.length ? "ap-warn" : (teile ? "ap-ok" : null), f.fehler.length ? f.fehler.join("; ") : (teile || leerText)));
@@ -1195,7 +1198,7 @@ function zeitenBauen() {
   ankSync();
   const n = $("ankunft-note"), liste = S.ankListe.map((z, i) => Object.assign(K.zeitraumAusZeile(z, true), {nr: i + 1, oa: !!z.oa && !z.taeglich, fake: !!z.fake}));
   const belegt = liste.filter(a => !a.leer), mehr = belegt.length > 1;
-  if (!belegt.length) n.replaceChildren(el("span", null, "Noch keine Ankunft."));
+  if (!belegt.length) n.replaceChildren(el("span", "ap-ok", "Leer: Ankunft ab jetzt, offen für die nächsten 48 Stunden, nie im Nachtbonus."));
   else {
     n.replaceChildren();
     belegt.forEach(a => {
@@ -1234,7 +1237,7 @@ function zeitenBauen() {
     else if (oa > 1 && (S.ziele.length || S.offZiele.length)) n.append(el("div", "ap-note", "Offs und AGs in " + oa + " Zeiträumen: der Rechner wählt je Ziel den Zeitraum, die Berechnung dauert dadurch länger."));
     if (gut.length && !gut.some(a => a.fake)) n.append(el("div", "ap-note", "Kein Zeitraum mit Häkchen „Fakes“: der Plan enthält keine Fakes."));
   }
-  fensterNote($("fenster-note"), S.fen, "Noch kein Zeitraum.");
+  fensterNote($("fenster-note"), S.fen, "Leer: ab jetzt, ohne Ende, für Offs, AGs und Fakes.");
 }
 
 /* ---------- 6. Fakes ---------- */
@@ -1343,14 +1346,16 @@ function kernInput(cfgExtra) {
   // Häkchen je Zeitraum (19.11.2026): Zeiträume ohne Häkchen zählen nicht
   const anks = S.ankListe.map((z, i) => Object.assign(K.zeitraumAusZeile(z, true), {nr: i + 1, oa: !!z.oa && !z.taeglich, fake: !!z.fake}));
   const ankGut = anks.filter(a => !a.leer && !a.fehler && (a.oa || a.fake));
+  // ganz leere Ankunft (Dennis 08.12.2026 14:33): ab jetzt, offen für ANK_OFFEN_MS, nie im Nachtbonus (Tagesteile wie immer)
+  if (anks.every(a => a.leer)) { const t = Date.now(); ankGut.push({from: t, to: t + K.ANK_OFFEN_MS, nr: 1, oa: true, fake: true, offen: true}); }
   if (!ankGut.length || anks.some(a => !a.leer && a.fehler)) fehler.push("Ankunft fehlt oder ist ungültig (Abschnitt 4).");
   else if ((S.ziele.length || S.offZiele.length) && !ankGut.some(a => a.oa)) fehler.push("Kein Ankunftszeitraum mit Häkchen „Offs und AGs“ (Abschnitt 4).");
   const ohneFakes = !!S.cfg.ohne_fakes || (ankGut.length > 0 && !ankGut.some(a => a.fake));
   const ank = ankGut.find(a => a.oa) || ankGut[0] || anks[0];
-  const fw = K.fensterAusZeilen(S.fen);
+  const fw = K.fensterAusZeilen(fenGemeinsam());
   if (fw.fehler.length) fehler.push(fw.fehler.join("; ") + " (Abschnitt 5).");
   // Häkchen je Abschickzeitraum (Dennis 19.11.2026 00:32): je Art eigene vor gemeinsamen Zeiträumen
-  const fwOA = K.fensterAusZeilen(S.fen, "oa").fenster, fwF = K.fensterAusZeilen(S.fen, "fake").fenster;
+  const fwOA = K.fensterAusZeilen(fenGemeinsam(), "oa").fenster, fwF = K.fensterAusZeilen(fenGemeinsam(), "fake").fenster;
   const mitZielen = S.ziele.length > 0 || S.offZiele.length > 0;
   const attackers = [];
   S.atts.forEach((a, i) => {
@@ -2064,7 +2069,7 @@ function vorschlagSuchen(r) {
   const lauf = ++suchLauf, box = $("vorschlag");
   if (!box) return;
   const input = Object.assign({}, ERG.input, {cfg: Object.assign({}, ERG.input.cfg, {clean_knapp: S.wahlKnapp === "weniger_ziele" ? "weniger_ziele" : "weniger_offs"})});
-  if (!input.agTargets.length || (input.arrivals || []).length > 1) { box.replaceChildren(); return; }
+  if (!input.agTargets.length || (input.arrivals || []).length > 1 || (input.arrival && input.arrival.offen)) { box.replaceChildren(); return; }
   const kand = K.ankunftKandidaten(input.arrival, W, {jetzt: Date.now()});
   const jetzt = K.bewerteAnkunft(input, input.arrival);
   if (!jetzt || !kand.length) return;
