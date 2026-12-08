@@ -843,6 +843,7 @@ function fakeGrenzeAus(agS, agAtt, sitz) {
   const l = (sitz && sitz.get && sitz.get(agAtt)) || [], s = l.find(([x, y]) => agS >= x - 1000 && agS <= y + 1000);
   return (s ? Math.min(s[0], agS) : agS) - SITZUNG_PAUSE_MS - FAKE_VOR_AG_MS;
 }
+const FAKE_NEU_SITZUNG_H = 1.5, FAKE_EIGEN_SITZUNGEN = 2, FAKE_EIGEN_ANTEIL = 0.7;   // eigene Fake-Sitzung: lohnt, wenn sie mindestens 1,5 h früher liegt
 const FAKE_VOR_AG_MS = 60000, FAKE_FRUEH_H = 60, FAKE_PUFFER_MS = 0;   // Puffer: die AGs können sich beim endgültigen Planen noch etwas verschieben
    // Fakes mindestens 1 min vor dem ersten AG; je Stunde später 60 weniger wert
 const GESAMT_MS = 2500, GESAMT_SCHRITTE = 25000, GESAMT_STARTS = 6;
@@ -1862,6 +1863,9 @@ function planKern(input) {
   /* ---- 4. Übrige Offs ---- */
   // nie ein eigenes Dorf (Dennis 08.12.2026 16:27: Fakes auf eigene Dörfer, wenn die Kartendaten noch den alten Besitzer zeigen)
   const eigeneXY = new Set((input.attackers || []).flatMap(a => a.villages.map(v => v.x + "|" + v.y)));
+  const eigeneFakeziele = (input.fakeTargets || []).filter(t => eigeneXY.has(t.x + "|" + t.y));
+  if (eigeneFakeziele.length) warnings.push({art: "fake", text: eigeneFakeziele.length + " Fakeziele sind eigene Dörfer und entfallen (" +
+    eigeneFakeziele.slice(0, 8).map(t => t.x + "|" + t.y).join(", ") + (eigeneFakeziele.length > 8 ? ", …" : "") + "); die Kartendaten zeigen dort noch den alten Besitzer. Für mehr Fakes weitere Fakeziele wählen"});
   const fakeZiele = (input.fakeTargets || []).filter(t => !offZielIds.has(t.id) && !eigeneXY.has(t.x + "|" + t.y)).map(t => Object.assign({}, t, {pflicht: true}));
   ziele.forEach(t => { if (!trains.has(t.id) && !fakeZiele.some(f => f.id === t.id)) fakeZiele.push(Object.assign({}, t, {pflicht: true, warAG: true})); });
   const restZiele = [];
@@ -2311,6 +2315,7 @@ function planKern(input) {
   }
   let vorgabe = null, T0 = Infinity;         // T0: erster Off- oder AG-Abschick des Plans (vorläufig), Bezug des Fake-Vorlaufs
   const fakeFenster = new Map();             // Angreifer → Abschickzeiten, in denen seine Fakes liegen dürfen
+  const fakeEigen = new Map();               // Angreifer → Zeiten für eigene Fake-Sitzungen (Dennis 08.12.2026 18:17, 2a)
   if (!streng) {
     const vb = kernBloecke();
     const vz = zeitenPlanen(vb, Object.assign({}, zeitCtx, {warnings: [], nurKern: true, schnell: !!input._schnell}));
@@ -2449,6 +2454,30 @@ function planKern(input) {
     }
     return fakeFrueh.get(a);
   };
+  // Eigene frühe Fake-Sitzungen (Dennis 08.12.2026 18:17, 2a: „so früh wie möglich“, auch ohne Off in der Sitzung): je Spieler
+  // bis zu FAKE_EIGEN_SITZUNGEN Stunden in seinen Fake-Zeiträumen vor der Grenze (Sitzung des ersten AG); jede beginnt am
+  // frühesten Punkt, an dem mindestens FAKE_EIGEN_ANTEIL so viele seiner möglichen Fakes passen wie am dichtesten Punkt
+  if (!streng && fakeBis < Infinity) att.forEach((g, a) => {
+    const w = ivIntersect(g.wunschF, [[-8.64e15, fakeBis]]);
+    if (!w.length) return;
+    let ivs = [];
+    ANK.forEach(an => fakeIvs(a, an).forEach(iv => ivIntersect([iv], w).forEach(x => ivs.push(x))));
+    const f = [], lang = 2 * FAKE_SITZUNG_MS;
+    for (let n = 0; n < FAKE_EIGEN_SITZUNGEN && ivs.length; n++) {
+      const pts = [...new Set(ivs.map(iv => iv[0]))].sort((x, y) => x - y);
+      const zahl = p => { let c = 0; for (const [x, y] of ivs) if (x <= p + lang && y >= p) c++; return c; };
+      const z = pts.map(zahl), max = Math.max(...z);
+      if (!(max > 0)) break;
+      const p = pts[z.findIndex(c => c >= FAKE_EIGEN_ANTEIL * max)];
+      const sitz = ivIntersect([[p, p + lang]], w);
+      sitz.forEach(x => f.push(x));
+      ivs = ivs.filter(iv => !ivIntersect([iv], sitz).length);
+    }
+    if (!f.length) return;
+    const e = ivNorm(f);
+    fakeEigen.set(a, e);
+    fakeFenster.set(a, ivNorm((fakeFenster.get(a) || []).concat(e)));
+  });
   // Fake passt in die üblichen Sitzungen des Angreifers (ohne frühe Sitzung)
   const fakeNormalOk = (v, t) => {
     if (streng) return true;
@@ -2826,7 +2855,8 @@ function planKern(input) {
     blocks.push({art: "fake", key: "fake:" + t.id + ":" + v.id, ziel: t, frueh: !!frueh, items: [item("fake", v, t, u, "ram", 0, ++aktionNr)]});
   });
 
-  const zeit = zeitenPlanen(blocks, Object.assign({}, zeitCtx, {warnings, vorgabe, fakeAnker, fakeFrueh, fakeExtra, schnell: !!input._schnell, fakesVorAG: !streng}));
+  const zeit = zeitenPlanen(blocks, Object.assign({}, zeitCtx, {warnings, vorgabe, fakeAnker, fakeFrueh, fakeExtra, schnell: !!input._schnell, fakesVorAG: !streng,
+    fakeEigen: !streng && fakeEigen.size ? fakeEigen : null, jetzt: input.now != null ? input.now : Date.now()}));
   const items = [];
   blocks.forEach(b => {
     if (b.T == null) return;
@@ -3355,7 +3385,11 @@ function zeitenPlanen(blocks, ctx) {
       // (Dennis 13.11.2026: vorher durften alle Fakes in die frühe Sitzung, sie hatte dann bis zu drei Viertel)
       const tsh = fakeGrenze ? ivIntersect(ivShift(b.tset, x.rel), fakeGrenze) : ivShift(b.tset, x.rel), frueh = ivIntersect(tsh, fruehVon(x.att)), normal = ivIntersect(tsh, erlaubt(x.att));
       const extraS = ivIntersect(tsh, extraVon(x.att));
-      const versuche = b.frueh ? [frueh, normal, extraS] : [normal, extraS, frueh];
+      // 2a (Dennis 08.12.2026 18:17): alle Möglichkeiten zugleich, auch eine eigene Fake-Sitzung; gewählt wird die früheste,
+      // eine neue Sitzung kostet so viel wie FAKE_NEU_SITZUNG_H Stunden später
+      const eigen = ctx.fakeEigen ? ivIntersect(tsh, ctx.fakeEigen.get(x.att) || []) : null;
+      const alle = eigen ? ivIntersect(ivNorm([].concat(frueh, normal, extraS, eigen)), att.get(x.att).wunschF) : [];
+      const versuche = alle.length ? [alle] : b.frueh ? [frueh, normal, extraS] : [normal, extraS, frueh];
       const wunsch = ctx.streng ? [] : (att.get(x.att).wunschF || att.get(x.att).wunsch);
       const spanne = arr.length ? [arr[0], arr[arr.length - 1]] : null;
       let bestS = null, bestW = -Infinity, bereich = [];
@@ -3365,10 +3399,13 @@ function zeitenPlanen(blocks, ctx) {
         const d = nachbarAbstand(arr, c);
         if (d < gapMs) return;
         // die frühe Fake-Sitzung (Vorlauf) zählt wie die Spanne der übrigen Befehle, sonst bliebe sie leer
-        const raus = spanne && !ivHas(fruehVon(x.att), c) ? Math.max(0, spanne[0] - c, c - spanne[1]) : 0;
-        // möglichst früh (Dennis 08.12.2026 14:52): je Stunde nach dem ersten Off- oder AG-Abschick etwas weniger wert
-        const spaet = fakeGrenze && kernErst < Infinity ? Math.max(0, c - kernErst) / 3600000 * FAKE_FRUEH_H : 0;
-        const w = Math.min(d, zielMs * 2) / 1000 * 10 - raus / 60000 * 2 + (ivHas(wunsch, c) ? 5 : 0) - spaet;
+        const raus = !alle.length && spanne && !ivHas(fruehVon(x.att), c) ? Math.max(0, spanne[0] - c, c - spanne[1]) : 0;
+        // möglichst früh (Dennis 08.12.2026 14:52): je Stunde nach dem ersten Off- oder AG-Abschick etwas weniger wert; mit
+        // eigenen Fake-Sitzungen (2a) ab jetzt gezählt, eine neue Sitzung kostet FAKE_NEU_SITZUNG_H Stunden
+        const bezug = alle.length ? ctx.jetzt : kernErst;
+        const spaet = fakeGrenze && bezug < Infinity ? Math.max(0, c - bezug) / 3600000 * FAKE_FRUEH_H : 0;
+        const neu = alle.length && !arr.some(y => Math.abs(y - c) <= SITZUNG_PAUSE_MS) ? FAKE_NEU_SITZUNG_H * FAKE_FRUEH_H : 0;
+        const w = Math.min(d, zielMs * 2) / 1000 * 10 - raus / 60000 * 2 + (ivHas(wunsch, c) ? 5 : 0) - spaet - neu;
         if (w > bestW) { bestW = w; bestS = c; }
       };
       for (const v of versuche) {

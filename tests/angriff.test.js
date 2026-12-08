@@ -525,9 +525,8 @@ test("v0.5: Sitzungen gebündelt, Fakes nur in den Sitzungen, Abstände", () => 
     const alle = vorgaenge(r, a, false);
     // seit 13.11.2026 (Dennis 1a) geht kurze Laufzeit vor kurzen Sitzungen: höchstens drei statt zwei
     assert.ok(kern.length <= 3, "höchstens drei Sitzungen für Offs und AGs bei " + a + ": " + kern.length);
-    // Fakes höchstens 10 Minuten vor oder nach einer Sitzung der Offs und AGs
-    r.items.filter(i => i.att === a && i.kind === "fake").forEach(i =>
-      assert.ok(kern.some(([x, y]) => i.sendMs >= x - 600000 && i.sendMs <= y + 600000), "Fake in Sitzung"));
+    // seit 08.12.2026 (Dennis 16:27 und 18:17, 2a): Fakes vor der Sitzung des ersten AG, auch in eigenen Sitzungen
+    r.items.filter(i => i.att === a && i.kind === "fake").forEach(i => assert.ok(i.sendMs <= fakeGrenze(r), "Fake vor der AG-Sitzung"));
     for (let i = 1; i < alle.length; i++) assert.ok(alle[i] - alle[i - 1] >= 3000, "Mindestabstand");
     const gaps = alle.slice(1).map((s, i) => s - alle[i]).filter(g => g <= K.SITZUNG_PAUSE_MS).sort((p, q) => p - q);
     if (gaps.length) assert.ok(gaps[gaps.length >> 1] >= 10000, "Mindestabstandtendenz im Mittel eingehalten");
@@ -645,6 +644,14 @@ test("Export für DS Workbench: Format aus Dennis' Beispielzeilen (09.11.2026, D
 
 // v0.6 (Dennis 09.11.2026): mehrere Ankunftszeiträume, Fakes verteilt (1a), reine Fake-Pläne, Fakes je Herkunftsdorf
 const zweiZeitraeume = () => [K.parseAnkunft("03.11.2026 08:00:00:000 bis 09:00:00:000"), K.parseAnkunft("03.11.2026 11:00:00:000 bis 12:00:00:000")];
+// Fakes gehen vor der Sitzung des ersten AG los, mit einer Sitzungspause Abstand (Dennis 08.12.2026 16:27); Grenze im Plan
+const fakeGrenze = r => {
+  const ags = r.items.filter(i => i.kind === "ag");
+  if (!ags.length) return Infinity;
+  const ag = ags.reduce((m, i) => (i.sendMs < m.sendMs ? i : m), ags[0]);
+  const sitz = K.sitzungenAus(r.items.filter(i => i.att === ag.att && i.kind !== "fake").map(i => i.sendMs).sort((a, b) => a - b));
+  return sitz.find(([x, y]) => ag.sendMs >= x && ag.sendMs <= y)[0] - K.SITZUNG_PAUSE_MS;
+};
 const reinerFakePlan = cfg => {
   const input = szenario(Object.assign({fake_modus: "herkunft", fakes_per_village: 2}, cfg),
     {windows: K.parseFenster("02.11.2026 16:00 bis 23:30").fenster, arrivals: zweiZeitraeume()});
@@ -1085,10 +1092,9 @@ test("Fake-Vorlauf: erste Fakes etwa so viele Stunden vor der ersten Off, der Re
   const t0b = Math.min(...rb.items.filter(i => i.kind !== "fake").map(i => i.sendMs)), ersteB = Math.min(...rb.items.filter(i => i.kind === "fake").map(i => i.sendMs));
   const vorB = ((t0b - ersteB) / 3600000).toFixed(1).replace(".", ",").replace(",0", "");
   assert.ok(rb.warnings.some(w => w.art === "vorlauf" && w.text.includes("(" + vorB + " h vorher)")), rb.warnings.filter(w => w.art === "vorlauf").map(w => w.text).join(" | ") + " / " + vorB);
-  // ohne Vorlauf kein Fake so früh
+  // ohne Vorlauf: seit 08.12.2026 (Dennis 18:17, 2a) dürfen Fakes trotzdem in eigenen frühen Sitzungen losgehen
   const r0 = K.plan(szenario({fakes_per_village: 3}, weit));
-  const t00 = Math.min(...r0.items.filter(i => i.kind !== "fake").map(i => i.sendMs));
-  assert.equal(r0.items.filter(i => i.kind === "fake" && i.sendMs < t00 - 3600000).length, 0);
+  r0.items.filter(i => i.kind === "fake").forEach(i => assert.ok(i.sendMs <= fakeGrenze(r0)));
   // Spanne 1 bis 3 h (Dennis 12.11.2026): erste Fakes irgendwo dazwischen
   const rs = K.plan(szenario({fakes_per_village: 3, fake_vorlauf_h: 1, fake_vorlauf_bis_h: 3}, weit));
   const fs = rs.items.filter(i => i.kind === "fake"), t0s = Math.min(...rs.items.filter(i => i.kind !== "fake").map(i => i.sendMs));
@@ -1112,17 +1118,15 @@ test("Zusätzliche Fake-Sitzungen, wenn die Off- und AG-Sitzungen nicht reichen 
   for (let k = 0; k < 40; k++) input.fakeTargets.push({id: f++, x: 468 + (k % 8) * 2, y: 494 + Math.floor(k / 8) * 3, owner: 900, pts: 8000});
   const r = K.plan(input);
   assert.deepEqual(K.pruefePlan(r, input), []);
-  const w = r.warnings.find(x => x.art === "fakeextra");
-  assert.ok(w && /Beta \d\d\.\d\d\. \d\d:\d\d \(\d+ Fakes\)/.test(w.text), w && w.text);
-  // jede genutzte zusätzliche Sitzung hat mindestens 10 Fakes; Fakes außerhalb seiner Off-/AG-Sitzungen passen in höchstens zwei Stunden-Fenster
-  [...w.text.matchAll(/\((\d+) Fakes\)/g)].forEach(m => assert.ok(+m[1] >= 10));
+  // seit 08.12.2026 (Dennis 18:17, 2a) bekommen Fakes eigene frühe Sitzungen ohne den Umweg über zusätzliche Fake-Sitzungen;
+  // geprüft wird, dass sie gebündelt vor der Sitzung des ersten AG liegen
   const kern = K.sitzungenAus(r.items.filter(i => i.att === 102 && i.kind !== "fake").map(i => i.sendMs).sort((a, b) => a - b));
   const aussen = r.items.filter(i => i.att === 102 && i.kind === "fake" && !kern.some(([x, y]) => i.sendMs >= x - 600000 && i.sendMs <= y + 600000)).map(i => i.sendMs).sort((a, b) => a - b);
   assert.ok(aussen.length >= 10);
   let fenster = 0, start = -Infinity;
   aussen.forEach(t => { if (t > start + 3600000) { fenster++; start = t; } });
-  assert.ok(fenster <= 2, "höchstens zwei zusätzliche Fake-Sitzungen: " + fenster);
-  assert.ok(r.sitzungen[102].some(z => !z.kern && z.fakes >= 10));
+  assert.ok(fenster <= 3, "höchstens drei Fake-Sitzungen außerhalb: " + fenster);
+  r.items.filter(i => i.kind === "fake").forEach(i => assert.ok(i.sendMs <= fakeGrenze(r)));
 });
 
 test("Fakes je Spieler aufstocken (Dennis 13.11.2026 09:27)", () => {
@@ -1140,7 +1144,7 @@ test("Fakes je Spieler aufstocken (Dennis 13.11.2026 09:27)", () => {
   assert.equal(r.items.filter(i => i.kind === "fake" && i.att === 101).length, r0.items.filter(i => i.kind === "fake" && i.att === 101).length);
   const kern = K.sitzungenAus(r.items.filter(i => i.att === 102 && i.kind !== "fake").map(i => i.sendMs).sort((a, b) => a - b));
   const t0b = Math.min(...r.items.filter(i => i.kind !== "fake").map(i => i.sendMs));
-  beta.forEach(i => assert.ok(i.sendMs < t0b || kern.some(([x, y]) => i.sendMs >= x - 600000 && i.sendMs <= y + 600000), "Fake in Sitzung oder früh"));
+  beta.forEach(i => assert.ok(i.sendMs <= fakeGrenze(r), "Fake vor der AG-Sitzung"));
   const paare = beta.map(i => i.v.id + ">" + i.t.id);
   assert.equal(new Set(paare).size, paare.length);
   assert.ok(r.fakeAufstocken.some(x => x.att === 102 && x.soll === n0 + 6 && x.ist > x.vorher), JSON.stringify(r.fakeAufstocken));
@@ -2415,4 +2419,23 @@ test("Fakes gehen vor dem ersten AG los, nie wenn AGs schon laufen (Dennis 08.12
     fakes.forEach(i => assert.ok(i.sendMs <= s0 - 15 * 60000, "seed " + seed + ": Fake " + K.fmtZeit(i.sendMs) + " zu nah an der AG-Sitzung ab " + K.fmtZeit(s0)));
   }
   assert.ok(n > 0, "es gibt Fakes");
+});
+
+test("Fakes in eigener früher Sitzung, wenn vor der AG-Sitzung keine passt (Dennis 08.12.2026 18:17, 1b und 2a)", () => {
+  const W = K.parseFenster("02.11.2026 10:00 bis 20:00\n02.11.2026 22:00 bis 23:30").fenster;
+  const input = szenario({fakes_per_village: 2}, {windows: W});
+  const r = K.plan(input);
+  assert.deepEqual(K.pruefePlan(r, input), []);
+  const fakes = r.items.filter(i => i.kind === "fake");
+  assert.ok(fakes.length > 0, "Fakes vorhanden");
+  const g = fakeGrenze(r);
+  fakes.forEach(i => assert.ok(i.sendMs <= g && W.some(([a, b]) => i.sendMs >= a && i.sendMs <= b), "vor der AG-Sitzung und im Zeitraum"));
+  // gebündelt: Fakes außerhalb der Off- und AG-Sitzungen in höchstens zwei Stunden-Fenstern je Spieler
+  [101, 102].forEach(a => {
+    const kern = K.sitzungenAus(r.items.filter(i => i.att === a && i.kind !== "fake").map(i => i.sendMs).sort((x, y) => x - y));
+    const aussen = r.items.filter(i => i.att === a && i.kind === "fake" && !kern.some(([x, y]) => i.sendMs >= x - 600000 && i.sendMs <= y + 600000)).map(i => i.sendMs).sort((x, y) => x - y);
+    let n = 0, s = -Infinity;
+    aussen.forEach(t => { if (t > s + 3600000) { n++; s = t; } });
+    assert.ok(n <= 2, "höchstens zwei eigene Fake-Sitzungen bei " + a + ": " + n);
+  });
 });
