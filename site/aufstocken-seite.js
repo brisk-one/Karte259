@@ -843,7 +843,12 @@ function zeitenBox(its) {
       // Dennis 14.11.2026 02:27: „alle liegen schon richtig“ stand da, obwohl keine abgeschickte Off erkannt war
       if (!l.unterwegs) ul.append(el("li", "warn", um + "keine abgeschickte Off erkannt: In Abschnitt 2 ist weder ein Befehl einem Befehl des Plans zugeordnet noch läuft laut Befehlsübersicht eine Off auf ein AG-Ziel (Meldungen dort je Spieler). Ohne abgeschickte Offs richten sich die AG-Trains nach den geplanten Zeiten, angeglichen wurde nichts."));
       else {
-        if (!a.liste.some(x => x.art !== "nachTrain" && x.art !== "wartet" && x.art !== "offsVor")) ul.append(el("li", null, um + "kein AG-Train verschoben: wo die laut Plan letzte Off schon läuft, liegt der Train schon direkt hinter der zuletzt ankommenden Off."));
+        if (!a.liste.some(x => x.art !== "nachTrain" && x.art !== "wartet" && x.art !== "offsVor")) {
+          // Dennis 09.12.2026 10:08: las sich, als stimmten die Zeiten im DS-Ultimate-Plan schon; sie sind hier früher angeglichen worden
+          const nAG = Object.keys(S.zeiten).filter(k => /#11$/.test(k)).length;
+          ul.append(el("li", null, um + "kein AG-Train weiter verschoben: wo die laut Plan letzte Off schon läuft, liegt der Train schon direkt hinter der zuletzt ankommenden Off." +
+            (nAG ? " " + plural(nAG, "AG-Train ist", "AG-Trains sind") + " hier schon früher angeglichen worden und " + (nAG === 1 ? "weicht" : "weichen") + " vom eingelesenen DS-Ultimate-Plan ab (Tabellen unten, Spalte Ankunft). Damit DS-Ultimate die neuen Zeiten hat: oben „Neuer Plan für DS-Ultimate“ übernehmen." : "")));
+        }
         if (l.fremd) ul.append(el("li", null, um + plural(l.fremd, "laufende Off", "laufende Offs") + " aus den Befehlsübersichten ohne Befehl im Plan " + (l.fremd === 1 ? "zählt" : "zählen") + " auf " + (l.fremd === 1 ? "ihrem AG-Ziel" : "ihren AG-Zielen") + " mit."));
         if (l.mitOff < l.agZiele) ul.append(el("li", null, um + "auf " + (l.agZiele - l.mitOff) + " von " + plural(l.agZiele, "AG-Ziel", "AG-Zielen") + " ist laut Befehlsübersicht noch keine Off unterwegs; dort bleibt der Train wie geplant."));
       }
