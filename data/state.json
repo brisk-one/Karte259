@@ -1,61 +1,61 @@
 {
  "building_info_checked_utc": "2026-12-02T14:55:01+00:00",
- "conquer_last_ts": 1796774795,
+ "conquer_last_ts": 1796777835,
  "counts": {
   "allies": 337,
-  "conquers_total": 82002,
-  "players": 2790,
-  "villages": 51167
+  "conquers_total": 82030,
+  "players": 2792,
+  "villages": 51172
  },
- "data_last_modified": "Tue, 08 Dec 2026 23:57:55 GMT",
+ "data_last_modified": "Wed, 09 Dec 2026 01:20:18 GMT",
  "files": {
   "ally": {
-   "bytes": 7768,
-   "fetched_utc": "2026-12-09T00:55:00+00:00",
-   "last_modified": "Wed, 09 Dec 2026 00:10:58 GMT",
-   "sha1": "5f604ec28418c6215e2da0bbfbe76676c49c036e"
+   "bytes": 7764,
+   "fetched_utc": "2026-12-09T01:55:01+00:00",
+   "last_modified": "Wed, 09 Dec 2026 01:10:58 GMT",
+   "sha1": "6c04897cebb873ce1e9acbe208b4cf5ef1f8642b"
   },
   "conquer": {
-   "bytes": 827980,
-   "fetched_utc": "2026-12-09T00:55:00+00:00",
-   "last_modified": "Wed, 09 Dec 2026 00:10:58 GMT",
-   "sha1": "6474c350e76f48a3eed7e95cbc3984a2fddc3ec8"
+   "bytes": 828246,
+   "fetched_utc": "2026-12-09T01:55:01+00:00",
+   "last_modified": "Wed, 09 Dec 2026 00:57:55 GMT",
+   "sha1": "c8264dee174af2aaed52e07cd9a467375c4a97be"
   },
   "kill_all": {
    "bytes": 24497,
-   "fetched_utc": "2026-12-09T00:55:00+00:00",
-   "last_modified": "Tue, 08 Dec 2026 23:57:56 GMT",
-   "sha1": "17cad44b489df0205037feea8dbafc85d82b6227"
+   "fetched_utc": "2026-12-09T01:55:01+00:00",
+   "last_modified": "Wed, 09 Dec 2026 01:10:59 GMT",
+   "sha1": "82af71a3bd1b95b90a9d20b74fe38b2739bb45ff"
   },
   "kill_att": {
    "bytes": 17681,
-   "fetched_utc": "2026-12-09T00:55:00+00:00",
-   "last_modified": "Wed, 09 Dec 2026 00:20:23 GMT",
-   "sha1": "799fff954223533d926ffb4b34cefe7852b34322"
+   "fetched_utc": "2026-12-09T01:55:01+00:00",
+   "last_modified": "Wed, 09 Dec 2026 01:10:59 GMT",
+   "sha1": "2bbda8f037419e4226c835a9b3dc7e3f8095050e"
   },
   "kill_def": {
    "bytes": 23748,
-   "fetched_utc": "2026-12-09T00:55:00+00:00",
-   "last_modified": "Tue, 08 Dec 2026 23:57:56 GMT",
-   "sha1": "b4c1882a5317dd68db2cd37730e04290276fb841"
+   "fetched_utc": "2026-12-09T01:55:01+00:00",
+   "last_modified": "Wed, 09 Dec 2026 01:20:18 GMT",
+   "sha1": "fd043032bfc20a6c22268899f048ce48f535880d"
   },
   "kill_sup": {
    "bytes": 11429,
-   "fetched_utc": "2026-12-09T00:55:00+00:00",
-   "last_modified": "Wed, 09 Dec 2026 00:20:24 GMT",
-   "sha1": "797cee085b47230d7c3a304463021ae09c5be92e"
+   "fetched_utc": "2026-12-09T01:55:01+00:00",
+   "last_modified": "Wed, 09 Dec 2026 00:57:55 GMT",
+   "sha1": "eee8e012617fe553f23e1e276fdb9ff4a9e077dd"
   },
   "player": {
-   "bytes": 50144,
-   "fetched_utc": "2026-12-09T00:55:00+00:00",
-   "last_modified": "Tue, 08 Dec 2026 23:57:55 GMT",
-   "sha1": "0d3fd2b606a218a9ccc67c5aa9e4b57cbecdff68"
+   "bytes": 50157,
+   "fetched_utc": "2026-12-09T01:55:01+00:00",
+   "last_modified": "Wed, 09 Dec 2026 01:20:18 GMT",
+   "sha1": "c591ab476093621a00e69c0c11e3448706b60e58"
   },
   "village": {
-   "bytes": 728108,
-   "fetched_utc": "2026-12-09T00:55:00+00:00",
-   "last_modified": "Tue, 08 Dec 2026 23:57:55 GMT",
-   "sha1": "5ff63b6a3786f73ff0ab89d68c0b5bed061c14e8"
+   "bytes": 728082,
+   "fetched_utc": "2026-12-09T01:55:01+00:00",
+   "last_modified": "Wed, 09 Dec 2026 01:20:18 GMT",
+   "sha1": "aff1f06d6ae72aa4e196932fd804cc4b03935e59"
   }
  },
  "history_since_utc": "2026-09-11T18:49:35+00:00",
@@ -68,7 +68,7 @@
   ],
   "last_deep_scrape_utc": "2026-12-08T23:55:00+00:00",
   "last_deep_try_utc": "2026-12-08T23:55:00+00:00",
-  "last_full_scrape_utc": "2026-12-08T23:55:00+00:00",
+  "last_full_scrape_utc": "2026-12-09T01:55:01+00:00",
   "page_param": null,
   "page_size": 25,
   "profil_probe_saved": true,
@@ -79,7 +79,7 @@
    "kill_def": "ce5ad825a69064d8a3f8ba2694aeb7ac509e2d2b",
    "kill_sup": "67d718faaab8f36b4ac64d42b6c8ff606c654dbd",
    "loot_res": "efec709fde822a5d068aff3921db691f648b72c9",
-   "loot_vil": "84c8b8756a676306fca8550a9a15afb59e9c0cfb",
+   "loot_vil": "b7f0705ba2ce49a8a646174d8558bc3bb33b0c29",
    "scavenge": "5c90c7fa7f631b5fd27e3715c44c8bcd81c0c54a"
   }
  },
