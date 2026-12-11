@@ -1702,16 +1702,19 @@ function zeigen() {
   box.style.display = "grid"; box.style.gap = "12px";
   if (b && S.wahlKnapp == null) {
     const w = el("div", "ap-wahl");
-    const k = S.cfg.clean_per_target;
+    // Zahl je Ziel (Dennis 11.12.2026 01:30): die Texte nennen die Richtwerte je Ziel, nicht nur den aus den Einstellungen
+    const sollL = [...new Set(a.ziele.map(z => z.soll).filter(x => x != null))].sort((x, y) => x - y);
+    const k = sollL.length === 1 ? sollL[0] : S.cfg.clean_per_target;
+    const kText = sollL.length > 1 ? "die eingestellten Clean-Offs je Ziel (" + sollL.join(", ") + ")" : k + " Clean-Offs je Ziel";
     const nurTrain = !(a.knapp && a.knapp.unterRichtwert > 0);
-    w.append(el("strong", null, (nurTrain ? "Für " + k + " Clean-Offs je Ziel ohne die Off im AG-Train reichen die Offs nicht für alle Ziele."
-      : "Zu wenige Offs für " + k + " Clean-Offs je Ziel.") + " Wie willst du vorgehen?"));
+    w.append(el("strong", null, (nurTrain ? "Für " + kText + " ohne die Off im AG-Train reichen die Offs nicht für alle Ziele."
+      : "Zu wenige Offs für " + kText + ".") + " Wie willst du vorgehen?"));
     const opts = el("div", "opts");
-    const unter = a.ziele.filter(z => z.geadelt && z.clean < k), train = unter.filter(z => z.offImTrain).length;
+    const unter = unterVoll(a), train = unter.filter(z => z.offImTrain).length;
     const weg = Math.max(b.knapp.gestrichen, a.stats.geadelt - b.stats.geadelt);
-    const b1 = el("button", "tw", "Weniger Clean-Offs je Ziel: " + a.stats.geadelt + " Ziele, davon " + unter.length + " mit weniger als " + k + " Clean-Offs (jedes mindestens eine" +
+    const b1 = el("button", "tw", "Weniger Clean-Offs je Ziel: " + a.stats.geadelt + " Ziele, davon " + unter.length + " mit weniger " + (sollL.length > 1 ? "Clean-Offs als eingestellt" : "als " + k + " Clean-Offs") + " (jedes mindestens eine" +
       (train ? "; bei " + train + " davon zählt die Off im AG-Train als weitere" : "") + ")");
-    const b2 = el("button", "tw", "Weniger Ziele: " + b.stats.geadelt + " Ziele, alle mit " + k + " Clean-Offs, die Off im AG-Train nicht mitgezählt; " + weg + (weg === 1 ? " Ziel fällt" : " Ziele fallen") + " weg und " + (weg === 1 ? "wird Fakeziel" : "werden Fakeziele"));
+    const b2 = el("button", "tw", "Weniger Ziele: " + b.stats.geadelt + " Ziele, alle mit " + (sollL.length > 1 ? "ihren eingestellten Clean-Offs" : k + " Clean-Offs") + ", die Off im AG-Train nicht mitgezählt; " + weg + (weg === 1 ? " Ziel fällt" : " Ziele fallen") + " weg und " + (weg === 1 ? "wird Fakeziel" : "werden Fakeziele"));
     [b1, b2].forEach((x, i) => { x.type = "button"; x.addEventListener("click", () => { S.wahlKnapp = i ? "weniger_ziele" : "weniger_offs"; speichern(); zeigen(); ergSpeichern(); }); });
     opts.append(b1, b2);
     w.append(opts);
