@@ -1780,6 +1780,20 @@ function zeigen() {
   }
   // Ankunft je Clean-Off beim Darüberfahren, Ankunft der AGs als eigene Spalte (Dennis 03.12.2026 20:13); „Erste Clean-Off
   // kommt an“ seit dann die tatsächlich erste (gestaffelte) Off statt des Blockbeginns
+  // Zahl je Ziel direkt in der Ergebnisliste ändern und neu rechnen (Dennis 11.12.2026 01:40): Enter oder „neu rechnen“
+  let zahlGeaendert = false;
+  const neuRechnen = () => { zahlGeaendert = false; S.wahlKnapp = null; geaendert(); rechnen(); };
+  const sollFeld = (eintrag, feld, max, std, name) => {
+    if (!eintrag) return ["", "num", 0];
+    const i = el("input", "ap-n"); i.type = "number"; i.min = 1; i.max = max; i.style.width = "4em";
+    i.value = eintrag[feld] || ""; if (std != null) i.placeholder = String(std);
+    i.title = name + (std != null ? "; leer: Richtwert aus den Einstellungen (" + std + ")" : "") + ". Enter oder „neu rechnen“ rechnet neu.";
+    i.setAttribute("aria-label", name);
+    i.addEventListener("change", () => { const v = parseInt(i.value, 10); eintrag[feld] = isNaN(v) ? (std != null ? null : 1) : Math.max(1, Math.min(max, v)); i.value = eintrag[feld] || ""; zahlGeaendert = true; speichern(); });
+    i.addEventListener("keydown", e => { if (e.key === "Enter") { i.dispatchEvent(new Event("change")); neuRechnen(); } });
+    return [i, "num", eintrag[feld] || std || 0];
+  };
+  const cleanStd = Math.max(1, +S.cfg.clean_per_target || 1);
   const jeZielIts = new Map();
   r.items.forEach(i => { if ((i.kind === "clean" || i.kind === "ag") && i.t) { if (!jeZielIts.has(i.t.id)) jeZielIts.set(i.t.id, []); jeZielIts.get(i.t.id).push(i); } });
   const dorfText = i => (i.v.name || koord(i.v.x * 1000 + i.v.y)) + " (" + koord(i.v.x * 1000 + i.v.y) + ")";
@@ -1794,20 +1808,36 @@ function zeigen() {
     const kurz = ms => { const t = K.fmtZeit(ms, true); return t.slice(0, 6) + " " + t.slice(11); };   // ohne Jahr
     return [[koord(z.x * 1000 + z.y), "num", z.x * 1000 + z.y], [d ? spielerName(d.p) : ""], [z.geadelt ? "geadelt" : "nicht", z.geadelt ? "up" : "down"],
             [z.geadelt ? String(z.clean) + (z.zusatz ? " (" + z.zusatz + " zusätzl.)" : "") : "", z.geadelt && cl.length ? "num ap-tip" : "num", z.geadelt ? z.clean : -1, z.geadelt ? tipClean : ""],
+            sollFeld(S.ziele.find(x => x.xy === z.x * 1000 + z.y), "clean", 10, cleanStd, "Clean-Offs für " + koord(z.x * 1000 + z.y)),
             [z.geadelt ? String(z.ags) : "", "num", z.geadelt ? z.ags : -1],
             [z.geadelt ? kurz(ersteClean) : "", "num", ersteClean || 0],
             [z.geadelt && ersteAg ? kurz(ersteAg) + (agAktion.size > 1 ? " (" + agAktion.size + " Trains)" : "") : "", z.geadelt && ag.length ? "num ap-tip" : "num", ersteAg || 0, z.geadelt ? tipAg : ""],
             [z.geadelt ? (z.offZuerst ? "ja" : "nein") : "", z.geadelt && !z.offZuerst ? "down" : ""],
             [z.grund || "", "l ap-grund"]].concat(zrMehr ? [[zrText(z.id)]] : []);
   });
+  // Off-Ziele in derselben Liste (Dennis 11.12.2026 01:39): Ergebnis „Off-Ziel“, Spalte Clean-Offs = Offs im Plan von der Zahl,
+  // erste Off und Ankunft beim Darüberfahren, Grund, wenn weniger Offs als gewünscht
+  const offIts = new Map();
+  r.items.forEach(i => { if (i.kind === "offziel" && i.t) { if (!offIts.has(i.t.id)) offIts.set(i.t.id, []); offIts.get(i.t.id).push(i); } });
+  (r.offZiele || []).forEach(z => {
+    const d = dorf(z.x * 1000 + z.y), its = (offIts.get(z.id) || []).slice().sort((a, b) => a.arrivalMs - b.arrivalMs);
+    const tip = its.map(i => K.fmtZeit(i.arrivalMs, true).slice(11) + " · " + dorfText(i)).join("\n");
+    const erste = its.length ? its[0].arrivalMs : 0, t = erste ? K.fmtZeit(erste, true) : "";
+    const voll = z.ist >= z.soll;
+    zrows.push([[koord(z.x * 1000 + z.y), "num", z.x * 1000 + z.y], [d ? spielerName(d.p) : ""], ["Off-Ziel", voll ? "up" : "down"],
+      [String(z.ist), its.length ? "num ap-tip" : "num", z.ist, tip],
+      sollFeld(S.offZiele.find(x => x.xy === z.x * 1000 + z.y), "n", 20, null, "Offs für " + koord(z.x * 1000 + z.y)), ["–", "num", -1],
+      [t ? t.slice(0, 6) + " " + t.slice(11) : "", "num", erste], ["", "num", 0], [""],
+      [voll ? "" : (z.ist ? "nur " + z.ist + " von " + z.soll + " Offs eingeplant" : "keine Off eingeplant") + " (Hinweise oben)", "l ap-grund"]].concat(zrMehr ? [[zrText(z.id)]] : []));
+  });
   const zsec = el("div"), zsc = el("div");
   zsc.style.overflowX = "auto";                     // am Handy waagrecht scrollen statt abschneiden
   // alle Spalten sortierbar (Dennis 13.11.2026 09:13)
-  const ztab = table([["Ziel", "num", true], ["Besitzer", null, "text"], ["Ergebnis", null, "text"], ["Clean-Offs", "num", true], ["AGs", "num", true],
+  const ztab = table([["Ziel", "num", true], ["Besitzer", null, "text"], ["Ergebnis", null, "text"], [(r.offZiele || []).length ? "Clean-Offs / Offs" : "Clean-Offs", "num", true], ["Soll", "num", true], ["AGs", "num", true],
     ["Erste Clean-Off kommt an", "num", true], ["Erstes AG kommt an", "num", true], ["Off vor AG abge\u00ADschickt", null, "text"], ["Grund", "l", "text"]].concat(zrMehr ? [["Ankunfts\u00ADzeitraum", null, "text"]] : []), zrows);
   ztab.classList.add("ap-ziele");   // Köpfe umbrechen, Grund umbrechen (Dennis 03.12.2026 20:31)
   zsc.append(ztab);
-  zsec.append(el("h3", null, "AG-Ziele"));
+  zsec.append(el("h3", null, (r.offZiele || []).length ? (r.ziele.length ? "AG- und Off-Ziele" : "Off-Ziele") : "AG-Ziele"));
   // Ankunft je Zielspieler (Dennis 03.12.2026 17:06): erste und letzte Ankunft je Besitzer der geadelten Ziele, über der Spanne rot
   const jeBes = new Map();
   r.ziele.filter(z => z.geadelt && z.T).forEach(z => {
@@ -1846,6 +1876,7 @@ function zeigen() {
     const mn = Math.max(1, Math.min(3, parseInt(minI.value, 10) || 1)), mx = Math.max(0, Math.min(20, parseInt(maxI.value, 10) || 0)), pf = pfC.checked;
     minI.value = mn; maxI.value = mx;
     const nurPflicht = mn === +S.cfg.clean_per_target && mx === (S.cfg.clean_max || 0);
+    if (zahlGeaendert && nurPflicht && pf === !!S.cfg.clean_pflicht) { neuRechnen(); return; }   // nur Zahlen je Ziel geändert
     if (nurPflicht && pf === !!S.cfg.clean_pflicht) return;
     if (nurPflicht) { pflichtSetzen(pf); return; }   // gerechnete Variante „weniger Ziele“ gilt dann sofort
     S.cfg.clean_per_target = mn; S.cfg.clean_max = mx; S.cfg.clean_pflicht = pf; S.wahlKnapp = null;
