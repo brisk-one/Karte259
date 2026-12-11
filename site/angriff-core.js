@@ -1301,7 +1301,7 @@ function planKern(input) {
   let ziele = (input.agTargets || []).map(t => Object.assign({}, t, {status: "offen"}));
   const ausgeschlossen = new Map();          // Ziel-ID → Grund
   const offPool = villages.filter(v => v.offHier).length;
-  const knappOffs = offPool < ziele.length * clean;
+  const knappOffs = offPool < ziele.reduce((n, t) => n + (+t.clean >= 1 ? Math.min(10, Math.round(+t.clean)) : clean), 0);
 
   /* ---- Zeitlage (v0.5): Abschick-Intervall eines Befehls, Lage zu den Wunschzeiträumen, Ankerzeit je Angreifer ---- */
   const sendIv = (travelMs, offset, t) => { const a = AZ(t); return [a.from + (offset || 0) - travelMs, a.to + (offset || 0) - travelMs]; };
@@ -1729,6 +1729,8 @@ function planKern(input) {
   // Runde 2: bis zum Richtwert auffüllen, reihum. Richtwert je Ziel: „eigene“ beim Spieler des ersten Trains, sonst die Konfig
   const richtwert = t => {
     const tr = trains.get(t.id), a = tr && tr.length ? att.get(tr[0].v.att) : null;
+    // Zahl je Ziel geht vor (Dennis 11.12.2026 01:13), dann „eigene“ beim Spieler, dann die Konfig
+    if (+t.clean >= 1) return Math.min(10, Math.round(+t.clean));
     return a && a.cleanModus === "eigene" ? Math.max(1, a.cleanN) : clean;
   };
   // Train mit voller Off (Off splitten bei ganzen Trains): die Off kommt mit dem AG an. Variante „weniger Clean-Offs“ (Dennis
@@ -1737,7 +1739,8 @@ function planKern(input) {
   const knappArt = cfg.clean_pflicht ? "weniger_ziele" : cfg.clean_knapp;
   const richtwertEff = t => knappArt === "weniger_offs" && traegtOff(t) ? Math.max(1, richtwert(t) - 1) : richtwert(t);
   const auffuellen = () => {
-    for (let pos = 1; pos < 3; pos++) {
+    const posMax = Math.max(3, ...zielListe.map(richtwert));   // Zahl je Ziel bis 10 (Dennis 11.12.2026 01:13)
+    for (let pos = 1; pos < posMax; pos++) {
       // „lang“ (05.12.2026): je Platz alle Ziele zugleich (Fluss) statt reihum, so bekommt jedes Ziel die Off, deren Laufzeit am
       // besten zu seinen Offs passt (Nachbardörfer), ohne dass ein früher drangenommenes Ziel sie einem anderen wegnimmt; Ziele
       // mit Off im Train bei „weniger_offs“ zuletzt (Aufschlag, wenn die Offs nicht für alle reichen)

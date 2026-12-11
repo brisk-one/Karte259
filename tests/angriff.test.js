@@ -2452,3 +2452,18 @@ test("Fakes am Anfang der Aktion: Dörfer mit langer Laufzeit faken, damit Fakes
   const mitte = fakes[Math.floor((fakes.length - 1) / 2)];
   assert.ok(mitte <= kern[0] + 45 * 60000, "Median " + K.fmtZeit(mitte) + ", erste Off " + K.fmtZeit(kern[0]));
 });
+
+test("Clean-Offs je AG-Ziel einzeln (Dennis 11.12.2026 01:13)", () => {
+  const input = szenario({clean_per_target: 2});
+  input.agTargets[0].clean = 4; input.agTargets[1].clean = 1;
+  const r = K.plan(input);
+  assert.deepEqual(K.pruefePlan(r, input), []);
+  const n = id => r.items.filter(i => i.kind === "clean" && i.t.id === id && !i.zusatz).length;
+  const z = id => r.ziele.find(x => x.id === id);
+  assert.equal(z(input.agTargets[0].id).soll, 4);
+  assert.equal(z(input.agTargets[1].id).soll, 1);
+  assert.equal(z(input.agTargets[2].id).soll, 2, "ohne Zahl: Richtwert aus der Konfig");
+  assert.ok(n(input.agTargets[0].id) >= n(input.agTargets[2].id), "mehr Clean-Offs auf dem Ziel mit 4: " + [0, 1, 2].map(i => n(input.agTargets[i].id)).join("/"));
+  assert.ok(n(input.agTargets[0].id) === 4 || r.warnings.some(w => w.art === "richtwert" && w.ziel === input.agTargets[0].id), "4 oder Hinweis");
+  assert.ok(n(input.agTargets[1].id) <= 1 + 1, "Ziel mit 1");
+});

@@ -931,6 +931,9 @@ function zieleBauen() {
       b.type = "button"; b.addEventListener("click", () => zurKarte("ag:" + i)); je.append(b);
     });
   }
+  // Clean-Offs je AG-Ziel (Dennis 11.12.2026 01:13): leer heißt Richtwert aus den Einstellungen
+  const cleanStd = () => Math.max(1, +S.cfg.clean_per_target || 1);
+  sammelZeile($("ziel-alle"), "Clean-Offs", S.ziele.map(z => z.xy), (ks, v) => { const s0 = new Set(ks); S.ziele.forEach(z => { if (s0.has(z.xy)) z.clean = v; }); }, cleanStd(), 1);
   if (!S.ziele.length) { box.replaceChildren(el("p", "ap-note", "Noch keine AG-Ziele.")); return; }
   const agDorfer = [];
   ANALYSE.forEach((A, i) => { if (A && S.atts[i]) A.dorfer.forEach(d => { if (agZahl(S.atts[i], d) > 0) agDorfer.push(d); }); });
@@ -946,13 +949,18 @@ function zieleBauen() {
     const x = el("button", "tw", "×"); x.type = "button"; x.title = "entfernen";
     x.addEventListener("click", () => { S.ziele.splice(n, 1); geaendert(); });
     const weit = nah != null && nah > W.snob_max_dist;
-    if (!d) return [[koord(z.xy), "num"], ["nicht in den Weltdaten"], [""], ["–", "num", 0], ["–", "num", null], [sel], [x]];
+    const cn = el("input", "ap-n"); cn.type = "number"; cn.min = 1; cn.max = 10; cn.value = z.clean || ""; cn.placeholder = String(cleanStd());
+    cn.title = "Clean-Offs für dieses Ziel; leer: Richtwert aus den Einstellungen (" + cleanStd() + ")";
+    cn.setAttribute("aria-label", "Clean-Offs auf " + koord(z.xy));
+    cn.addEventListener("change", () => { const v = parseInt(cn.value, 10); z.clean = isNaN(v) ? null : Math.max(1, Math.min(10, v)); cn.value = z.clean || ""; geaendert(true); });
+    const cz = [cn, null, z.clean || cleanStd()];
+    if (!d) return [[koord(z.xy), "num"], ["nicht in den Weltdaten"], [""], ["–", "num", 0], ["–", "num", null], cz, [sel], [x]];
     return [[koord(z.xy), "num"], [d.name], [spielerName(d.p)], [nf.format(d.pts), "num", d.pts],
             [nah == null ? "–" : nf1.format(nah), weit ? "num down" : "num", nah, weit ? "außerhalb der AG-Reichweite von " + W.snob_max_dist + " Feldern" : ""],
-            [sel], [x]];
+            cz, [sel], [x]];
   });
   const sc = el("div", "ap-scroll");
-  sc.append(table([["Koord.", "num"], ["Dorf"], ["Besitzer"], ["Punkte", "num", true], ["Nächstes AG-Dorf (Felder)", "num", true], ["Angreifer"], [""]], rows));
+  sc.append(table([["Koord.", "num"], ["Dorf"], ["Besitzer"], ["Punkte", "num", true], ["Nächstes AG-Dorf (Felder)", "num", true], ["Clean-Offs", null, true], ["Angreifer"], [""]], rows));
   tabelleErsetzen(box, sc);
 }
 
@@ -1416,7 +1424,7 @@ function kernInput(cfgExtra) {
   if (attackers.length && S.offZiele.length && !teil("off")) fehler.push("Off-Ziele, aber kein Angreifer nimmt mit Offs teil (Abschnitt 2, „nimmt teil mit“).");
   if (!IDS) fehler.push("Dorf-IDs fehlen (dorf_ids.json), ohne sie gibt es keinen Export.");
   const zielDorf = xy => { const d = dorf(xy); return d ? {id: d.id, x: d.x, y: d.y, owner: d.p, name: d.name} : null; };
-  const agTargets = S.ziele.map(z => Object.assign(zielDorf(z.xy) || {}, {assignee: S.zmodus === "je" ? z.assignee : null})).filter(t => t.id != null);
+  const agTargets = S.ziele.map(z => Object.assign(zielDorf(z.xy) || {}, {assignee: S.zmodus === "je" ? z.assignee : null}, z.clean ? {clean: z.clean} : {})).filter(t => t.id != null);
   const offTargets = S.offZiele.filter(z => dorf(z.xy) && !S.ziele.some(a => a.xy === z.xy))
     .map(z => Object.assign(zielDorf(z.xy), {n: z.n || 1, assignee: z.assignee != null && z.assignee < S.atts.length ? z.assignee : null}));
   // AG- und Off-Ziele bekommen keine Fakes aus den Listen
