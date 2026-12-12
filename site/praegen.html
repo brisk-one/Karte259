@@ -17,13 +17,63 @@
     --chart-grid:rgba(120,200,240,.14); --surface:#0a1622;
     --holz:#c9a27a; --lehm:#d95926; --eisen:#7f8a96; --st-rest:#5f7d92}
 
-  .pr-in{display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:14px}
-  @media (max-width:900px){ .pr-in{grid-template-columns:1fr} }
-  .pr-in textarea{width:100%; min-height:190px; resize:vertical; font:12px/1.4 ui-monospace,Consolas,monospace;
+  /* Eingabe von oben nach unten (Wunsch Dennis 12.12.2026 17:33: kein Leerraum unter den Übersichten, Berechnen
+     auf Knopfdruck): Übersichten nebeneinander, Einstellungen in drei Gruppen, Erweitert, Leiste mit „Berechnen“ */
+  .pr-in{display:grid; gap:14px}
+  .pr-in textarea{width:100%; min-height:130px; resize:vertical; font:12px/1.4 ui-monospace,Consolas,monospace;
     color:var(--ink); background:var(--field); border:1px solid var(--edge); border-radius:var(--radius); padding:6px 8px}
-  .pr-ctl{display:grid; gap:10px; align-content:start}
-  .pr-ctl .lab{font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); font-weight:700;
-    display:block; margin-bottom:3px}
+  .pr-ctl{display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr); gap:14px 26px; align-items:start;
+    padding-top:12px; border-top:1px solid var(--edge-line)}
+  @media (max-width:1200px){ .pr-ctl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .pr-gr-ber{grid-column:1/-1} }
+  @media (max-width:700px){ .pr-ctl{grid-template-columns:minmax(0,1fr)} }
+  .pr-gr{display:grid; gap:8px; align-content:start; justify-items:start; min-width:0}
+  .pr-gr>.pr-modes{justify-self:stretch}
+  .pr-ctl .lab{font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); font-weight:700; display:block}
+  .pr-ctl .lab.pr-lab2{margin-top:6px}
+  .pr-gr>.pr-mnote{margin:-4px 0 0}
+  .pr-paar{display:inline-flex; align-items:center; gap:6px; white-space:nowrap}
+  @media (max-width:560px){ .pr-paar{flex-wrap:wrap; white-space:normal} }
+  #pkg-row{column-gap:16px}
+  #gain-note{flex-basis:100%}
+  #pct-quick button.tw{padding:2px 7px}
+  /* Leiste mit „Berechnen“; .neu: Eingaben seit der letzten Rechnung geändert */
+  .pr-los{display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; padding-top:12px; border-top:1px solid var(--edge-line)}
+  .pr-losinfo{flex:1 1 320px; min-width:0; display:grid; gap:2px}
+  .pr-losinfo .pr-status{margin:0}
+  button.pr-rechnen{font:inherit; font-size:14px; font-weight:700; letter-spacing:.02em; padding:9px 30px; cursor:pointer;
+    color:var(--accent-ink); background:var(--btn-on); border:1px solid var(--accent); border-radius:var(--radius); box-shadow:var(--shine)}
+  button.pr-rechnen:hover:not(:disabled){filter:brightness(1.12)}
+  button.pr-rechnen:disabled{opacity:.4; cursor:not-allowed}
+  button.pr-rechnen:focus-visible{outline:2px solid var(--ink); outline-offset:2px}
+  button.pr-rechnen.neu{box-shadow:var(--shine), 0 0 0 4px var(--accent-soft)}
+  .pr-rhint{margin:0; font-size:12px; font-weight:700; color:var(--st-markt)}
+  .pr-rhint:empty{display:none}
+  .pr-float{position:fixed; left:50%; bottom:14px; transform:translateX(-50%); z-index:60; display:flex; align-items:center; gap:14px;
+    width:max-content; max-width:calc(100vw - 24px); padding:7px 8px 7px 16px; font-size:12.5px; color:var(--ink); background:var(--panel-solid);
+    border:1px solid var(--accent); border-radius:calc(var(--radius) + 3px); box-shadow:0 8px 28px rgba(0,0,0,.45)}
+  .pr-float[hidden]{display:none}
+  .pr-float button.pr-rechnen{flex:none; font-size:13px; padding:6px 18px}
+  @media (max-width:560px){ .pr-float{left:12px; right:12px; width:auto; transform:none} }
+  /* Fenster während der Rechnung: deckt die ganze Seite ab, die Felder sind nicht zu sehen */
+  .pr-lauf{position:fixed; inset:0; z-index:200; display:grid; place-items:center; padding:16px; background:var(--bg);
+    background:color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px)}
+  .pr-lauf[hidden]{display:none}
+  .pr-lauf .box{width:min(400px,100%); display:grid; gap:12px; padding:18px 20px 14px; color:var(--ink); background:var(--panel-solid);
+    border:1px solid var(--edge); border-radius:calc(var(--radius) + 3px); box-shadow:0 18px 50px rgba(0,0,0,.5)}
+  .pr-lauf h3{margin:0; display:flex; align-items:center; gap:10px; font-size:16px; color:var(--ink)}
+  .pr-dreh{flex:none; width:18px; height:18px; box-sizing:border-box; border-radius:50%; border:2.5px solid var(--edge-line);
+    border-top-color:var(--accent); animation:pr-dreh .8s linear infinite}
+  @keyframes pr-dreh{to{transform:rotate(1turn)}}
+  @media (prefers-reduced-motion:reduce){ .pr-dreh{animation:none} }
+  .pr-lschritte{margin:0; padding-left:20px; display:grid; gap:4px; font-size:12.5px; color:var(--muted)}
+  .pr-lschritte li[hidden]{display:none}
+  .pr-lschritte li.an{color:var(--ink); font-weight:700}
+  .pr-lschritte li.ok{color:var(--ink-2)}
+  .pr-lschritte li.ok::after{content:" ✓"; color:var(--good); font-weight:700}
+  .pr-lschritte .n{font-weight:400; color:var(--ink-2)}
+  .pr-lauf .pr-sbalken{max-width:none; margin:0}
+  .pr-lauf .pr-sbalken[hidden]{display:none}
+  .pr-lauf .fuss{display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:24px}
   .pr-row{display:flex; flex-wrap:wrap; gap:6px; align-items:center}
   /* Zwei Berechnungsarten nebeneinander, nur eine aktiv (Dennis 29.10.2026); die andere blass, Klick darauf
      schaltet um */
@@ -403,6 +453,8 @@
       <span class="hint">Im Spiel Übersichten › Gebäude und › Produktion öffnen, Strg+A, kopieren, hier einfügen. Die Eingaben bleiben nur in diesem Browser, auch nach dem Neuladen; „Eingaben löschen“ entfernt sie. „Stand herunterladen“ speichert alle Eingaben als Datei auf deinem Gerät, „Stand laden“ holt sie zurück.</span>
       <span class="right"><button class="tw" type="button" id="example">Beispiel laden</button> <button class="tw" type="button" id="stand-speichern">Stand herunterladen</button> <button class="tw" type="button" id="stand-laden">Stand laden</button><input type="file" id="stand-datei" accept=".json,application/json" hidden> <button class="tw" type="button" id="vergessen">Eingaben löschen</button></span>
     </h2>
+    <!-- Aufbau von oben nach unten (Wunsch Dennis 12.12.2026 17:33): Übersichten, Einstellungen in drei Gruppen,
+         Erweitert, dann der Knopf „Berechnen“. Eingaben rechnen nicht mehr sofort, erst auf Knopfdruck. -->
     <div class="body pr-in">
       <div class="pr-ins">
         <label><span class="lab">Gebäude (nötig)</span>
@@ -416,19 +468,19 @@
         </label>
       </div>
       <div class="pr-ctl">
-        <div>
+        <div class="pr-gr pr-gr-ber">
           <span class="lab">Berechnung</span>
-          <div class="pr-row" id="pkg-row" style="margin-bottom:6px">
-            <label class="pick"><span>Paketgröße</span><input type="number" id="pkgsize" min="1" max="100" step="1" value="30" aria-label="Größe eines Pakets in Prozent des Speichers"></label>
-            <span>% des Speichers</span>
-            <label class="pick" style="margin-left:8px"><span>Überlauf höchstens</span><input type="number" id="maxov" min="0" max="100" step="0.1" value="1" aria-label="Überlauf höchstens in Prozent der Paket-Rohstoffe"></label>
-            <span>%</span>
+          <div class="pr-row" id="pkg-row">
+            <span class="pr-paar"><label class="pick"><span>Paketgröße</span><input type="number" id="pkgsize" min="1" max="100" step="1" value="30" aria-label="Größe eines Pakets in Prozent des Speichers"></label>
+              <span>% des Speichers</span></span>
+            <span class="pr-paar"><label class="pick"><span>Überlauf höchstens</span><input type="number" id="maxov" min="0" max="100" step="0.1" value="1" aria-label="Überlauf höchstens in Prozent der Paket-Rohstoffe"></label>
+              <span>%</span></span>
           </div>
           <div class="pr-modes nur-fd" role="radiogroup" aria-label="Berechnung">
             <div class="pr-mode" id="mode-pct">
               <label class="pr-mhead"><input type="radio" name="mode" value="pct" checked> 1 · Rohstoffprozentpunkte vorgeben</label>
               <div class="pr-row">
-                <input type="number" id="pkgpct" min="0" max="2000" step="10" value="300" aria-label="Rohstoffpakete in Prozent der Speicherkapazität"> <span>% der Speicherkapazität</span>
+                <span class="pr-paar"><input type="number" id="pkgpct" min="0" max="2000" step="10" value="300" aria-label="Rohstoffpakete in Prozent der Speicherkapazität"> <span>% der Speicherkapazität</span></span>
               </div>
               <div class="pr-row" id="pct-quick" role="group" aria-label="Schnellwahl Prozentpunkte"></div>
               <p class="pr-mnote" id="pct-n"></p>
@@ -448,52 +500,50 @@
             </div>
           </div>
           <!-- Schwelle für einen weiteren Flaggendoppler, gilt in beiden Berechnungsarten (10.14, Wunsch Dennis 07.11.2026) -->
-          <div class="pr-row pr-gain" id="gain-row" style="margin-top:8px">
-            <label class="pick"><span>Weiterer Flaggendoppler ab</span><input type="number" id="gain" min="0" max="500" step="1" value="6"
+          <div class="pr-row pr-gain" id="gain-row">
+            <span class="pr-paar"><label class="pick"><span>Weiterer Flaggendoppler ab</span><input type="number" id="gain" min="0" max="500" step="1" value="6"
               aria-label="Weiterer Flaggendoppler ab so viel Prozent mehr Münzen" aria-describedby="gain-note"></label>
-            <span>% mehr Münzen</span>
+              <span>% mehr Münzen</span></span>
             <span class="pr-mnote" id="gain-note"></span>
           </div>
         </div>
-        <div class="pr-row" id="flag-row">
-          <label class="pick"><span>Münzkosten-Flagge</span><select id="flag" aria-label="Stufe der Münzkosten-Flagge"></select></label>
-          <span id="flag-extra" class="pr-flaggen"></span>
-          <button class="tw" type="button" id="flag-add">weitere Flagge</button>
-          <input type="hidden" id="flaggen" value="">
-          <span class="pr-mnote" id="flag-note"></span>
-        </div>
-        <div class="pr-row">
-          <label class="pick"><span>Rohstoffe anfordern</span><select id="interval" aria-label="Klickfrequenz"></select></label>
-        </div>
-        <!-- Handelsrouten immer einrechnen, auch in der Suche (Wunsch Dennis 20.11.2026 18:08 und 18:34) -->
-        <label class="pr-check" style="display:flex"><input type="checkbox" id="routen-ein" checked> Handelsrouten aus dem Account-Manager einrechnen (auch bei der Wahl der Prägedörfer)</label>
-        <div class="pr-row">
-          <label class="pick"><span>Marktplatz mindestens</span><select id="minmarket" aria-label="Mindeststufe Marktplatz für alle Dörfer"></select></label>
-        </div>
-        <div class="pr-row">
-          <label class="pr-check"><input type="checkbox" id="bonus" checked> Händlerbonus (+50 % Tragkraft und Tempo)</label>
-        </div>
-        <div class="pr-row">
-          <label class="pick"><span>Speicher mindestens</span><select id="minstorage" aria-label="Mindeststufe Speicher für alle Dörfer"></select></label>
-        </div>
-        <div class="pr-row">
-          <label class="pick"><span>Erlass des Adels</span><select id="decree" aria-label="Erlass des Adels">
-            <option value="0">kein</option><option value="1">1× (−10 % für 24 h)</option><option value="2">2× (−10 % für 48 h)</option></select></label>
-        </div>
-        <div class="pr-row">
-          <label class="pr-check"><input type="checkbox" id="ignoreratio"> Rohstoffverhältnis ignorieren (Händler schicken, was im Dorf liegt)</label>
-        </div>
-        <div class="pr-row">
+        <div class="pr-gr">
+          <span class="lab">Prägedörfer</span>
+          <div class="pr-row" id="flag-row">
+            <label class="pick"><span>Münzkosten-Flagge</span><select id="flag" aria-label="Stufe der Münzkosten-Flagge"></select></label>
+            <span id="flag-extra" class="pr-flaggen"></span>
+            <button class="tw" type="button" id="flag-add">weitere Flagge</button>
+            <input type="hidden" id="flaggen" value="">
+            <span class="pr-mnote" id="flag-note"></span>
+          </div>
+          <div class="pr-row">
+            <label class="pick"><span>Erlass des Adels</span><select id="decree" aria-label="Erlass des Adels">
+              <option value="0">kein</option><option value="1">1× (−10 % für 24 h)</option><option value="2">2× (−10 % für 48 h)</option></select></label>
+          </div>
           <!-- 10.15, Dennis 1a am 07.11.2026 -->
           <label class="pr-check"><input type="checkbox" id="mintlocal"> Überlauf in Lieferdörfern mit Adelshof dort prägen (Grundpreis)</label>
-        </div>
-        <div>
-          <span class="lab">Adelsgeschlechter</span>
+          <span class="lab pr-lab2">Adelsgeschlechter</span>
           <div class="pr-row">
             <label class="pick"><span>Münzen im Vorrat</span><input type="number" id="coinstock" min="0" max="100000" step="1" value="0" aria-label="Münzen im Vorrat"></label>
             <label class="pick"><span>nächstes kostet</span><input type="number" id="coinnext" min="1" max="10000" step="1" placeholder="Münzen" aria-label="Münzen für das nächste Adelsgeschlecht"></label>
           </div>
-          <p class="pr-mnote" style="margin-top:4px">Beides im Adelshof ablesen. Jedes weitere Adelsgeschlecht kostet eine Münze mehr als das vorige.</p>
+          <p class="pr-mnote">Beides im Adelshof ablesen. Jedes weitere Adelsgeschlecht kostet eine Münze mehr als das vorige.</p>
+        </div>
+        <div class="pr-gr">
+          <span class="lab">Händler und Lieferdörfer</span>
+          <div class="pr-row">
+            <label class="pick"><span>Rohstoffe anfordern</span><select id="interval" aria-label="Klickfrequenz"></select></label>
+          </div>
+          <!-- Handelsrouten immer einrechnen, auch in der Suche (Wunsch Dennis 20.11.2026 18:08 und 18:34) -->
+          <label class="pr-check"><input type="checkbox" id="routen-ein" checked> Handelsrouten aus dem Account-Manager einrechnen (auch bei der Wahl der Prägedörfer)</label>
+          <label class="pr-check"><input type="checkbox" id="bonus" checked> Händlerbonus (+50 % Tragkraft und Tempo)</label>
+          <div class="pr-row">
+            <label class="pick"><span>Marktplatz mindestens</span><select id="minmarket" aria-label="Mindeststufe Marktplatz für alle Dörfer"></select></label>
+          </div>
+          <div class="pr-row">
+            <label class="pick"><span>Speicher mindestens</span><select id="minstorage" aria-label="Mindeststufe Speicher für alle Dörfer"></select></label>
+          </div>
+          <label class="pr-check"><input type="checkbox" id="ignoreratio"> Rohstoffverhältnis ignorieren (Händler schicken, was im Dorf liegt)</label>
         </div>
       </div>
       <details class="pr-adv">
@@ -531,7 +581,13 @@
             <span class="note">für „automatisch: optimal“; Höchstwert = Paketgröße × Summe der Speicher in Münzen zum Flaggenpreis</span></label>
         </div>
       </details>
-      <p class="pr-status" id="status" aria-live="polite">Noch keine Übersicht eingefügt.</p>
+      <div class="pr-los" id="los-leiste">
+        <button type="button" class="pr-rechnen nur-fd" id="rechnen" aria-describedby="rechnen-hint">Berechnen</button>
+        <div class="pr-losinfo">
+          <p class="pr-status" id="status" aria-live="polite">Noch keine Übersicht eingefügt.</p>
+          <p class="pr-rhint nur-fd" id="rechnen-hint" aria-live="polite"></p>
+        </div>
+      </div>
       <ul class="pr-problems" id="problems" hidden></ul>
     </div>
   </section>
@@ -655,7 +711,7 @@
         <!-- Klickabstand wie oben, hier noch einmal zum Ändern (Wunsch Dennis 17.11.2026 01:52) -->
         <div class="pr-row pr-cmpopt" id="cmp-opt">
           <label class="pick"><span>Rohstoffe anfordern</span><select id="cmp-iv" aria-label="Klickfrequenz, dieselbe wie oben"></select></label>
-          <span class="pr-mnote">gleiche Einstellung wie oben, rechnet neu</span>
+          <span class="pr-mnote">gleiche Einstellung wie oben, gilt nach „Berechnen“</span>
           <span class="pr-mnote" id="cmp-routen-hint">mit Handelsrouten (oben eingestellt): so viele Routen und derselbe Abstand wie unter „Handelsrouten im Account-Manager“</span>
         </div>
         <div class="pr-fest" id="cmp-fest" hidden></div>
@@ -736,6 +792,25 @@
     Quelltext auf <a href="https://github.com/brisk-one/Karte259">GitHub</a>.</footer>
 </main>
 
+<!-- Rechnen auf Knopfdruck (Wunsch Dennis 12.12.2026 17:33): Knopf unten am Bildschirm, wenn sich etwas geändert hat
+     und „Berechnen“ oben nicht zu sehen ist; Fenster über der ganzen Seite, solange gerechnet wird -->
+<div class="pr-float" id="rechnen-float" hidden>
+  <span>Eingaben geändert, die Ergebnisse gelten noch für die vorigen Eingaben.</span>
+  <button type="button" class="pr-rechnen" id="rechnen-2">Berechnen</button>
+</div>
+<div class="pr-lauf" id="lauf" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="lauf-titel" aria-describedby="lauf-schritte">
+    <h3 id="lauf-titel"><span class="pr-dreh" aria-hidden="true"></span>Wird berechnet …</h3>
+    <ul class="pr-lschritte" id="lauf-schritte" aria-live="polite">
+      <li>Prägedörfer und Zeitplan</li>
+      <li>Klickabstände <span class="n"></span></li>
+      <li>Vergleich mit Handelsrouten <span class="n"></span></li>
+      <li hidden>Gewählte Aufstellung</li>
+    </ul>
+    <div class="pr-sbalken" id="lauf-balken" hidden><i></i></div>
+    <div class="fuss"><span class="pr-mnote" id="lauf-zeit"></span><button type="button" class="tw" id="lauf-stop">Abbrechen</button></div>
+  </div>
+</div>
 <script src="app.js"></script>
 <script src="praegen-core.js"></script>
 <script>
@@ -820,7 +895,7 @@ function flaggenAufbauen() {
 function flaggenSetzen(a) {
   $("flaggen").value = a.join(",");
   flaggenAufbauen();
-  schedule(); merkenSpaeter();
+  geaendert(); merkenSpaeter();
 }
 /* Produktionsbonus (Wunsch Dennis 20.11.2026 18:09, 12.1b): Liste im versteckten Feld #pboni als JSON
    [{pct, res, h}], jede Zeile bearbeitbar; Vorlagen aus der Auswahl. */
@@ -833,7 +908,7 @@ function boniLesen() {
 function boniSetzen(a, neuRechnen) {
   $("pboni").value = a.length ? JSON.stringify(a) : "";
   boniAufbauen();
-  if (neuRechnen) { schedule(); merkenSpaeter(); }
+  if (neuRechnen) { geaendert(); merkenSpaeter(); }
 }
 function boniAufbauen() {
   const box = $("pboni-liste");
@@ -848,7 +923,7 @@ function boniAufbauen() {
     const h = document.createElement("input"); h.type = "number"; h.min = "1"; h.max = "720"; h.step = "1"; h.value = b.h;
     h.setAttribute("aria-label", "Bonus " + (q + 1) + ": Dauer in Stunden");
     const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Bonus " + (q + 1) + " entfernen");
-    const neu = () => { const a = boniLesen(); a[q] = {pct: +pct.value || 0, res: res.value, h: +h.value || 0}; $("pboni").value = JSON.stringify(a); schedule(); merkenSpaeter(); };
+    const neu = () => { const a = boniLesen(); a[q] = {pct: +pct.value || 0, res: res.value, h: +h.value || 0}; $("pboni").value = JSON.stringify(a); geaendert(); merkenSpaeter(); };
     pct.addEventListener("input", neu); h.addEventListener("input", neu); res.addEventListener("change", neu);
     x.addEventListener("click", () => { const a = boniLesen(); a.splice(q, 1); boniSetzen(a, true); });
     z.append(el("span", null, "+"), pct, el("span", null, "% auf"), res, el("span", null, "für"), h, el("span", null, "h"), x);
@@ -920,7 +995,7 @@ function setMode(m) {
     box.title = on ? "" : "Klicken, um diese Berechnung zu verwenden";
   });
   gainZustand();
-  schedule();
+  geaendert();
 }
 ["mode-pct", "mode-max"].forEach(id => $(id).addEventListener("click", e => {
   const m = id === "mode-pct" ? "pct" : "max";
@@ -928,12 +1003,181 @@ function setMode(m) {
 }));
 [100, 200, 300, 500, 1000].forEach(v => {
   const b = el("button", "tw small", v + " %"); b.type = "button";
-  b.addEventListener("click", () => { $("pkgpct").value = v; pctPakete(); if (MODE !== "pct") setMode("pct"); else schedule(); });
+  b.addEventListener("click", () => { $("pkgpct").value = v; pctPakete(); if (MODE !== "pct") setMode("pct"); else geaendert(); });
   $("pct-quick").appendChild(b);
 });
 
-let timer = null;
-function schedule() { clearTimeout(timer); timer = setTimeout(run, 250); }
+/* ---------- Berechnen auf Knopfdruck (Wunsch Dennis 12.12.2026 17:33) ----------
+   Eingaben rechnen nicht mehr sofort, sie merken nur, dass sich etwas geändert hat. Gerechnet wird mit „Berechnen“
+   (oder Enter in einem Feld oben); sofort nur bei Klicks, die nur dafür da sind: Öffnen mit gemerkten Eingaben,
+   „Beispiel laden“, „Stand laden“, ein Prägedorf nehmen oder festlegen. Während der Rechnung deckt ein Fenster die
+   Seite ab. Hauptrechnung und Klickfrequenz-Leiter laufen in Workern, die Seite friert nicht mehr ein.
+   var statt let: Funktionen unten laufen schon beim Aufbau der Seite (setMode beim Laden). */
+var GEAENDERT = false, LAUF = null, LOS_SICHTBAR = true, VT = null;
+function geaendert() { GEAENDERT = true; knopfZustand(); }
+function knopfZustand() {
+  const da = $("paste").value.trim() !== "", b = $("rechnen");
+  b.disabled = !da || !!LAUF;
+  b.classList.toggle("neu", da && (GEAENDERT || !RESULT));
+  $("rechnen-hint").textContent = !da ? "" : !RESULT ? "Noch nicht berechnet." : GEAENDERT ? "Eingaben geändert: die Ergebnisse unten gelten noch für die vorigen Eingaben." : "";
+  floatZustand();
+}
+// Knopf unten am Bildschirm, wenn die Leiste mit „Berechnen“ nicht zu sehen ist und sich etwas geändert hat
+function floatZustand() {
+  $("rechnen-float").hidden = !(!LAUF && !LOS_SICHTBAR && GEAENDERT && RESULT && $("paste").value.trim() !== "" && !document.body.classList.contains("pr-tab-sitz"));
+}
+// Übersicht eingefügt: gleich zeigen, wie viele Dörfer erkannt sind (leicht, ohne Rechnung)
+function vorschau() {
+  clearTimeout(VT);
+  VT = setTimeout(() => {
+    if (LAUF) return;
+    const st = $("status"), t = $("paste").value.trim();
+    st.classList.remove("err");
+    if (!t) { st.textContent = "Noch keine Übersicht eingefügt."; return; }
+    const p = K.parseOverview($("paste").value);
+    if (!p.villages.length) { st.textContent = "Keine Dorfzeile erkannt. Erwartet wird die Ansicht Übersichten › Gebäude, komplett markiert und kopiert."; st.classList.add("err"); return; }
+    st.textContent = p.villages.length + " Dörfer erkannt, " + p.villages.filter(v => v.b.snob >= 1).length + " mit Adelshof.";
+  }, 300);
+}
+function ergebnisWeg() { ["p-rec", "p-vorab", "p-routen", "p-umwege", "p-fremd", "p-more"].forEach(id => $(id).hidden = true); RESULT = null; }
+// erst das Fenster zeichnen lassen, dann rechnen (im Hintergrund-Tab ohne Bildaufbau nach kurzer Zeit)
+function nachBild(fn) { let los = false; const go = () => { if (!los) { los = true; fn(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 150); }
+function berechnen() {
+  if (!$("paste").value.trim()) { knopfZustand(); return; }
+  laufStart();
+  nachBild(run);
+}
+$("rechnen").addEventListener("click", berechnen);
+$("rechnen-2").addEventListener("click", () => { berechnen(); });
+// Enter in einem Feld oben rechnet (nicht in den Übersichten, dort ist Enter ein Zeilenumbruch)
+document.querySelector("section[aria-labelledby=h-in]").addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.isComposing || document.body.classList.contains("pr-tab-sitz")) return;
+  const t = e.target;
+  if (t.tagName !== "SELECT" && !(t.tagName === "INPUT" && /^(number|text)$/.test(t.type))) return;
+  e.preventDefault();
+  if (!$("rechnen").disabled) berechnen();
+});
+if ("IntersectionObserver" in window) new IntersectionObserver(es => { LOS_SICHTBAR = es[es.length - 1].isIntersecting; floatZustand(); }).observe($("los-leiste"));
+
+/* Fenster während der Rechnung: erst die Hauptrechnung, danach nebeneinander Klickabstände, Vergleich mit
+   Handelsrouten und, wenn eine andere Aufstellung gewählt ist, deren Nachrechnung; dazu Zeit und Abbrechen */
+var GEZEIGT = 0;                       // Kennung der Rechnung, deren Ergebnis zuletzt aufgebaut wurde
+function laufStart() {
+  leiterStop();
+  if (LAUF) clearInterval(LAUF.uhr);
+  LAUF = {t0: Date.now(), phase: "haupt", fokus: LAUF ? LAUF.fokus : document.activeElement};
+  $("lauf").hidden = false;
+  document.querySelector("main").inert = true; $("appbar").inert = true;
+  laufZeigen();
+  LAUF.uhr = setInterval(laufZeigen, 500);
+  $("lauf-stop").focus({preventScroll: true});
+  knopfZustand();
+}
+function laufTeile() {
+  const haupt = LAUF.phase === "haupt";
+  const lt = LEITER && LEITER.token === RUN ? LEITER : null;
+  const leiter = haupt ? {z: ""} : !lt || lt.out ? {z: "ok"} : {z: "an", n: lt.fertig + " von " + lt.N, f: lt.fertig / lt.N};
+  const vgOffen = !!VGLR && !VGLR.res && String(VGLR.key).indexOf(RUN + "|") === 0;
+  const vergleich = !$("routen-ein").checked ? {z: "weg"} : haupt || GEZEIGT !== RUN ? {z: ""} : vgOffen ? {z: "an", n: Math.round((VGLR.fort || 0) * 100) + " %", f: VGLR.fort || 0} : {z: "ok"};
+  if (KLAEUFT) LAUF.nach = true;
+  const nach = !LAUF.nach ? {z: "weg"} : KLAEUFT ? {z: "an"} : {z: "ok"};
+  return [{z: haupt ? "an" : "ok"}, leiter, vergleich, nach];
+}
+function laufZeigen() {
+  if (!LAUF) return;
+  const teile = laufTeile();
+  $("lauf-schritte").querySelectorAll("li").forEach((li, q) => {
+    const t = teile[q];
+    li.hidden = t.z === "weg";
+    li.className = t.z === "weg" ? "" : t.z;
+    const n = li.querySelector(".n");
+    if (n) n.textContent = t.n || "";
+  });
+  // Balken: Anteil der laufenden Teile nach der Hauptrechnung
+  const laufend = teile.slice(1).filter(t => t.f != null), bal = $("lauf-balken");
+  bal.hidden = !laufend.length;
+  if (laufend.length) bal.firstChild.style.width = (laufend.reduce((a, t) => a + t.f, 0) / laufend.length * 100).toFixed(1) + "%";
+  const sek = Math.floor((Date.now() - LAUF.t0) / 1000);
+  $("lauf-zeit").textContent = sek < 2 ? "" : "läuft seit " + (sek < 60 ? sek + " s" : Math.floor(sek / 60) + ":" + String(sek % 60).padStart(2, "0") + " min");
+  // Nach der Hauptrechnung steht das Ergebnis; Schließen lässt den Rest im Hintergrund weiterrechnen
+  $("lauf-stop").textContent = LAUF.phase === "haupt" ? "Abbrechen" : "Schließen";
+}
+function laufEnde() {
+  if (!LAUF) return;
+  clearInterval(LAUF.uhr);
+  const f = LAUF.fokus;
+  LAUF = null;
+  $("lauf").hidden = true;
+  document.querySelector("main").inert = false; $("appbar").inert = false;
+  knopfZustand();
+  if (f && f.isConnected && f !== document.body && !f.closest("[hidden]")) f.focus({preventScroll: true});
+}
+// nach der Hauptrechnung: offen bleibt das Fenster, bis Ergebnis, Leiter, Vergleich mit Routen und eine gewählte
+// Aufstellung fertig sind
+function laufPruefen() {
+  if (!LAUF || LAUF.phase !== "rest") return;
+  laufZeigen();
+  if (GEZEIGT !== RUN || laufTeile().some(t => t.z === "an")) return;
+  laufEnde();
+}
+function laufAbbrechen() {
+  if (!LAUF) return;
+  if (LAUF.phase !== "haupt") { laufEnde(); return; }
+  RUN++;                                                   // späte Antworten verwerfen
+  if (WORKER) { WORKER.terminate(); WORKER = null; WBUSY = false; }
+  leiterStop();
+  const st = $("status");
+  st.textContent = st.textContent.replace(/ · rechnet …$/, "") + " · abgebrochen";
+  ["p-rec", "p-vorab", "p-routen", "p-more"].forEach(id => $(id).classList.remove("pr-busy"));
+  GEAENDERT = true;
+  laufEnde();
+}
+$("lauf-stop").addEventListener("click", laufAbbrechen);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && LAUF) { e.preventDefault(); laufAbbrechen(); } });
+
+/* Klickfrequenz-Leiter (5 min bis 6 h) in Workern, auf bis zu vier verteilt; lief bis 12.12.2026 Schritt für Schritt
+   auf der Seite und ließ sie einfrieren. Ohne Worker (Datei lokal geöffnet) rechnet die Seite selbst. */
+var LWORKERS = [], LEITER = null;    // LEITER: {token, fertig, N, out}, out erst wenn alle Stufen fertig sind
+function leiterStop() { LWORKERS.forEach(w => w.terminate()); LWORKERS = []; }
+function leiterRechnen(token, villages, R, done) {
+  const kMax = R.fest ? R.fest.col - 1 : R.configs.length, N = K.LADDER.length, out = new Array(N);
+  let fertig = 0, kaputt = false;
+  LEITER = {token, fertig: 0, N, out: null};
+  const melde = () => { if (LEITER.token === token) LEITER.fertig = fertig; if (LAUF && token === RUN) laufZeigen(); };
+  const ende = () => { LEITER.out = out; done(out); };
+  const direkt = () => {
+    fertig = 0; melde();
+    const step = () => {
+      if (token !== RUN) return;
+      out[fertig] = K.ladderStep(villages, R.P, K.LADDER[fertig], kMax);
+      fertig++; melde();
+      if (fertig < N) setTimeout(step, 0); else ende();
+    };
+    setTimeout(step, 0);
+  };
+  leiterStop();
+  melde();
+  if (typeof Worker === "undefined" || !CORE_URL) return void direkt();
+  const nW = Math.max(1, Math.min(4, N, (navigator.hardwareConcurrency || 2) - 1));
+  try { for (let i = 0; i < nW; i++) LWORKERS.push(new Worker("praegen-worker.js")); } catch (e) { leiterStop(); return void direkt(); }
+  const weg = () => { if (kaputt) return; kaputt = true; leiterStop(); direkt(); };
+  LWORKERS.forEach((w, i) => {
+    const teil = [];
+    for (let q = i; q < N; q += nW) teil.push([q, K.LADDER[q]]);
+    w.onmessage = e => {
+      const m = e.data;
+      if (kaputt || m.token !== token || token !== RUN) return;
+      if (m.error) { console.error(m.error); weg(); return; }
+      if (m.leiterSchritt) {
+        out[m.leiterSchritt.q] = m.leiterSchritt.s;
+        fertig++; melde();
+        if (fertig === N) { leiterStop(); ende(); }
+      }
+    };
+    w.onerror = ev => { ev.preventDefault(); weg(); };
+    w.postMessage({core: CORE_URL, token, leiter: teil, villages, P: R.P, kMax});
+  });
+}
 const nfG = new Intl.NumberFormat("de-DE", {maximumFractionDigits: 2});   // Überlaufgrenze ohne überflüssige Nullen
 /* Berechnung 1: ganze Pakete aus Prozentpunkten und Paketgröße, live unter dem Feld */
 function pctPakete() {
@@ -943,8 +1187,9 @@ function pctPakete() {
     + (Math.abs(n * size - pct) > 1e-9 ? " (" + nf.format(n * size) + " % statt " + nf.format(pct) + " %)" : "");
 }
 ["pkgpct", "pkgsize"].forEach(id => $(id).addEventListener("input", pctPakete));
-["paste", "maxov", "pkgpct", "pkgsize", "start", "mpf", "pfac", "gain", "thr"].forEach(id => $(id).addEventListener("input", schedule));
-["flag", "interval", "minmarket", "minstorage", "pkgcount", "fdcount", "bonus", "decree", "ignoreratio", "mintlocal", "prod", "routen-ein"].forEach(id => $(id).addEventListener("change", schedule));
+["paste", "maxov", "pkgpct", "pkgsize", "start", "mpf", "pfac", "gain", "thr"].forEach(id => $(id).addEventListener("input", geaendert));
+["flag", "interval", "minmarket", "minstorage", "pkgcount", "fdcount", "bonus", "decree", "ignoreratio", "mintlocal", "prod", "routen-ein"].forEach(id => $(id).addEventListener("change", geaendert));
+$("paste").addEventListener("input", vorschau);
 /* Schwelle gilt nicht, wenn die Zahl der Flaggendoppler vorgegeben ist (nur bei „maximieren“) */
 function gainZustand() {
   const aus = MODE === "max" && +$("fdcount").value > 0;
@@ -958,8 +1203,8 @@ $("vorab-kurs").addEventListener("input", () => { if (RESULT) renderVorab(); });
 $("routen-max").addEventListener("change", () => { if (RESULT) renderRouten(); });       // 10.18: nur Anzeige, keine neue Rechnung
 $("routen-abstand").addEventListener("input", () => { if (RESULT) renderRouten(); });    // fester Abstand (Wunsch Dennis 11.11.2026 19:14)
 // 2a (12.11.2026): der Lagerstand ist Startbestand je Dorf, also neu rechnen
-$("lager").addEventListener("input", () => { LAGER = K.parseLager($("lager").value); lagerStatus(); schedule(); });
-$("reset-off").addEventListener("click", () => { OFF.clear(); schedule(); merkenSpaeter(); });
+$("lager").addEventListener("input", () => { LAGER = K.parseLager($("lager").value); lagerStatus(); geaendert(); });
+$("reset-off").addEventListener("click", () => { OFF.clear(); geaendert(); merkenSpaeter(); });
 
 /* ---------- Eingaben merken (Dennis 3a, 12.11.2026) ----------
    Übersichten, Einstellungen, Berechnung und ausgeschlossene Dörfer bleiben in diesem Browser (localStorage), auch nach
@@ -1019,6 +1264,9 @@ function eingabenLoeschen() {
   setMode("pct");
   pctPakete();
   gainZustand();
+  ergebnisWeg(); GEAENDERT = false;
+  $("status").textContent = "Noch keine Übersicht eingefügt."; $("status").classList.remove("err"); $("problems").hidden = true;
+  knopfZustand();
   clearTimeout(merkTimer);
   try { localStorage.removeItem(MERK); } catch (e) { /* nichts gespeichert */ }
 }
@@ -1061,6 +1309,7 @@ $("stand-datei").addEventListener("change", async () => {
   merken();
   const wann = d.gespeichert ? new Date(d.gespeichert) : null;
   LADE_HINWEIS = "Stand " + (wann && !isNaN(wann) ? "vom " + wann.toLocaleString("de-DE", {dateStyle: "short", timeStyle: "short"}) + " " : "") + "geladen.";
+  berechnen();
 });
 document.querySelector("main").addEventListener("input", merkenSpaeter);
 document.querySelector("main").addEventListener("change", merkenSpaeter);
@@ -1126,7 +1375,7 @@ $("example").addEventListener("click", () => {
     .forEach(([dx, dy], i) => add(395 + dx, 440 + dy, i % 3 === 0 ? 1 : 0, 20 - (i % 3) * 2, 27));
   $("paste").value = lines.join("\n");
   $("pkgcount").value = "0";
-  schedule();
+  berechnen();
 });
 
 /* ---------- Rechnen ---------- */
@@ -1142,8 +1391,7 @@ function run() {
   if (!parsed.villages.length) {
     st.textContent = $("paste").value.trim() ? "Keine Dorfzeile erkannt. Erwartet wird die Ansicht Übersichten › Gebäude, komplett markiert und kopiert." : "Noch keine Übersicht eingefügt.";
     if ($("paste").value.trim()) st.classList.add("err");
-    ["p-rec", "p-vorab", "p-routen", "p-umwege", "p-fremd", "p-more"].forEach(id => $(id).hidden = true);
-    RESULT = null;
+    ergebnisWeg(); GEAENDERT = false; laufEnde();
     return;
   }
   // 2a (12.11.2026): Lagerstand aus Übersichten › Produktion als Startbestand je Dorf
@@ -1153,6 +1401,7 @@ function run() {
   const villages = parsed.villages.filter(v => !OFF.has(v.x + "|" + v.y)).map(mitLager);
   const nLager = villages.filter(v => v.lager).length;
   const inp = inputs();
+  GEAENDERT = false;                                           // diese Eingaben werden jetzt gerechnet
   const auto = K.prodFactorFrom(parsed.villages, parsed.prodSum, WORLD.speed);
   if (inp.prodFactor == null) inp.prodFactor = auto || 1;
   const P = K.params(inp, WORLD);
@@ -1164,7 +1413,7 @@ function run() {
        + ($("pfac").value ? " (eigene Angabe)" : auto ? " (aus der Σ-Zeile geeicht)" : " (nur Minenstufen)")
        + (inp.boni.length ? " · Bonus " + inp.boni.map(b => "+" + b.pct + " % " + BONI_RES.find(r => r[0] === b.res)[1] + " " + b.h + " h").join(", ") : "") : " · ohne Produktion");
   if (LADE_HINWEIS) { st.textContent = LADE_HINWEIS + " " + st.textContent; LADE_HINWEIS = ""; }
-  if (!villages.length) { ["p-rec", "p-vorab", "p-routen", "p-umwege", "p-fremd", "p-more"].forEach(id => $(id).hidden = true); RESULT = null; return; }
+  if (!villages.length) { ergebnisWeg(); laufEnde(); return; }
 
   const passive = parsed.villages.filter(v => OFF.has(v.x + "|" + v.y));
   const base = st.textContent;
@@ -1176,7 +1425,17 @@ function run() {
     R.Pin = P; R.passive = passive;               // für das Nachrechnen einer gewählten Aufstellung (10.12)
     st.textContent = base;
     ["p-rec", "p-vorab", "p-routen", "p-more"].forEach(id => $(id).classList.remove("pr-busy"));
-    show(token, R, villages, parsed);
+    // 12.12.2026: Leiter in Workern starten, dann das Ergebnis aufbauen (das startet den Vergleich mit Routen);
+    // beides rechnet nebeneinander, das Fenster bleibt bis alles fertig ist
+    if (LAUF) { LAUF.phase = "rest"; laufZeigen(); }
+    if (R.configs && R.configs.length) leiterRechnen(token, villages, R, out => {
+      if (token !== RUN || RESULT !== R) { laufPruefen(); return; }       // show() übernimmt die Leiter dann selbst
+      STEPS = out;
+      $("freq-hint").textContent = freqHinweis();
+      renderFreq(); renderRecommendation(); renderCompare();
+      laufPruefen();
+    });
+    nachBild(() => { show(token, R, villages, parsed); laufPruefen(); });
   });
 }
 
@@ -1205,6 +1464,7 @@ function compute(token, villages, P, passive, done) {
 
 function show(token, R, villages, parsed) {
   if (token !== RUN) return;
+  GEZEIGT = token;
   // 10.14: ohne aktive Wahl folgt die Ansicht der Empfehlung; eine aktive Wahl bleibt, bis „zur Empfehlung“,
   // eine neue Vorgabe der Flaggendoppler oder bis diese Zahl nicht mehr gerechnet wird
   if (RESULT && RESULT.Pin && R.Pin && RESULT.Pin.fdCount !== R.Pin.fdCount) WAHL_AKTIV = false;
@@ -1218,7 +1478,7 @@ function show(token, R, villages, parsed) {
   if (R.fest && (FEST_NEU || WAHL_FEST)) { VIEW = R.fest.col; WAHL_AKTIV = true; WAHL_FEST = true; }
   else WAHL_FEST = false;
   FEST_NEU = false;
-  STEPS = [];
+  STEPS = LEITER && LEITER.token === token && LEITER.out ? LEITER.out : [];
   ["p-rec", "p-vorab", "p-routen", "p-fremd", "p-more"].forEach(id => $(id).hidden = false);
   $("p-umwege").hidden = !UMWEGE_SICHTBAR;                      // inaktiv bis Supportfreigabe
   $("p-pk").hidden = !(R.pkg || R.zeitplan);                    // Zeitplan in beiden Berechnungsarten (10.11)
@@ -1233,19 +1493,10 @@ function show(token, R, villages, parsed) {
   renderAssumptions();
   renderFest();
   nachrechnen();
-
-  // Klickfrequenz-Leiter in kleinen Schritten, damit die Seite bedienbar bleibt
-  $("freq-hint").textContent = "rechnet …";
-  let k = 0;
-  const step = () => {
-    if (token !== RUN) return;
-    STEPS.push(K.ladderStep(villages, RESULT.P, K.LADDER[k++], nNormal()));
-    renderFreq();
-    if (k < K.LADDER.length) setTimeout(step, 0);
-    else { $("freq-hint").textContent = "Anteil der Paket-Rohstoffe, der " + (worte(RESULT && RESULT.P).e ? "im Erlass (bis 24 h)" : "rechtzeitig") + " ankommt, je Klickabstand"; renderRecommendation(); renderCompare(); }
-  };
-  setTimeout(step, 0);
+  // Klickfrequenz-Leiter kommt aus den Workern (12.12.2026), bis dahin „rechnet …“
+  $("freq-hint").textContent = STEPS.length === K.LADDER.length ? freqHinweis() : "rechnet …";
 }
+const freqHinweis = () => "Anteil der Paket-Rohstoffe, der " + (worte(RESULT && RESULT.P).e ? "im Erlass (bis 24 h)" : "rechtzeitig") + " ankommt, je Klickabstand";
 
 /* ---------- Gewählte Aufstellung (10.12) ----------
    Eine Wahl für die ganze Seite (VIEW): Lage, Vergleich, Kennzahlen, Zeitplan, Kurve, Dorftabelle. Zeitplan und
@@ -1292,6 +1543,7 @@ function nachrechnen() {
     KLAEUFT = null; st.textContent = base;
     KCACHE.set(token, k, x || {k});
     if (VIEW === k) renderWahl(); else renderCompare();
+    laufPruefen();
   };
   const fest = istFest(k);
   const direkt = () => setTimeout(() => fertig(K.packagesForK(R.villages, R.Pin, k, R.passive, R.pkg && R.pkg.perK, fest)), 0);
@@ -1522,7 +1774,7 @@ function renderAlternativen() {
     g.append(document.createTextNode("Selbst gewählt. Vorschlag des Rechners: " + joinUnd(vs.map(siteName))
       + (d ? " (" + (d > 0 ? "+" : "−") + nf.format(Math.abs(d)) + " Münzen, einfache Rechnung) " : " (gleich viele Münzen) ")));
     const b = el("button", "tw small", "Vorschlag wieder nehmen"); b.type = "button";
-    b.addEventListener("click", () => { delete SITE_WAHL[k]; schedule(); merkenSpaeter(); });
+    b.addEventListener("click", () => { delete SITE_WAHL[k]; berechnen(); merkenSpaeter(); });
     g.appendChild(b);
     box.appendChild(g);
   }
@@ -1554,7 +1806,7 @@ function renderAlternativen() {
         b.setAttribute("aria-label", siteName(s0) + " als Prägedorf nehmen");
         b.addEventListener("click", () => {
           SITE_WAHL[k] = a.r.sites.map((j, p) => { const v = R.src[p === q ? x.i : j]; return [v.x, v.y]; });
-          schedule(); merkenSpaeter();
+          berechnen(); merkenSpaeter();
         });
         const tb = el("td"); tb.appendChild(b);
         tr.append(el("td", null, siteName(s0)), el("td", "num", nf1.format(Math.round(x.dist * 10) / 10) + " Felder"),
@@ -2407,6 +2659,7 @@ function reiter(name) {
   $("r-sitz").setAttribute("aria-selected", String(sitz));
   try { history.replaceState(null, "", location.pathname + location.search + (sitz ? "#sitzungsanzahl" : "")); } catch (e) { /* ohne Verlauf */ }
   if (sitz) renderSitz();
+  floatZustand();
 }
 $("r-fd").addEventListener("click", () => reiter("fd"));
 $("r-sitz").addEventListener("click", () => reiter("sitzungen"));
@@ -2652,12 +2905,12 @@ function festSetzen(c, k) {
   FEST = {x: c.x, y: c.y, name: c.name, k, typ: c.typ, wer: c.wer || "", tag: c.tag || "", pts: c.pts,
           bleibt: c.bleibtXY || [], bleibtNamen: c.bleibt || [], ersetzt: c.ersetzt || []};
   FEST_NEU = true;
-  merkenSpaeter(); schedule();
+  merkenSpaeter(); berechnen();
   renderFest(); renderFremd();
 }
 function festAufheben() {
   FEST = null; WAHL_FEST = false;
-  merkenSpaeter(); schedule();
+  merkenSpaeter(); berechnen();
   renderFest(); renderFremd();
 }
 function renderFest() {
@@ -2916,7 +3169,7 @@ function routenVergleich() {
   if (VGLR && VGLR.key === key) return VGLR;
   VGLR = {key, res: null, fort: 0};
   const msg = {core: CORE_URL, token: RUN, vglRouten: true, src: R.src, P: R.P, configs, rMax: want, nurDt: fest ? [fest / 60] : null, leiter: K.LADDER};
-  const fertig = res => { if (!VGLR || VGLR.key !== key) return; VGLR.res = res; renderCompare(); renderRecommendation(); };
+  const fertig = res => { if (!VGLR || VGLR.key !== key) return; VGLR.res = res; renderCompare(); renderRecommendation(); laufPruefen(); };
   const direkt = () => setTimeout(() => fertig(configs.map(c => Object.assign({k: c.k}, K.vergleichRouten(R.src, R.P, c.sites, c.pos, want, msg.nurDt, K.LADDER)))), 0);
   if (VWORKER) { VWORKER.terminate(); VWORKER = null; }
   if (typeof Worker === "undefined" || !CORE_URL) { direkt(); return VGLR; }
@@ -2924,7 +3177,7 @@ function routenVergleich() {
   VWORKER.onmessage = e => {
     const m = e.data;
     if (m.error) { console.error(m.error); VWORKER = null; direkt(); return; }
-    if (m.fortschritt) { if (VGLR && VGLR.key === key) { VGLR.fort = m.fortschritt[0] / m.fortschritt[1]; renderCompare(); } return; }
+    if (m.fortschritt) { if (VGLR && VGLR.key === key) { VGLR.fort = m.fortschritt[0] / m.fortschritt[1]; renderCompare(); laufPruefen(); } return; }
     if (m.vglRouten) fertig(m.vglRouten);
   };
   VWORKER.onerror = ev => { ev.preventDefault(); VWORKER = null; direkt(); };
@@ -3292,7 +3545,7 @@ function renderVillages() {
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !off;
     cb.title = off ? "wieder einbeziehen" : "dieses Dorf nicht berücksichtigen";
     cb.setAttribute("aria-label", v.name + " einbeziehen");
-    cb.addEventListener("change", () => { if (cb.checked) OFF.delete(key); else OFF.add(key); schedule(); });
+    cb.addEventListener("change", () => { if (cb.checked) OFF.delete(key); else OFF.add(key); geaendert(); });
     if (!r) {
       const q = pasBy.get(key);
       return [[cb, "l"], [v.name, "l name"], [coord(v), "l"], ["ausgeschlossen", "l"], ["", ""], ["", ""], ["", ""],
@@ -3515,7 +3768,8 @@ function renderAssumptions() {
   const base = WORLD.base_min_per_field / WORLD.speed;
   $("mpf").value = String(Math.round(base * 100) / 100);
   $("mpf-note").textContent = nf.format(WORLD.base_min_per_field) + " ÷ Weltgeschwindigkeit " + nf1.format(WORLD.speed) + "; der Händlerbonus wird zusätzlich abgezogen";
-  if ($("paste").value.trim()) run();
+  knopfZustand();
+  if ($("paste").value.trim() && !document.body.classList.contains("pr-tab-sitz")) berechnen();
 })();
 if (GEMERKT) { LAGER = K.parseLager($("lager").value); lagerStatus(); }
 if (location.hash === "#sitzungsanzahl") reiter("sitzungen");

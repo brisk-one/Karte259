@@ -42,6 +42,12 @@ self.onmessage = e => {
       self.postMessage({token: m.token, fremd: self.Praegen.fremdeSuche(m.villages, m.P, m.passive, m.welt, opt)});
       return;
     }
+    // Klickfrequenz-Leiter (12.12.2026, lief vorher auf der Seite und ließ sie einfrieren): {leiter: [[q, Minuten], …],
+    // villages, P, kMax}, Antwort je Schritt {token, leiterSchritt: {q, s}}
+    if (m.leiter) {
+      m.leiter.forEach(([q, min]) => self.postMessage({token: m.token, leiterSchritt: {q, s: self.Praegen.ladderStep(m.villages, m.P, min, m.kMax)}}));
+      return;
+    }
     // „Rohstoffprozentpunkte vorgeben“ einfach wie bis v0.4 plus Zeitplan (10.11), „maximieren“ wie v0.5
     // m.k: nur eine gewählte Aufstellung nachrechnen (10.12)
     const R = m.k ? self.Praegen.packagesForK(m.villages, m.P, m.k, m.passive, m.perK, m.fest)
