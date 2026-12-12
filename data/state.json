@@ -1,61 +1,61 @@
 {
  "building_info_checked_utc": "2026-12-09T14:55:02+00:00",
- "conquer_last_ts": 1797027562,
+ "conquer_last_ts": 1797029844,
  "counts": {
   "allies": 328,
-  "conquers_total": 84474,
-  "players": 2642,
-  "villages": 51422
+  "conquers_total": 84500,
+  "players": 2648,
+  "villages": 51437
  },
- "data_last_modified": "Fri, 11 Dec 2026 21:57:55 GMT",
+ "data_last_modified": "Fri, 11 Dec 2026 23:10:59 GMT",
  "files": {
   "ally": {
-   "bytes": 7600,
-   "fetched_utc": "2026-12-11T22:55:01+00:00",
-   "last_modified": "Fri, 11 Dec 2026 22:20:19 GMT",
-   "sha1": "76e0caaa8f52963da40755c3d9504e08e75c0e24"
+   "bytes": 7599,
+   "fetched_utc": "2026-12-11T23:55:00+00:00",
+   "last_modified": "Fri, 11 Dec 2026 23:10:59 GMT",
+   "sha1": "3c4e6ff2077f08493f52789e842936ca590ece59"
   },
   "conquer": {
-   "bytes": 851721,
-   "fetched_utc": "2026-12-11T22:55:01+00:00",
-   "last_modified": "Fri, 11 Dec 2026 22:20:19 GMT",
-   "sha1": "c347211ee6f793bfbfdeb675f803b3ecb41d8597"
+   "bytes": 851975,
+   "fetched_utc": "2026-12-11T23:55:00+00:00",
+   "last_modified": "Fri, 11 Dec 2026 22:57:55 GMT",
+   "sha1": "23ba604842f10722ed3fa3e3afbba4322c6930b4"
   },
   "kill_all": {
    "bytes": 23045,
-   "fetched_utc": "2026-12-11T22:55:01+00:00",
-   "last_modified": "Fri, 11 Dec 2026 22:10:59 GMT",
-   "sha1": "df4ab67bbbcb4c2ad4795a471b80a1a8a639aa39"
+   "fetched_utc": "2026-12-11T23:55:00+00:00",
+   "last_modified": "Fri, 11 Dec 2026 23:20:19 GMT",
+   "sha1": "5ebf2919cff1b5f64b58bc9fd692a6d8b5049a4e"
   },
   "kill_att": {
    "bytes": 16835,
-   "fetched_utc": "2026-12-11T22:55:01+00:00",
-   "last_modified": "Fri, 11 Dec 2026 21:57:55 GMT",
-   "sha1": "a661e06464cfe806ff6452bc293fbcace63acd79"
+   "fetched_utc": "2026-12-11T23:55:00+00:00",
+   "last_modified": "Fri, 11 Dec 2026 23:20:19 GMT",
+   "sha1": "5e84ce70540d798d6c5219abd9da6cbadc3582e0"
   },
   "kill_def": {
    "bytes": 22322,
-   "fetched_utc": "2026-12-11T22:55:01+00:00",
-   "last_modified": "Fri, 11 Dec 2026 22:20:19 GMT",
-   "sha1": "69513250510bc548113cfee4605cd34afa408f99"
+   "fetched_utc": "2026-12-11T23:55:00+00:00",
+   "last_modified": "Fri, 11 Dec 2026 22:57:56 GMT",
+   "sha1": "1e91bc4a122981e569a14cf66da0efa9c3e366ce"
   },
   "kill_sup": {
    "bytes": 10805,
-   "fetched_utc": "2026-12-11T22:55:01+00:00",
-   "last_modified": "Fri, 11 Dec 2026 21:57:55 GMT",
-   "sha1": "e5aacaa30452cf0429fd5e01afd78cd2e5ef22ba"
+   "fetched_utc": "2026-12-11T23:55:00+00:00",
+   "last_modified": "Fri, 11 Dec 2026 23:10:59 GMT",
+   "sha1": "d94a45d68fee52150dd2c20bd78071f5f656724e"
   },
   "player": {
-   "bytes": 47494,
-   "fetched_utc": "2026-12-11T22:55:01+00:00",
-   "last_modified": "Fri, 11 Dec 2026 21:57:55 GMT",
-   "sha1": "4cccdc44df0be10653685a58d84d1ca1a7c62959"
+   "bytes": 47532,
+   "fetched_utc": "2026-12-11T23:55:00+00:00",
+   "last_modified": "Fri, 11 Dec 2026 23:10:59 GMT",
+   "sha1": "d6a85d7364161cb54b2553d905a97f3db2271327"
   },
   "village": {
-   "bytes": 722394,
-   "fetched_utc": "2026-12-11T22:55:01+00:00",
-   "last_modified": "Fri, 11 Dec 2026 21:57:55 GMT",
-   "sha1": "5da058a0a2e504b8ac4317ad5b711d9a6c2fd655"
+   "bytes": 722413,
+   "fetched_utc": "2026-12-11T23:55:00+00:00",
+   "last_modified": "Fri, 11 Dec 2026 22:57:55 GMT",
+   "sha1": "346cd1dac72ba901544a3bc355caae3796fa460a"
   }
  },
  "history_since_utc": "2026-09-11T18:49:35+00:00",
@@ -66,18 +66,18 @@
    "loot_vil",
    "scavenge"
   ],
-  "last_deep_scrape_utc": "2026-12-10T23:55:01+00:00",
-  "last_deep_try_utc": "2026-12-10T23:55:01+00:00",
-  "last_full_scrape_utc": "2026-12-10T23:55:01+00:00",
+  "last_deep_scrape_utc": "2026-12-11T23:55:00+00:00",
+  "last_deep_try_utc": "2026-12-11T23:55:00+00:00",
+  "last_full_scrape_utc": "2026-12-11T23:55:00+00:00",
   "page_param": null,
   "page_size": 25,
   "profil_probe_saved": true,
   "samples_saved": true,
   "signatures": {
-   "conquer": "fce4c4aae1f28a99a0dd66a3526dd730e7704270",
-   "kill_att": "29934c897940ed8ab4313fe531bb8cd13f4e0917",
-   "kill_def": "719e83877235fee0c7da970e3aba8e9b1806e11e",
-   "kill_sup": "9f209d9e4f78c265dcc3c183b96d64218b766f2a",
+   "conquer": "69c3cc940be080b4479307d8d36532b1cacb3f72",
+   "kill_att": "bc98bd81fa10bf5640b01110680f1ce6fe5f3256",
+   "kill_def": "829248c37e81e3f5f44b426c1a2d1aea036fcefd",
+   "kill_sup": "08838e73ed6045896304df36431f9368703fc3fa",
    "loot_res": "5ad60ff094faa50269ea97e9ef2584acc201398b",
    "loot_vil": "b7f0705ba2ce49a8a646174d8558bc3bb33b0c29",
    "scavenge": "a6c0daa91ff4ee2350f5a516736024dae79d12d8"
