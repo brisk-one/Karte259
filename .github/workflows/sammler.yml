@@ -17,10 +17,6 @@ on:
         type: choice
         options: [lauf, seite]
         default: lauf
-      vorgaenger:
-        description: "nur für den Übergang vom alten Dauerlauf (14.12.2026), wird ignoriert"
-        required: false
-        default: ""
   push:
     branches: [main]
     paths:
