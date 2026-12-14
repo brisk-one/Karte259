@@ -1,18 +1,19 @@
-"""Stundentakt des langen Sammellaufs (Entscheidung 8.1a, 29.10.2026).
+"""Stundentakt des Sammlers (Dennis 14.12.2026, Frage 1a; ersetzt den Dauerlauf aus 8.1a).
 
-Ein Lauf auf GitHub Actions bleibt rund 5,5 h aktiv und ruft diesen Befehl vor jedem Abruf auf:
+Ein externer Zeitgeber startet jede Stunde zur Minute 55 einen kurzen Lauf auf GitHub Actions. Der Lauf ruft vor
+dem Abruf auf:
 
-    python3 -m collector.takt warten --ende 2026-10-29T05:20:00Z
+    python3 -m collector.takt warten --ende 2026-12-14T19:03:00Z
 
-Er wartet bis zum nächsten fälligen Abruf und meldet über GITHUB_OUTPUT `abruf=true`, oder sofort
-`abruf=false`, wenn der nächste Abruf nach dem Ende des Laufs läge. Nach dem Warten und `git pull`
-prüft `python3 -m collector.takt faellig` noch einmal (`faellig=true/false`), ob inzwischen ein anderer
-Lauf geholt hat.
+Das wartet bis zum nächsten fälligen Abruf und meldet über GITHUB_OUTPUT `abruf=true`, oder sofort
+`abruf=false`, wenn der nächste Abruf nach `--ende` läge (der Lauf gibt sich höchstens 8 Minuten). Nach
+`git pull` prüft `python3 -m collector.takt faellig` noch einmal (`faellig=true/false`), ob inzwischen ein
+anderer Lauf geholt hat.
 
 Fällig ist ein Abruf einmal je Stundenfenster: Der Server erzeugt die Weltdaten etwa zur Minute 47 bis 53 (UTC), ein Fenster beginnt
 deshalb zur Minute 50 und es wird ab Minute 55 geholt. Hat schon ein Lauf im aktuellen Fenster geholt
-(letzte Zeile von data/runs.csv), wird bis zum nächsten Fenster gewartet. So holen sich überlappende
-Läufe nichts doppelt.
+(letzte Zeile von data/runs.csv), ist erst das nächste Fenster fällig und der kurze Lauf endet ohne Abruf.
+So holen sich mehrere Starts in derselben Stunde nichts doppelt.
 """
 import argparse
 import os

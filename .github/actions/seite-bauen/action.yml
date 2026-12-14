@@ -1,0 +1,77 @@
+name: Seite bauen
+description: Tests der geänderten Bereiche, Seitenbau und Pages-Artefakt. Gemeinsam für den stündlichen Lauf und den Seiten-Bau nach einem Code-Push.
+
+runs:
+  using: composite
+  steps:
+    # Nur die Tests der Bereiche, die sich seit dem letzten erfolgreichen Seiten-Bau geändert haben (Dennis
+    # 14.11.2026); reine Datenstände ohne Code-Änderung brauchen keine; Workflow oder gemeinsame Dateien: alle.
+    # Bezug sind Push- und „Seite“-Läufe. Die stündlichen „Lauf“-Läufe zählen nicht (ein Lauf ohne fälligen Abruf
+    # baut nichts); getrennte Abfragen, damit sie die Bezugsläufe nicht aus der Liste drängen.
+    - name: Welche Tests
+      id: welche
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        for ev in push workflow_dispatch; do
+          curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/sammler.yml/runs?status=success&event=$ev&per_page=50" \
+            > "runs_$ev.json" || echo '{}' > "runs_$ev.json"
+        done
+        jq -s '{workflow_runs: (map(.workflow_runs // []) | add)}' runs_push.json runs_workflow_dispatch.json > runs.json \
+          || echo '{}' > runs.json
+        python3 .github/tests_auswahl.py runs.json "${{ github.run_id }}"
+
+    - name: Tests Prägerechner
+      if: steps.welche.outputs.praegen != 'false'
+      shell: bash
+      run: node --test tests/praegen.test.js
+
+    - name: Tests Zusatzfunktionen
+      if: steps.welche.outputs.zusatz != 'false'
+      shell: bash
+      run: node --test tests/zusatz.test.js
+
+    - name: Tests Angriffsplaner
+      if: steps.welche.outputs.angriff != 'false'
+      shell: bash
+      run: node --test tests/angriff.test.js
+
+    - name: Tests AG-Begleitschutz
+      if: steps.welche.outputs.begleit != 'false'
+      shell: bash
+      run: node --test tests/begleit.test.js
+
+    - name: Tests Truppen-Äquivalent
+      if: steps.welche.outputs.truppen != 'false'
+      shell: bash
+      run: node --test tests/truppen.test.js
+
+    - name: Tests Dörfer sortieren
+      if: steps.welche.outputs.sortieren != 'false'
+      shell: bash
+      run: node --test tests/sortieren.test.js
+
+    - name: Tests Deffplaner
+      if: steps.welche.outputs.deff != 'false'
+      shell: bash
+      run: node --test tests/deff.test.js
+
+    - name: Tests Dorfnamen
+      if: steps.welche.outputs.namen != 'false'
+      shell: bash
+      run: node --test tests/namen.test.js
+
+    - name: Tests Boosteranpasser
+      if: steps.welche.outputs.booster != 'false'
+      shell: bash
+      run: node --test tests/booster.test.js
+
+    - name: Seite bauen
+      shell: bash
+      run: python3 -m collector.build_site --out _site
+
+    - uses: actions/upload-pages-artifact@v5
+      with:
+        path: _site

@@ -1,24 +1,24 @@
 name: Sammler
 run-name: ${{ github.event_name == 'push' && github.event.head_commit.message || (inputs.modus == 'seite' && 'Seite' || 'Lauf') }}
 
-# Sammler-Takt (Entscheidung 8.1a, 29.10.2026): GitHub startet geplante Läufe seit 20.09. nur noch rund
-# fünfmal am Tag. Deshalb bleibt ein Lauf rund 5,5 h aktiv, holt selbst einmal je Stunde ab Minute 55
-# (collector/takt.py, .github/actions/stunde) und stößt am Ende seinen Nachfolger an. Der Zeitplan ist nur
-# noch Rückfallebene, falls die Kette reißt; der Wächter lässt ihn aus, solange ein Lauf aktiv ist.
-# Die Seite wird nach jedem Abruf über einen eigenen Lauf (modus=seite) gebaut und veröffentlicht,
-# bei einem Code-Push ebenfalls, dann ohne Abruf.
+# Sammler-Takt (Dennis 14.12.2026, Frage 1a; ersetzt 8.1a): Ein externer Zeitgeber (cron-job.org) startet jede
+# Stunde zur Minute 55 über workflow_dispatch einen kurzen Lauf. Der Lauf prüft, ob im aktuellen Stundenfenster
+# schon geholt wurde (collector/takt.py), holt sonst, speichert und baut im selben Lauf die Seite. Vorher hielt ein
+# 5-h-Dauerlauf den Runner rund um die Uhr belegt, davon rund 97 % nur mit Warten auf Minute 55.
+# GitHubs eigener Zeitplan bleibt Rückfallebene, falls der Zeitgeber ausfällt (startet nur wenige Male am Tag).
+# Bei einem Code-Push wird nur die Seite gebaut, ohne Abruf.
 on:
   schedule:
     - cron: "55 * * * *"
   workflow_dispatch:
     inputs:
       modus:
-        description: "lauf = langer Sammellauf, seite = nur Seite bauen"
+        description: "lauf = Abruf (falls fällig) und Seite, seite = nur Seite bauen"
         type: choice
         options: [lauf, seite]
         default: lauf
       vorgaenger:
-        description: "Lauf, der diesen als Nachfolger angestoßen hat (vom Wächter ignoriert)"
+        description: "nur für den Übergang vom alten Dauerlauf (14.12.2026), wird ignoriert"
         required: false
         default: ""
   push:
@@ -36,108 +36,89 @@ permissions:
   contents: write
   pages: write
   id-token: write
-  actions: write
+  actions: read
 
 jobs:
-  waechter:
+  lauf:
     if: github.event_name == 'schedule' || inputs.modus == 'lauf'
     runs-on: ubuntu-latest
-    outputs:
-      frei: ${{ steps.check.outputs.frei }}
-    steps:
-      - id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/sammler.yml/runs?per_page=50" > runs.json
-          python3 - <<'EOF'
-          import json, os
-          eigen, vorg = "${{ github.run_id }}", "${{ inputs.vorgaenger }}"
-          runs = json.load(open("runs.json"))["workflow_runs"]
-          # Nur ältere Läufe zählen: starten zwei gleichzeitig, läuft der ältere und der jüngere entfällt
-          ich = next(((r["created_at"], r["id"]) for r in runs if str(r["id"]) == eigen), ("9999", 0))
-          aktiv = [r for r in runs
-                   if r["status"] != "completed" and str(r["id"]) not in (eigen, vorg)
-                   and r["event"] != "push" and r["display_title"] == "Lauf"
-                   and (r["created_at"], r["id"]) < ich]
-          for r in aktiv:
-              print(f"Aktiv: Lauf {r['id']} ({r['event']}, {r['status']}, seit {r['run_started_at']})")
-          print("Kein anderer Lauf aktiv." if not aktiv else "Dieser Lauf entfällt.")
-          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              f.write(f"frei={'false' if aktiv else 'true'}\n")
-          EOF
-
-  lauf:
-    needs: waechter
-    if: needs.waechter.outputs.frei == 'true'
-    runs-on: ubuntu-latest
-    # Ein Lauf am Stück, nie zwei gleichzeitig; ein wartender Nachfolger startet, sobald der Vorgänger endet
+    # Nie zwei Läufe gleichzeitig; ein zweiter Start wartet und lässt den Abruf dann aus, weil das Fenster geholt ist
     concurrency:
       group: sammler-lauf
       cancel-in-progress: false
-    # Letzter Abruf spätestens 315 min nach Start, der tägliche Ranglisten-Durchgang dauert bis zu 25 min;
-    # gehostete Runner erlauben höchstens 360 min
-    timeout-minutes: 355
+    # Der tägliche Ranglisten-Durchgang dauert bis zu 25 min
+    timeout-minutes: 45
+    outputs:
+      gebaut: ${{ steps.bau.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      # Rohdaten des letzten Abrufs (auch aus dem Vorgänger) mitnehmen
+      # Startet der Lauf kurz vor Minute 55 (Rückfallebene), wartet er höchstens 8 min. Ist das Fenster schon
+      # geholt oder der nächste Abruf weiter weg, endet der Lauf hier.
+      - name: Fällig?
+        id: takt
+        run: python3 -m collector.takt warten --ende "$(date -u -d '+8 minutes' +%Y-%m-%dT%H:%M:%SZ)"
+
+      - name: Prüfen
+        id: pruefen
+        if: steps.takt.outputs.abruf == 'true'
+        run: |
+          git pull -q --rebase origin main
+          python3 -m collector.takt faellig
+
+      # Rohdaten des letzten Abrufs (Dorfstand) für den Vergleich und den Seitenbau
       - uses: actions/cache/restore@v6
+        if: steps.pruefen.outputs.faellig == 'true'
         with:
           path: .cache
           key: rohdaten-${{ github.run_id }}
           restore-keys: rohdaten-
 
       # Nur die Tests des Sammlers (Python); die Tests der Seiten laufen beim Seiten-Bau, damit ein Fehler dort
-      # keinen Datenlauf aufhält (Dennis 14.11.2026: Bereiche sollen sich nicht stören)
-      - name: Tests
-        run: python3 -m unittest discover -s tests -v
+      # keinen Datenabruf aufhält (Dennis 14.11.2026: Bereiche sollen sich nicht stören)
+      - name: Tests Sammler
+        if: steps.pruefen.outputs.faellig == 'true'
+        run: python3 -m unittest discover -s tests
 
-      - name: Vorbereiten
-        id: start
+      - name: Daten holen
+        id: run
+        if: steps.pruefen.outputs.faellig == 'true'
+        run: python3 -m collector.run --trigger takt
+
+      - name: Daten speichern
+        if: steps.pruefen.outputs.faellig == 'true'
         run: |
           git config user.name "karte259-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          echo "ende=$(date -u -d '+315 minutes' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          git add data
+          if git diff --cached --quiet; then
+            echo "Keine Änderungen zum Speichern."
+          else
+            git commit -q -m "Daten $(date -u +%Y-%m-%dT%H:%MZ) (takt)"
+          fi
+          for i in 1 2 3; do
+            git push -q origin HEAD:main && break
+            git pull -q --rebase origin main
+          done
 
-      - uses: ./.github/actions/stunde
-        continue-on-error: true
-        with: {nr: 1, ende: "${{ steps.start.outputs.ende }}"}
-      - uses: ./.github/actions/stunde
-        continue-on-error: true
-        with: {nr: 2, ende: "${{ steps.start.outputs.ende }}"}
-      - uses: ./.github/actions/stunde
-        continue-on-error: true
-        with: {nr: 3, ende: "${{ steps.start.outputs.ende }}"}
-      - uses: ./.github/actions/stunde
-        continue-on-error: true
-        with: {nr: 4, ende: "${{ steps.start.outputs.ende }}"}
-      - uses: ./.github/actions/stunde
-        continue-on-error: true
-        with: {nr: 5, ende: "${{ steps.start.outputs.ende }}"}
-      - uses: ./.github/actions/stunde
-        continue-on-error: true
-        with: {nr: 6, ende: "${{ steps.start.outputs.ende }}"}
+      - uses: actions/cache/save@v6
+        if: steps.pruefen.outputs.faellig == 'true'
+        with:
+          path: .cache
+          key: rohdaten-${{ github.run_id }}
 
-      - name: Nachfolger anstoßen
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/sammler.yml/dispatches" \
-            -d '{"ref":"main","inputs":{"modus":"lauf","vorgaenger":"${{ github.run_id }}"}}'
+      - name: Seite
+        id: bau
+        if: steps.pruefen.outputs.faellig == 'true'
+        uses: ./.github/actions/seite-bauen
 
       - name: Fehler melden
-        if: ${{ !cancelled() }}
+        if: steps.run.outputs.error == 'true'
         run: |
-          if [ -f .lauf-fehler ]; then
-            echo "::error::Mindestens ein Abruf hat Fehler gemeldet, Details in data/status.json und data/runs.csv"
-            exit 1
-          fi
+          echo "::error::Der Abruf hat Fehler gemeldet, Details in data/status.json und data/runs.csv"
+          exit 1
 
   seite:
     if: github.event_name == 'push' || inputs.modus == 'seite'
@@ -159,77 +140,15 @@ jobs:
           key: rohdaten-${{ github.run_id }}
           restore-keys: rohdaten-
 
-      - name: Tests
-        run: python3 -m unittest discover -s tests -v
+      - name: Tests Sammler
+        run: python3 -m unittest discover -s tests
 
-      # Nur die Tests der Bereiche, die sich seit dem letzten erfolgreichen Seiten-Bau geändert haben (Dennis
-      # 14.11.2026); reine Datenstände ohne Code-Änderung brauchen keine; Workflow oder gemeinsame Dateien: alle
-      - name: Welche Tests
-        id: welche
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/sammler.yml/runs?status=success&per_page=50" > runs.json \
-            || echo '{}' > runs.json
-          python3 .github/tests_auswahl.py runs.json "${{ github.run_id }}"
-
-      - name: Tests Prägerechner
-        if: steps.welche.outputs.praegen != 'false'
-        run: node --test tests/praegen.test.js
-
-      - name: Tests Zusatzfunktionen
-        if: steps.welche.outputs.zusatz != 'false'
-        run: node --test tests/zusatz.test.js
-
-      - name: Tests Angriffsplaner
-        if: steps.welche.outputs.angriff != 'false'
-        run: node --test tests/angriff.test.js
-
-      - name: Tests AG-Begleitschutz
-        if: steps.welche.outputs.begleit != 'false'
-        run: node --test tests/begleit.test.js
-
-      - name: Tests Truppen-Äquivalent
-        if: steps.welche.outputs.truppen != 'false'
-        run: node --test tests/truppen.test.js
-
-      - name: Tests Dörfer sortieren
-        if: steps.welche.outputs.sortieren != 'false'
-        run: node --test tests/sortieren.test.js
-
-      - name: Tests Deffplaner
-        if: steps.welche.outputs.deff != 'false'
-        run: node --test tests/deff.test.js
-
-      - name: Tests Dorfnamen
-        if: steps.welche.outputs.namen != 'false'
-        run: node --test tests/namen.test.js
-
-      - name: Tests Boosteranpasser
-        if: steps.welche.outputs.booster != 'false'
-        run: node --test tests/booster.test.js
-
-      - name: Seite bauen
-        run: python3 -m collector.build_site --out _site
-
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: _site
-
-      # Nach einem Code-Push sicherstellen, dass ein Sammellauf aktiv ist (der Wächter lässt ihn sonst aus)
-      - name: Sammellauf sicherstellen
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/sammler.yml/dispatches" \
-            -d '{"ref":"main","inputs":{"modus":"lauf"}}'
+      - name: Seite
+        uses: ./.github/actions/seite-bauen
 
   deploy:
-    needs: seite
-    if: always() && needs.seite.result == 'success'
+    needs: [lauf, seite]
+    if: always() && (needs.seite.result == 'success' || needs.lauf.outputs.gebaut == 'true')
     runs-on: ubuntu-latest
     continue-on-error: true
     concurrency:

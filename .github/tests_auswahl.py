@@ -53,7 +53,7 @@ def auswahl(dateien):
 
 
 def bezug(runs, eigen):
-    """Commit des letzten erfolgreichen Seiten-Baus (Push oder „Seite“, nicht der lange „Lauf“)."""
+    """Commit des letzten erfolgreichen Seiten-Baus (Push oder „Seite“, nicht der stündliche „Lauf“: ein Lauf ohne fälligen Abruf baut und testet nichts)."""
     kand = [r for r in runs if r.get("conclusion") == "success" and str(r.get("id")) != str(eigen)
             and r.get("display_title") != "Lauf"]
     kand.sort(key=lambda r: r.get("created_at") or "", reverse=True)
