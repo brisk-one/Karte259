@@ -17,6 +17,7 @@ const INFO = {
   zeitraeume: "Richtwert (Standard): Offs und AGs gehen bevorzugt in deinen Abschickzeiträumen los. Geht ein Ziel nur mit Befehlen außerhalb, etwa ein Adelsgeschlecht, das sonst nicht ankäme, schlägt der Planer sie trotzdem vor und markiert sie im Abschickplan mit „außerhalb“. Fest: nur innerhalb der Zeiträume, ein Ziel fällt dann lieber weg.",
   max_lauf_off_h: "Richtwert für die Laufzeit von Clean-Offs und übrigen Offs. Darüber nur, wenn sonst ein Ziel weniger geadelt würde oder die Clean-Offs unter den Richtwert fielen; solche Befehle stehen im Abschickplan mit „lange Laufzeit“. Übrige Offs auf Nicht-AG-Dörfer gehen nie darüber. Eine Off, die im Train mit dem ersten AG läuft, zählt wie der AG-Train. 0: keine Grenze.",
   max_lauf_ag_h: "Grenze für die Laufzeit der AG-Trains, auch für die Off, die im Train mit dem ersten AG läuft (sie hat AG-Tempo). Standard 7 Stunden. Wie streng, steht in „AG-Laufzeit-Grenze“. 0: keine Grenze.",
+  ag_kurz: "Die AG-Trains werden gemeinsam auf alle Ziele verteilt, so dass die Laufzeiten zusammen möglichst kurz sind; lange Trains wiegen dabei besonders schwer. Ein Dorf, das als einziges ein Ziel schnell erreicht, bekommt deshalb dieses Ziel, auch wenn ein anderes Ziel noch näher liegt. Kurze AG-Laufzeiten gehen dann vor dem Bündeln der Sitzungen, aber nie vor den Abschickzeiträumen.",
   lauf_ag_art: "Fest (Standard): kein AG-Train läuft länger; ein Ziel, das nur mit längeren Trains geht, wird nicht geadelt (Grund steht beim Ziel). Richtwert: länger nur, wenn sonst ein Ziel weniger geadelt würde; solche Befehle sind mit „lange Laufzeit“ markiert.",
   fake_vorlauf_h: "Die ersten Fakes laufen etwa so viele Stunden vor dem ersten Off- oder AG-Abschick des ganzen Plans los. Mit einem zweiten Wert eine Spanne, etwa 3 bis 10 h: dann liegt der Beginn irgendwo dazwischen, wo die meisten Fakes passen; „bis“ leer oder 0 heißt ein fester Wert. Jeder Angreifer bekommt dafür höchstens eine zusätzliche frühe Sitzung (rund eine Stunde, höchstens eine Stunde vom Richtwert entfernt), in die etwa ein Viertel seiner Fakes geht; die übrigen bleiben in seinen Off-Sitzungen. Weil die Fakes trotzdem im Ankunftszeitraum ankommen, gehen früh nur Dörfer, die weit genug weg liegen (je Stunde früher rund zwei Felder mehr). Ohne Offs und AGs im Plan gilt kein Vorlauf. 0: aus.",
   zeit_rangfolge: "Wie der Planer abwägt, wenn nicht alles zugleich geht. Eine Sitzung sind Befehle mit höchstens 15 Minuten Pause dazwischen. Standard (stark bündeln, seit 03.12.2026): so viele Ziele wie möglich, dann Befehle innerhalb der Abschickzeiträume, dann eine Clean-Off vor dem AG abgeschickt (wenn an), dann Laufzeit-Richtwerte und Clean-Offs bis zum Richtwert, dann bündeln: möglichst wenige Sitzungen und die Ankunft je Zielspieler innerhalb der eingestellten Spanne, beides gleich wichtig (eine Stunde zu breite Ankunft wiegt wie eine Sitzung); der Planer legt Ziele an Befehle, die ohnehin losgehen, und tauscht Clean-Offs zwischen Zielen, solange es besser wird; erst danach zählen kurze Laufzeiten, zuletzt Fakes. Die Sitzungen werden weniger, einzelne dafür etwas länger, und das Rechnen dauert ein paar Sekunden länger. Kurze Laufzeiten vor Bündeln: das Verhalten bis 03.12.2026, Offs und AGs möglichst spät abschicken, Sitzungen entscheiden nur bei bis zu etwa einer halben Stunde Laufzeitunterschied, jede Clean-Off vor dem AG und das vor den Abschickzeiträumen, Ankunft je Zielspieler egal. Kurze Sitzungen zuerst: lieber eine Clean-Off weniger oder ein AG vor der Off als eine zweite Weckzeit. Nachtruhe: Offs und AGs nachts außerhalb deiner Zeiträume nur, wenn es nicht anders geht; sonst fällt das Ziel lieber weg.",
@@ -80,6 +81,8 @@ const FELDER = [
   {k: "zeitraeume", g: "zeit", l: "Abschickzeiträume", t: "sel", o: [["wunsch", "Richtwert: notfalls außerhalb"], ["streng", "fest: nur innerhalb"]]},
   {k: "max_lauf_off_h", g: "off", l: "Laufzeit Offs höchstens (Richtwert, 0: keine)", t: "num", u: "h", min: 0, max: 240, step: 0.5},
   {k: "max_lauf_ag_h", g: "ag", l: "Laufzeit AG-Trains höchstens (0: keine)", t: "num", u: "h", min: 0, max: 240, step: 0.5},
+  // Dennis 15.12.2026 23:31: kürzeste AG-Laufzeiten, aber gemeinsam verteilt (ein Dorf, das als einziges ein Ziel schnell erreicht, bekommt dieses Ziel)
+  {k: "ag_kurz", g: "ag", l: "AG-Laufzeiten möglichst kurz", t: "chk"},
   {k: "lauf_ag_art", g: "ag", l: "AG-Laufzeit-Grenze", t: "sel", o: [["fest", "fest: nie länger"], ["richtwert", "Richtwert: länger, wenn sonst nicht geadelt"]]},
   {k: "ankunft_spanne_h", g: "zeit", l: "Ankunft je Zielspieler möglichst innerhalb (0: egal)", t: "num", u: "h", min: 0, max: 48, step: 0.5},
   {k: "zeit_rangfolge", g: "zeit", l: "Rangfolge beim Abwägen", t: "sel", o: [["standard", "Standard: stark bündeln"], ["laufzeit", "kurze Laufzeiten vor Bündeln (bis 03.12.)"], ["sitzungen", "kurze Sitzungen zuerst"], ["nachtruhe", "Nachtruhe: lieber ein Ziel weniger"]]},
@@ -1766,7 +1769,8 @@ function zeigen() {
   }
   box.append(sitzungenBox(r));
   const vb = el("div", "ap-vorschlag"); vb.id = "vorschlag";
-  box.append(vb);
+  const ol = el("div", "ap-vorschlag"); ol.id = "offlauf";
+  box.append(vb, ol);
   // Ziele; Zeitraum je Ziel, wenn Offs und AGs mehrere Zeiträume haben (19.11.2026)
   const zrMehr = (r.oaTeile || []).length > 1;
   // kompakt (Dennis 03.12.2026 20:31): Nummer und Zeitraum ohne Jahr
@@ -1986,7 +1990,49 @@ function zeigen() {
   });
   res.replaceChildren(box);
   vorschlagSuchen(r);
+  offLaufSuchen(r);
 }
+/** Off-Laufzeit begrenzen (Dennis 15.12.2026 23:31): Varianten mit kürzerer längster Off, ohne die Grenze fest vorzugeben.
+    Grenzen aus der längsten Off des Plans (85, 70, 55, 40 %, auf halbe Stunden), dazu „ohne Grenze“, wenn eine gesetzt ist;
+    je Grenze ein Plan im Hintergrund mit demselben Zufallswert. „übernehmen“ setzt die Grenze und rechnet neu. */
+const OFFLAUF_ANTEILE = [0.85, 0.7, 0.55, 0.4];
+function offLaufSuchen(r) {
+  const box = $("offlauf");
+  if (!box || !ERG || ERG.nachjustiert || !r || !r.items) return;
+  const offs = it => it.kind === "clean" || it.kind === "rest" || it.kind === "offziel";
+  const laengste = rr => Math.max(0, ...rr.items.filter(offs).map(i => i.travelMs)) / 3600000;
+  const Lmax = laengste(r);
+  if (!(Lmax > 1)) { box.replaceChildren(); return; }
+  const jetztH = +S.cfg.max_lauf_off_h || 0;
+  const grenzen = [...new Set(OFFLAUF_ANTEILE.map(f => Math.floor(Lmax * f * 2) / 2).filter(h => h >= 1 && h < Lmax && h !== jetztH))];
+  if (jetztH > 0) grenzen.unshift(0);
+  if (!grenzen.length) { box.replaceChildren(); return; }
+  const knapp = S.wahlKnapp === "weniger_ziele" ? "weniger_ziele" : "weniger_offs";
+  const jobs = grenzen.map(h => ({input: Object.assign({}, ERG.input, {cfg: Object.assign({}, ERG.input.cfg, {clean_knapp: knapp,
+    staffel_buendeln: r.cfg ? r.cfg.staffel_buendeln !== false : true, max_lauf_off_h: h})}), seed: r.cfg ? r.cfg.seed : S.seed}));
+  const kenn = ERG.berechnet;
+  box.replaceChildren(el("p", "ap-note", "Rechne Varianten mit kürzerer Off-Laufzeit …"));
+  const text = (rr, w) => rr.stats.geadelt + " von " + rr.stats.ziele + " Zielen geadelt, " + rr.items.filter(i => i.kind === "clean").length + " Clean-Offs, " +
+    (rr.items.filter(i => i.kind === "offziel").length ? rr.items.filter(i => i.kind === "offziel").length + " Offs auf Off-Ziele, " : "") +
+    w.sitzungen + " Sitzungen" + (w.aussen ? ", " + w.aussen + " außerhalb der Zeiträume" : "") + ", längste Off " + fmtH(laengste(rr)) + ueber(rr);
+  const ueber = rr => { const h = +rr.cfg.max_lauf_off_h || 0, n = h ? rr.items.filter(i => offs(i) && i.travelMs > h * 3600000 + 1000).length : 0; return n ? " (" + n + (n === 1 ? " Off länger, sonst fehlt ein Ziel" : " Offs länger, sonst fehlen Ziele") + ")" : ""; };
+  imHintergrund(jobs, (f, n) => { if (ERG && ERG.berechnet === kenn) box.firstChild.textContent = "Rechne Varianten mit kürzerer Off-Laufzeit … " + f + " von " + n; }).then(aus => {
+    if (!ERG || ERG.berechnet !== kenn) return;
+    const ul = el("ul", "ap-list");
+    aus.forEach((rr, i) => {
+      if (!rr || rr.fehler || !rr.items) return;
+      const h = grenzen[i], w = K.wahlWert(rr);
+      const li = el("li", null, (h ? "Offs höchstens " + fmtH(h) : "ohne Grenze") + ": " + text(rr, w) + " ");
+      const k = el("button", "tw", "übernehmen"); k.type = "button";
+      k.addEventListener("click", () => { S.cfg.max_lauf_off_h = h; cfgBauen(); geaendert(true); rechnen(); $("h-calc").scrollIntoView(); });
+      li.append(k); ul.append(li);
+    });
+    if (!ul.children.length) { box.replaceChildren(); return; }
+    box.replaceChildren(el("h3", null, "Off-Laufzeit begrenzen"),
+      el("p", "ap-note", "Jetzt: " + text(r, K.wahlWert(r)) + (jetztH ? " (Grenze " + fmtH(jetztH) + ")" : "") + ". Mit Grenze (Richtwert, länger nur, wenn sonst ein Ziel fehlt):"), ul);
+  });
+}
+const fmtH = h => nf1.format(Math.round(h * 10) / 10) + " h";
 /** Abschicksitzungen je Angreifer und Hinweise zum Erweitern der Zeiträume (v0.5). */
 /* Bilanz (Dennis 12.11.2026): schafft jeder Spieler seine AG-Ziele, wie viele AGs oder Offs fehlen. */
 function bilanzBox(r) {

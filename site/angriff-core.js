@@ -79,6 +79,7 @@ const CFG_DEFAULT = {
   fake_vorlauf_bis_h: 0,      // mit Wert über fake_vorlauf_h: Spanne, erste Fakes zwischen beiden Werten (Dennis 12.11.2026, z. B. 3 bis 10 h)
   max_lauf_off_h: 0,          // Laufzeit Clean-Offs und übrige Offs höchstens (Richtwert, 0: keine Grenze; Dennis 11.11.2026)
   max_lauf_ag_h: 7,           // Laufzeit AG-Trains höchstens, auch die Off im Train (0: keine Grenze; Standard 7 h, Dennis 12.11.2026)
+  ag_kurz: false,             // AG-Laufzeiten möglichst kurz: Trains gemeinsam so verteilen, dass die Laufzeiten klein bleiben (Dennis 15.12.2026)
   lauf_ag_art: "fest",        // "fest": AG-Trains nie länger (Dennis 12.11.2026: Obergrenze); "richtwert": nur wenn nötig (2.2a)
   clean_eigene: "vorrang",    // Clean-Offs vom Spieler des Trains vor kurzen Sitzungen (Dennis 12.11.2026), "nachrang": danach,
                               // "stark": sehr hoch, wie „eigene AG-Ziele stark“ für alle (Dennis 13.11.2026 00:52)
@@ -846,6 +847,7 @@ function fakeGrenzeAus(agS, agAtt, sitz) {
 const FAKE_NEU_SITZUNG_H = 1.5, FAKE_EIGEN_SITZUNGEN = 2, FAKE_EIGEN_ANTEIL = 0.7;   // eigene Fake-Sitzung: lohnt, wenn sie mindestens 1,5 h früher liegt
 const FAKE_VOR_AG_MS = 60000, FAKE_FRUEH_H = 60, FAKE_PUFFER_MS = 0;   // Puffer: die AGs können sich beim endgültigen Planen noch etwas verschieben
    // Fakes mindestens 1 min vor dem ersten AG; je Stunde später 60 weniger wert
+const AG_KURZ_LIN = 3, AG_KURZ_QUAD = 7200;   // AG-Laufzeit möglichst kurz: 3 je Sekunde plus Quadrat (2 h Laufzeit: 21.600 + 7.200)
 const GESAMT_MS = 2500, GESAMT_SCHRITTE = 25000, GESAMT_STARTS = 6;
 function gesamtBuendeln(input, r) {
   const cfg = Object.assign({}, CFG_DEFAULT, input.cfg), rf = cfg.zeit_rangfolge, R = RANGFOLGE[rf] || RANGFOLGE.standard;
@@ -937,7 +939,7 @@ function gesamtBuendeln(input, r) {
         const x = a[Math.floor(rng() * a.length)], y = b[Math.floor(rng() * b.length)];
         n.cl[i] = n.cl[i].map(c => (c === x ? y : c)); n.cl[j] = n.cl[j].map(c => (c === y ? x : c));
       }
-    } else if (u < 0.75 && ids.length > 1) {
+    } else if (u < 0.75 && ids.length > 1 && !cfg.ag_kurz) {   // „AG-Laufzeiten möglichst kurz“: Trains bleiben, wo der Fluss sie hinlegt
       const j = (i + 1 + Math.floor(rng() * (ids.length - 1))) % ids.length;
       if (n.tr[i].every(g => agOk(g.v, ziele[j])) && n.tr[j].every(g => agOk(g.v, ziele[i]))) [n.tr[i], n.tr[j]] = [n.tr[j], n.tr[i]];
     } else if (u < 0.85 && n.T.length > 1) {
@@ -1364,7 +1366,14 @@ function planKern(input) {
   // Clean-Offs unter den Richtwert fielen; die Zuteilung maximiert zuerst die Zahl, die Kosten wählen dann die kürzeren
   const maxOffS = cfg.max_lauf_off_h > 0 ? cfg.max_lauf_off_h * 3600 : Infinity;
   const maxAgS = cfg.max_lauf_ag_h > 0 ? cfg.max_lauf_ag_h * 3600 : Infinity;
-  const zuLangKosten = (trS, maxS) => trS > maxS ? ZU_LANG + Math.min(100000, (trS - maxS) / 60 * 50) : 0;
+  // AG-Laufzeiten möglichst kurz (Dennis 15.12.2026 23:31): die Laufzeit wiegt über dem Bündeln (kopplungMax, blockMax) und
+  // wächst überproportional, damit lieber zwei mittlere als ein sehr langer Train; unter „außerhalb der Zeiträume“. Weil die
+  // Zuteilung ein Fluss über alle Ziele ist, bekommt ein Dorf, das als einziges ein Ziel schnell erreicht, dieses Ziel.
+  const agKurz = !!cfg.ag_kurz;
+  const agKurzKosten = trS => agKurz ? AG_KURZ_LIN * trS + trS * trS / AG_KURZ_QUAD : 0;
+  // je Minute über der Grenze mehr als „lange Laufzeit zuerst“ je Minute gutschreibt (60), sonst nähme der Planer über der Grenze
+  // die längste Off (Dennis 15.12.2026: Grenze 13 h ergab eine Off mit 31 h)
+  const zuLangKosten = (trS, maxS) => trS > maxS ? ZU_LANG + Math.min(250000, (trS - maxS) / 60 * 150) : 0;
   const agFest = cfg.lauf_ag_art !== "richtwert" && maxAgS < Infinity;      // feste Obergrenze für AG-Trains
   // Ankerzeit: der Zeitpunkt, zu dem die meisten möglichen AGs (ohne AGs: Offs) des Angreifers losgehen könnten,
   // innerhalb der Wunschzeiträume bevorzugt. Die Zuteilung zieht die Befehle dorthin (Bündeln). AG-Dörfer sind knapp
@@ -1435,9 +1444,9 @@ function planKern(input) {
         if (agFest && tr > maxAgS) return;
         if (!tset(v, tr * 1000, offsetErstesAG(clean), t).length) return;
         if (gesperrt(v, tr * 1000, offsetErstesAG(clean), t)) return;
-        let cost = rng() * 3600 + tr / 10;
+        let cost = (agKurz ? rng() * 60 : rng() * 3600) + tr / 10;
         if (knappOffs && v.offHier) cost += 3600;
-        cost += zeitKosten(v, tr * 1000, offsetErstesAG(clean), t) + zuLangKosten(tr, maxAgS);
+        cost += zeitKosten(v, tr * 1000, offsetErstesAG(clean), t) + zuLangKosten(tr, maxAgS) + agKurzKosten(tr);
         kanten.push({e: fl.add(vBase + i, tBase + j, Math.min(k, rest.get(v.id)), Math.round(cost)), v, t});
       });
     });
@@ -1467,9 +1476,9 @@ function planKern(input) {
         if (agFest && tr > maxAgS) return;                                   // AG-Laufzeit über der festen Grenze
         if (!tset(v, tr * 1000, offsetErstesAG(clean), t).length) return;
         if (gesperrt(v, tr * 1000, offsetErstesAG(clean), t)) return;
-        let cost = form === "ganz" ? tr + rng() * 60 : rng() * 3600 + tr / 10;
+        let cost = form === "ganz" ? tr + rng() * 60 : (agKurz ? rng() * 60 : rng() * 3600) + tr / 10;
         if (knappOffs && v.offHier && form !== "einzeln") cost += 3600;       // Off-Dörfer behalten ihre Off als Clean-Off
-        cost += zeitKosten(v, tr * 1000, offsetErstesAG(clean), t) + zuLangKosten(tr, maxAgS);
+        cost += zeitKosten(v, tr * 1000, offsetErstesAG(clean), t) + zuLangKosten(tr, maxAgS) + agKurzKosten(tr);
         kanten.push({e: fl.add(vBase + i, tBase + j, form === "ganz" ? 1 : Math.min(capJeDorf, v.nobles), Math.round(cost)), v, t});
       });
     });

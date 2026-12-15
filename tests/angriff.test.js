@@ -2467,3 +2467,25 @@ test("Clean-Offs je AG-Ziel einzeln (Dennis 11.12.2026 01:13)", () => {
   assert.ok(n(input.agTargets[0].id) === 4 || r.warnings.some(w => w.art === "richtwert" && w.ziel === input.agTargets[0].id), "4 oder Hinweis");
   assert.ok(n(input.agTargets[1].id) <= 1 + 1, "Ziel mit 1");
 });
+
+test("AG-Laufzeiten möglichst kurz: Dorf, das als einziges ein Ziel schnell erreicht, bekommt dieses Ziel (Dennis 15.12.2026 23:31)", () => {
+  // L liegt 1 Feld neben R und 2 Felder unter U; der Block B liegt 2 Felder neben R, aber 4,5 Felder von U
+  const offs = [[1, 540, 520], [2, 541, 520], [3, 540, 521], [4, 541, 521], [5, 539, 520], [6, 539, 521]];
+  const ziele = [[950, 500, 500], [951, 501, 502]];   // U oben, R rechts neben L
+  const ags = [[960, 500, 502], [961, 503, 502]];     // L, B
+  let lauf = 0, laufStd = 0;
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const inp = langEingabe({seed, ag_kurz: true, clean_per_target: 1, train_form: "ganz"}, offs, ziele, ags);
+    inp.arrival = K.parseAnkunft("05.11.2026 08:00:00:000 bis 22:59:00:000");
+    inp.windows = K.parseFenster("04.11.2026 08:00 bis 05.11.2026 23:00").fenster;
+    const r = K.gesamtBuendeln(inp, K.plan(inp));
+    assert.deepEqual(K.pruefePlan(r, inp), []);
+    const ag = r.items.filter(i => i.kind === "ag");
+    assert.ok(ag.filter(i => i.t.id === 950).every(i => i.v.id === 960), "seed " + seed + ": U bekommt L");
+    assert.ok(ag.filter(i => i.t.id === 951).every(i => i.v.id === 961), "seed " + seed + ": R bekommt B");
+    lauf += ag.reduce((s, i) => s + i.travelMs, 0);
+    const inp0 = Object.assign({}, inp, {cfg: Object.assign({}, inp.cfg, {ag_kurz: false})});
+    laufStd += K.gesamtBuendeln(inp0, K.plan(inp0)).items.filter(i => i.kind === "ag").reduce((s, i) => s + i.travelMs, 0);
+  }
+  assert.ok(lauf <= laufStd, "nie länger als ohne die Einstellung");
+});
