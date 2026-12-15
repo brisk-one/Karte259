@@ -18,6 +18,7 @@ const INFO = {
   max_lauf_off_h: "Richtwert für die Laufzeit von Clean-Offs und übrigen Offs. Darüber nur, wenn sonst ein Ziel weniger geadelt würde oder die Clean-Offs unter den Richtwert fielen; solche Befehle stehen im Abschickplan mit „lange Laufzeit“. Übrige Offs auf Nicht-AG-Dörfer gehen nie darüber. Eine Off, die im Train mit dem ersten AG läuft, zählt wie der AG-Train. 0: keine Grenze.",
   max_lauf_ag_h: "Grenze für die Laufzeit der AG-Trains, auch für die Off, die im Train mit dem ersten AG läuft (sie hat AG-Tempo). Standard 7 Stunden. Wie streng, steht in „AG-Laufzeit-Grenze“. 0: keine Grenze.",
   ag_kurz: "Die AG-Trains werden gemeinsam auf alle Ziele verteilt, so dass die Laufzeiten zusammen möglichst kurz sind; lange Trains wiegen dabei besonders schwer. Ein Dorf, das als einziges ein Ziel schnell erreicht, bekommt deshalb dieses Ziel, auch wenn ein anderes Ziel noch näher liegt. Kurze AG-Laufzeiten gehen dann vor dem Bündeln der Sitzungen, aber nie vor den Abschickzeiträumen.",
+  jeStart: "Dieser Spieler schickt frühestens so viele Stunden nach der ersten Off oder dem ersten AG der übrigen Spieler los; seine Abschickzeiträume gelten erst ab dann. Der Planer rechnet das selbst aus und nennt den Zeitpunkt bei den Hinweisen. Leer oder 0: wie alle.",
   lauf_ag_art: "Fest (Standard): kein AG-Train läuft länger; ein Ziel, das nur mit längeren Trains geht, wird nicht geadelt (Grund steht beim Ziel). Richtwert: länger nur, wenn sonst ein Ziel weniger geadelt würde; solche Befehle sind mit „lange Laufzeit“ markiert.",
   fake_vorlauf_h: "Die ersten Fakes laufen etwa so viele Stunden vor dem ersten Off- oder AG-Abschick des ganzen Plans los. Mit einem zweiten Wert eine Spanne, etwa 3 bis 10 h: dann liegt der Beginn irgendwo dazwischen, wo die meisten Fakes passen; „bis“ leer oder 0 heißt ein fester Wert. Jeder Angreifer bekommt dafür höchstens eine zusätzliche frühe Sitzung (rund eine Stunde, höchstens eine Stunde vom Richtwert entfernt), in die etwa ein Viertel seiner Fakes geht; die übrigen bleiben in seinen Off-Sitzungen. Weil die Fakes trotzdem im Ankunftszeitraum ankommen, gehen früh nur Dörfer, die weit genug weg liegen (je Stunde früher rund zwei Felder mehr). Ohne Offs und AGs im Plan gilt kein Vorlauf. 0: aus.",
   zeit_rangfolge: "Wie der Planer abwägt, wenn nicht alles zugleich geht. Eine Sitzung sind Befehle mit höchstens 15 Minuten Pause dazwischen. Standard (stark bündeln, seit 03.12.2026): so viele Ziele wie möglich, dann Befehle innerhalb der Abschickzeiträume, dann eine Clean-Off vor dem AG abgeschickt (wenn an), dann Laufzeit-Richtwerte und Clean-Offs bis zum Richtwert, dann bündeln: möglichst wenige Sitzungen und die Ankunft je Zielspieler innerhalb der eingestellten Spanne, beides gleich wichtig (eine Stunde zu breite Ankunft wiegt wie eine Sitzung); der Planer legt Ziele an Befehle, die ohnehin losgehen, und tauscht Clean-Offs zwischen Zielen, solange es besser wird; erst danach zählen kurze Laufzeiten, zuletzt Fakes. Die Sitzungen werden weniger, einzelne dafür etwas länger, und das Rechnen dauert ein paar Sekunden länger. Kurze Laufzeiten vor Bündeln: das Verhalten bis 03.12.2026, Offs und AGs möglichst spät abschicken, Sitzungen entscheiden nur bei bis zu etwa einer halben Stunde Laufzeitunterschied, jede Clean-Off vor dem AG und das vor den Abschickzeiträumen, Ankunft je Zielspieler egal. Kurze Sitzungen zuerst: lieber eine Clean-Off weniger oder ein AG vor der Off als eine zweite Weckzeit. Nachtruhe: Offs und AGs nachts außerhalb deiner Zeiträume nur, wenn es nicht anders geht; sonst fällt das Ziel lieber weg.",
@@ -491,6 +492,13 @@ function attBlock(i) {
   cs.addEventListener("change", () => { a.eigeneStark = cs.checked; geaendert(true); });
   ls.append(cs, el("span", "ap-note", "eigene AG-Ziele stark"));
   eigen.append(ls, infoKnopf("jeStark"));
+  // später starten (Dennis 15.12.2026 23:48/23:49, 1b): frühestens N h nach der ersten Off oder dem ersten AG der übrigen
+  const lst = el("label"); lst.append(el("span", "ap-note", "startet später um"));
+  const st = el("input"); st.type = "number"; st.min = 0; st.max = 48; st.step = 0.25; st.className = "ap-n"; st.style.width = "4.5em"; st.placeholder = "0";
+  st.value = a.startNachH ? a.startNachH : ""; st.setAttribute("aria-label", "startet später um Stunden");
+  st.addEventListener("input", () => { const v = parseFloat(String(st.value).replace(",", ".")); a.startNachH = v > 0 ? Math.min(48, v) : 0; geaendert(true); });
+  lst.append(st, el("span", "ap-note", "h"));
+  eigen.append(lst, infoKnopf("jeStart"));
   // AG-Dörfer als Liste (Dennis 13.11.2026): Dörfer, in denen der Spieler AGs baut, setzen dort die AG-Zahl wie von Hand
   const agl = el("details", "ap-agliste");
   agl.append(el("summary", null, "AG-Dörfer als Liste einfügen"));
@@ -1414,7 +1422,7 @@ function kernInput(cfgExtra) {
     // Off-Dörfer aus der Liste gelten unabhängig von der Dorfauswahl
     attackers.push({id: i, name: A.name, points: A.points || 0, rollen, auswahl: A.aus ? A.aus.keys.concat(A.dorfer.filter(d => d.vorlage).map(d => d.xy)) : null, windows: own,
       windowsFake: ownF.length ? ownF : null,
-      cleanModus: a.cleanModus || null, cleanN: a.cleanN, fakeModus: a.fakeModus || null, fakeN: a.fakeN, rammenMax: a.rammenMax, eigeneStark: !!a.eigeneStark, fakeSoll: a.fakeSoll || null,
+      cleanModus: a.cleanModus || null, cleanN: a.cleanN, fakeModus: a.fakeModus || null, fakeN: a.fakeN, rammenMax: a.rammenMax, eigeneStark: !!a.eigeneStark, fakeSoll: a.fakeSoll || null, startNachH: +a.startNachH > 0 ? +a.startNachH : 0,
       fakeMax: a.fakeMax != null ? a.fakeMax : null,
       villages: A.dorfer.map(d => Object.assign({id: d.id, name: d.name, x: d.x, y: d.y, pts: d.pts, units: d.units,
                                     ab: d.rueck ? d.rueck.ab : 0, unitsHeim: d.rueck ? d.unitsHeim : undefined,

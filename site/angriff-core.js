@@ -742,7 +742,70 @@ function nachtGekuerzt(a, teile) {
  * Mehrere Tagesteile mit Häkchen „Offs und AGs“ (Dennis 19.11.2026, 1c): der Rechner wählt je AG- und Off-Ziel den Teil, in
  * dem es ankommt (zeitraumWahl). input.zielAnk {Ziel-ID: Index in oaTeile} legt das fest, sonst der erste Teil.
  */
+/**
+ * Später starten je Spieler (Dennis 15.12.2026 23:48/23:49, 1b): attacker.startNachH: er schickt frühestens so viele Stunden
+ * nach der ersten Off oder dem ersten AG der übrigen Spieler los. Erst ohne die Grenze planen, dann seine Abschickzeiträume ab
+ * diesem Zeitpunkt beschneiden und neu planen, bis die Grenze zu den übrigen passt (höchstens 3 Durchgänge). Die beschnittenen
+ * Zeiträume stehen in r.startFenster (für „gesamt bündeln“ und „Zeiten nachjustieren“).
+ */
+const START_MAX_DURCHGAENGE = 5;
+/** kleinster Abstand (ms) zwischen dem Start eines späten Spielers und dem der übrigen, minus seine Stunden */
+function startAbstand(r) {
+  const sf = r.startFenster; if (!sf) return Infinity;
+  const ids = Object.keys(sf).map(Number), kern = i => i.kind === "ag" || i.kind === "clean" || i.kind === "offziel" || i.kind === "rest";
+  const andere = Math.min(...r.items.filter(i => kern(i) && !ids.includes(i.att)).map(i => i.sendMs));
+  return Math.min(...ids.map(a => Math.min(...r.items.filter(i => kern(i) && i.att === a).map(i => i.sendMs)) - andere - sf[a].h * 3600000));
+}
+/** Hält der Plan die späteren Starts ein? Erste Off/AG der Späten frühestens h nach der ersten der übrigen (1 min Toleranz). */
+function startOk(r, sf) {
+  if (!sf || !r || !r.items) return true;
+  const ids = Object.keys(sf).map(Number), kern = i => i.kind === "ag" || i.kind === "clean" || i.kind === "offziel" || i.kind === "rest";
+  const andere = Math.min(...r.items.filter(i => kern(i) && !ids.includes(i.att)).map(i => i.sendMs));
+  if (!(andere < Infinity)) return true;
+  return ids.every(a => { const s0 = Math.min(...r.items.filter(i => kern(i) && i.att === a).map(i => i.sendMs)); return !(s0 < Infinity) || s0 >= andere + sf[a].h * 3600000 - 60000; });
+}
+function mitStartFenster(input, sf) {
+  if (!sf) return input;
+  return Object.assign({}, input, {attackers: input.attackers.map(a => sf[a.id] ? Object.assign({}, a, {windows: sf[a.id].w, windowsFake: sf[a.id].wf}) : a)});
+}
 function plan(input) {
+  const spaet = (input.attackers || []).filter(a => +a.startNachH > 0);
+  if (!spaet.length || input.attackers.length < 2) return planBasis(input);
+  const spaetIds = new Set(spaet.map(a => a.id));
+  const ersteAndere = r => Math.min(...r.items.filter(i => !spaetIds.has(i.att) && (i.kind === "ag" || i.kind === "clean" || i.kind === "offziel" || i.kind === "rest")).map(i => i.sendMs));
+  const schnitt = (roh, ab) => { const w = ivIntersect(ivNorm(roh || []), [[ab, 8.64e15]]); return w.length ? w : [[ab, ab + 60000]]; };
+  // je Durchgang die Grenze aus dem Start der übrigen im vorigen Plan; die übrigen können dadurch später beginnen, also
+  // mehrere Durchgänge und am Ende der beste Plan, der den Abstand einhält (sonst der mit dem größten Abstand, mit Hinweis)
+  let r = planBasis(input), sf = null;
+  const passend = [], alle = [];
+  for (let d = 0; d < START_MAX_DURCHGAENGE && r && r.items; d++) {
+    const T = ersteAndere(r);
+    if (!(T < Infinity)) break;
+    sf = {};
+    spaet.forEach(a => {
+      const ab = T + +a.startNachH * 3600000;
+      const roh = a.windows && a.windows.length ? a.windows : input.windows;
+      const rohF = a.windowsFake && a.windowsFake.length ? a.windowsFake : input.windowsFake != null ? input.windowsFake : roh;
+      sf[a.id] = {ab, h: +a.startNachH, w: schnitt(roh, ab), wf: schnitt(rohF, ab)};
+    });
+    r = planBasis(mitStartFenster(input, sf));
+    if (!r || !r.items) break;
+    r.startFenster = sf;
+    (startOk(r, sf) ? passend : alle).push(r);
+    if (startOk(r, sf) && Math.abs(ersteAndere(r) - T) < 60000) break;
+  }
+  const rf = (input.cfg && input.cfg.zeit_rangfolge) || "standard";
+  const bester = l => l.reduce((b, x) => (!b || besser(wahlWert(x), wahlWert(b), rf) ? x : b), null);
+  if (passend.length) r = bester(passend);
+  else if (alle.length) {
+    r = alle.reduce((b, x) => (startAbstand(x) > startAbstand(b) ? x : b), alle[0]);
+    r.warnings.push({art: "startNach", text: "Der spätere Start passt nicht ganz: wenn dieser Spieler später beginnt, beginnen die übrigen auch später (geteilte Ziele); der Plan hält den größten erreichten Abstand"});
+  }
+  if (r && r.startFenster) spaet.forEach(a => r.warnings.push({art: "startNach", att: a.id, text: (a.name || "Spieler") + " schickt ab " + fmtZeit(r.startFenster[a.id].ab).slice(0, 16) +
+      " los, " + fmtStd(+a.startNachH) + " h nach der ersten Off oder dem ersten AG der übrigen Spieler"}));
+  return r;
+}
+function planBasis(input) {
   if (input.cfg && input.cfg.ohne_fakes) input = ohneFakes(input);
   // Zeiten nachjustieren (Dennis 03.12.2026 18:18, 1c): Zuteilung und Zeitraum je Ziel bleiben, keine Suche
   if (input.fest) return planKern(Object.assign({}, input, {zielAnk: input.fest.zielAnk || input.zielAnk}));
@@ -852,6 +915,7 @@ const GESAMT_MS = 2500, GESAMT_SCHRITTE = 25000, GESAMT_STARTS = 6;
 function gesamtBuendeln(input, r) {
   const cfg = Object.assign({}, CFG_DEFAULT, input.cfg), rf = cfg.zeit_rangfolge, R = RANGFOLGE[rf] || RANGFOLGE.standard;
   if (!R.block || cfg.zeitraeume === "streng" || input._schnell || input.fest || !r || r.fehler || !r.items) return r;
+  if (r.startFenster) input = mitStartFenster(input, r.startFenster);   // später startende Spieler (15.12.2026)
   const world = input.world || makeWorld(), teile = oaTeile(input, world);
   const fest0 = festAusPlan(r), ids = Object.keys(fest0.ag);
   if (!teile.length || !ids.length) return r;
@@ -981,9 +1045,12 @@ function gesamtBuendeln(input, r) {
     restIts.forEach((it, j) => { fest.T["rest:" + it.t.id + ":" + it.v.id] = z.rT[j]; });
     const r2 = planKern(Object.assign({}, input, {fest, zielAnk: fest.zielAnk}));
     const w2 = wahlWert(r2);
-    if (w2 && besser(w2, bw, rf) && pruefePlan(r2, input).length <= verstoesse0) { best = r2; bw = w2; best.gesamtGebuendelt = true; }
+    if (w2 && besser(w2, bw, rf) && pruefePlan(r2, input).length <= verstoesse0 && startOk(r2, r.startFenster)) { best = r2; bw = w2; best.gesamtGebuendelt = true; }
   }
-  if (best !== r) { if (r.zeitraumWahl) best.zeitraumWahl = r.zeitraumWahl; if (r.nachgebuendelt) best.nachgebuendelt = r.nachgebuendelt; }
+  if (best !== r) {
+    if (r.zeitraumWahl) best.zeitraumWahl = r.zeitraumWahl; if (r.nachgebuendelt) best.nachgebuendelt = r.nachgebuendelt;
+    if (r.startFenster) { best.startFenster = r.startFenster; r.warnings.filter(w => w.art === "startNach").forEach(w => best.warnings.push(w)); }
+  }
   return best;
 }
 /** „Ohne Fakes planen“ (Dennis 02.12.2026): keine Fakeziele, keine Fakes je Dorf oder Ziel, kein Angreifer mit Fakes. */

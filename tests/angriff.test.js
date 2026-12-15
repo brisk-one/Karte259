@@ -2489,3 +2489,27 @@ test("AG-Laufzeiten möglichst kurz: Dorf, das als einziges ein Ziel schnell err
   }
   assert.ok(lauf <= laufStd, "nie länger als ohne die Einstellung");
 });
+
+test("Spieler startet später: frühestens N h nach der ersten Off oder dem ersten AG der übrigen (Dennis 15.12.2026 23:49, 1b)", () => {
+  const W = K.parseFenster("02.11.2026 08:00 bis 23:30").fenster;
+  const input = szenario({}, {windows: W});
+  const b = input.attackers.find(a => a.id === 102);
+  b.startNachH = 1;
+  const r = K.plan(input);
+  assert.ok(r.startFenster && r.startFenster[102], "Grenze berechnet");
+  const andere = Math.min(...r.items.filter(i => i.att !== 102 && ["ag", "clean", "offziel", "rest"].includes(i.kind)).map(i => i.sendMs));
+  const kernB = r.items.filter(i => i.att === 102 && ["ag", "clean", "offziel", "rest"].includes(i.kind)).map(i => i.sendMs);
+  assert.ok(Math.min(...kernB) >= andere + 3600000 - 60000, "Beta frühestens 1 h nach den anderen");
+  const beta = r.items.filter(i => i.att === 102);
+  assert.ok(beta.length > 0);
+  beta.forEach(i => assert.ok(i.sendMs >= r.startFenster[102].ab - 1000 || i.ausserhalb, "Beta ab " + K.fmtZeit(r.startFenster[102].ab) + ": " + i.kind + " " + K.fmtZeit(i.sendMs)));
+  assert.ok(beta.filter(i => i.ausserhalb).length <= beta.length / 4, "kaum außerhalb: " + beta.filter(i => i.ausserhalb).length + " von " + beta.length);
+  assert.ok(r.warnings.some(w => w.art === "startNach" && w.att === 102));
+  // gesamt bündeln hält die Grenze
+  const g = K.gesamtBuendeln(input, r);
+  g.items.filter(i => i.att === 102).forEach(i => assert.ok(i.sendMs >= r.startFenster[102].ab - 1000 || i.ausserhalb));
+  assert.ok(g.startFenster);
+  const kern = i => ["ag", "clean", "offziel", "rest"].includes(i.kind);
+  const a0 = Math.min(...g.items.filter(i => kern(i) && i.att !== 102).map(i => i.sendMs)), b0 = Math.min(...g.items.filter(i => kern(i) && i.att === 102).map(i => i.sendMs));
+  assert.ok(b0 >= a0 + 3600000 - 60000, "Abstand nach gesamt bündeln: " + K.fmtZeit(a0) + " / " + K.fmtZeit(b0));
+});
