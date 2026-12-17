@@ -753,6 +753,8 @@ function tabelleErsetzen(box, sc) {
   sc.scrollTop = oben; sc.scrollLeft = links;
   if (scrollY !== seiteY) scrollTo(scrollX, seiteY);
 }
+/** zieleZuordnen für eine Zielart, unabhängig davon, welche Art oben gewählt ist (Karte) */
+function mitArt(art, f) { const z = S.zart; S.zart = art; try { return f(); } finally { S.zart = z; } }
 /** Liste oder Spieler als AG-Ziele einem Angreifer zuordnen (Dennis 13.11.2026), auch schon vorhandene Ziele. */
 function zieleZuordnen(keys) {
   if (S.zart === "fake" || S.zielFuer == null || S.zielFuer === "") return "";
@@ -955,8 +957,11 @@ function zieleBauen() {
     const o0 = el("option", null, "automatisch"); o0.value = ""; sel.append(o0);
     S.atts.forEach((a, i) => { const o = el("option", null, ANALYSE[i] ? ANALYSE[i].name : "Angreifer " + (i + 1)); o.value = i; sel.append(o); });
     sel.value = z.assignee == null ? "" : z.assignee;
-    sel.disabled = S.zmodus !== "je";
-    sel.addEventListener("change", () => { z.assignee = sel.value === "" ? null : +sel.value; geaendert(true); });
+    // immer bedienbar (Dennis 17.12.2026 02:13): einen Angreifer wählen stellt die Verteilung auf „je Angreifer eigene Ziele“
+    sel.addEventListener("change", () => {
+      z.assignee = sel.value === "" ? null : +sel.value;
+      if (z.assignee != null && S.zmodus !== "je") { S.zmodus = "je"; geaendert(); } else geaendert(true);
+    });
     const x = el("button", "tw", "×"); x.type = "button"; x.title = "entfernen";
     x.addEventListener("click", () => { S.ziele.splice(n, 1); geaendert(); });
     const weit = nah != null && nah > W.snob_max_dist;
@@ -2345,12 +2350,13 @@ function auswahlUebernehmen() {
     $("ziel-text-note").textContent = zieleHinzu(a.keys, "Von der Karte", "fake");
     $("h-ziel").scrollIntoView();
   } else if (a.ziel === "offziel") {
-    $("ziel-text-note").textContent = zieleHinzu(a.keys, "Von der Karte", "off");
+    $("ziel-text-note").textContent = zieleHinzu(a.keys, "Von der Karte", "off") + mitArt("off", () => zieleZuordnen(a.keys));
     $("h-ziel").scrollIntoView();
   } else {
     const m = String(a.ziel).match(/^ag(?::(\d+))?$/);
     if (!m) return;
-    $("ziel-text-note").textContent = zieleHinzu(a.keys, "Von der Karte", "ag");
+    // ohne Angreifer von der Karte gilt „für …“ neben dem Eingabefeld (Dennis 17.12.2026 02:13)
+    $("ziel-text-note").textContent = zieleHinzu(a.keys, "Von der Karte", "ag") + (m[1] == null ? mitArt("ag", () => zieleZuordnen(a.keys)) : "");
     // Für einen Angreifer gewählt: alle gewählten Ziele gehören ihm, auch die schon vorhandenen
     if (m[1] != null && +m[1] < S.atts.length) {
       const ks = new Set(a.keys);
