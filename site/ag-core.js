@@ -117,7 +117,7 @@ function seitenAusBefehle(befehle) {
   (befehle || []).filter(b => b && b.nach && b.arrivalMs).forEach(b => {
     const k = koord(b.nach);
     if (!m.has(k)) m.set(k, {t: {x: b.nach.x, y: b.nach.y}, spieler: "", befehle: []});
-    m.get(k).befehle.push({von: b.von ? (b.von.name ? b.von.name + " " : "") + koord(b.von) : "", arrivalMs: b.arrivalMs});
+    m.get(k).befehle.push({von: b.von ? (b.von.name ? b.von.name + " " : "") + koord(b.von) : "", arrivalMs: b.arrivalMs, ag: (b.units && b.units.snob) || 0});
   });
   return [...m.values()].map(s => Object.assign(s, {befehle: s.befehle.sort((a, b) => a.arrivalMs - b.arrivalMs)}));
 }
@@ -139,9 +139,12 @@ const befehlKey = (t, b) => koord(t) + "@" + b.arrivalMs;
 function zieleMitOffs(ziele, seiten, keinOff, cfg) {
   const c = einstellungen(cfg), aus = new Set(keinOff || []), m = new Map((ziele || []).map(z => [koord(z.t), Object.assign({}, z)]));
   (seiten || []).forEach(s => {
-    const offs = s.befehle.filter(b => !aus.has(befehlKey(s.t, b)));
+    // Laufende AGs (Befehle mit AG, nur aus der Befehlsübersicht erkennbar; Dennis 18.12.2026 07:18) zählen fürs Ziel mit und sind
+    // keine Off. Neue AGs kommen hinter den letzten laufenden Befehl (Off oder AG).
+    const ags = s.befehle.filter(b => b.ag > 0), offs = s.befehle.filter(b => !b.ag && !aus.has(befehlKey(s.t, b)));
     const z = m.get(koord(s.t)) || {t: s.t, ankunft: null};
-    if (offs.length) Object.assign(z, {ankunft: Math.max(...offs.map(b => b.arrivalMs)) + c.nachOffMs, ausOffs: offs.length});
+    const zeiten = offs.concat(ags).map(b => b.arrivalMs);
+    if (zeiten.length) Object.assign(z, {ankunft: Math.max(...zeiten) + c.nachOffMs, ausOffs: offs.length, laufendeAGs: ags.reduce((n, b) => n + b.ag, 0)});
     m.set(koord(s.t), z);
   });
   return [...m.values()];
@@ -167,7 +170,7 @@ function planen(eingabe) {
   const laufMs = (v, t) => K.travelS(world, "snob", K.dist(v, t)) * 1000;
   const doerfer = agDoerfer(eingabe.villages).map(d => Object.assign(d, {zuege: Math.floor(d.ags / n), frei: Math.floor(d.ags / n), rest: d.ags % n, av: Object.assign({}, d.truppen)}));
   const zuegeJe = Math.ceil(c.agsJeZiel / n);
-  const ziele = (eingabe.ziele || []).filter(z => z.ankunft != null).map(z => ({t: z.t, ankunft: z.ankunft, offs: z.ausOffs || 0, zuege: [], ags: 0, soll: zuegeJe * n}));
+  const ziele = (eingabe.ziele || []).filter(z => z.ankunft != null).map(z => ({t: z.t, ankunft: z.ankunft, offs: z.ausOffs || 0, laufend: z.laufendeAGs || 0, zuege: [], ags: 0, soll: zuegeJe * n}));
   ziele.forEach(z => { z.kandidaten = doerfer.filter(d => d.zuege > 0 && z.ankunft - laufMs(d, z.t) >= ab); });
   const zugDazu = (d, z) => {
     d.frei--;
@@ -181,19 +184,20 @@ function planen(eingabe) {
     z.zuege.push(zug); z.ags += n;
   };
   ziele.slice().sort((a, b) => b.offs - a.offs || a.kandidaten.length - b.kandidaten.length || a.ankunft - b.ankunft).forEach(z => {
-    const frei = z.kandidaten.filter(d => d.frei > 0);
-    if (frei.length < zuegeJe) { z.zuWenig = true; z.erreicht = false; return; }   // nur ganz belegen, halbe Trains adeln nicht
-    frei.sort((a, b) => K.dist(a, z.t) - K.dist(b, z.t)).slice(0, zuegeJe).forEach(d => zugDazu(d, z));
+    const brauche = Math.ceil(Math.max(0, c.agsJeZiel - z.laufend) / n), frei = z.kandidaten.filter(d => d.frei > 0);
+    if (!brauche) return;                                              // laufende AGs reichen schon
+    if (frei.length < brauche) { z.zuWenig = true; z.erreicht = false; return; }   // nur ganz belegen, halbe Trains adeln nicht
+    frei.sort((a, b) => K.dist(a, z.t) - K.dist(b, z.t)).slice(0, brauche).forEach(d => zugDazu(d, z));
   });
   // AG-Spam (Dennis 18.12.2026 06:10): alle übrigen Trains so früh wie möglich hinter die letzte Off, auch über agsJeZiel hinaus
   // bis spamMax je Ziel; je Ziel höchstens ein Train je Dorf. Belegte Ziele zuerst, sonst das früheste Abschicken.
   if (c.spam) for (;;) {
     let best = null;
     doerfer.filter(d => d.frei > 0).forEach(d => ziele.forEach(z => {
-      if (z.ags + n > c.spamMax || z.zuege.some(zg => zg[0].von.x === d.x && zg[0].von.y === d.y)) return;
+      if (z.laufend + z.ags + n > c.spamMax || z.zuege.some(zg => zg[0].von.x === d.x && zg[0].von.y === d.y)) return;
       const send = z.ankunft - laufMs(d, z.t);
       if (send < ab) return;
-      const key = [z.ags > 0 ? 0 : 1, send];
+      const key = [z.ags + z.laufend > 0 ? 0 : 1, send];
       if (!best || key[0] < best.key[0] || (key[0] === best.key[0] && key[1] < best.key[1])) best = {d, z, key};
     }));
     if (!best) break;
@@ -205,7 +209,7 @@ function planen(eingabe) {
     z.zuege.sort((a, b) => b[0].laufMs - a[0].laufMs).forEach((zug, zi) => zug.forEach((b, i) => {
       b.arrivalMs = z.ankunft + k++ * c.abstandMs; b.sendMs = b.arrivalMs - b.laufMs; b.nr = i + 1; b.zug = zi + 1;
     }));
-    z.erreicht = z.ags >= c.agsJeZiel;
+    z.erreicht = z.laufend + z.ags >= c.agsJeZiel;
   });
   if (c.offSplit) doerfer.forEach(d => {          // Off-Truppen gleichmäßig auf die AGs des Dorfs
     const cmds = ziele.flatMap(z => z.zuege.flat()).filter(b => b.von.x === d.x && b.von.y === d.y).sort((a, b) => a.arrivalMs - b.arrivalMs);

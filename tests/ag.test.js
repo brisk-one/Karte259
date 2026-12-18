@@ -90,3 +90,13 @@ test("AG-Spam: übrige AGs auf belegte Ziele, über 4 hinaus bis spamMax", () =>
   assert.equal(p.ziele[0].ags, 5); assert.equal(p.ziele[0].spam, 1);
   assert.ok(p.ziele[0].zuege.flat().every((b, i, a) => !i || a[i - 1].arrivalMs < b.arrivalMs));
 });
+test("Laufende AGs zählen mit, neu nur der Rest hinter dem letzten Befehl", () => {
+  const t = {x: 510, y: 500};
+  const s = A.seitenAusBefehle([{von: {x: 1, y: 1}, nach: t, arrivalMs: T0, units: {axe: 6000}},
+                                {von: {x: 2, y: 2}, nach: t, arrivalMs: T0 + 1000, units: {axe: 100, snob: 1}},
+                                {von: {x: 2, y: 2}, nach: t, arrivalMs: T0 + 1050, units: {axe: 100, snob: 1}}]);
+  const z = A.zieleMitOffs([], s, [], {});
+  assert.equal(z[0].ankunft, T0 + 1150); assert.equal(z[0].laufendeAGs, 2); assert.equal(z[0].ausOffs, 1);
+  const p = A.planen({ziele: z, villages: V, world: W, now: NOW, cfg: {modus: "einzeln"}});
+  assert.equal(p.ziele[0].ags, 2); assert.ok(p.ziele[0].erreicht);
+});

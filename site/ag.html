@@ -50,6 +50,18 @@
 <div class="wrap" id="zusatz-sperre"><section class="panel"><h2>AG-Planer</h2>
   <div class="body"><p class="empty" id="zusatz-msg">Lade …</p></div></section></div>
 <main class="wrap" id="seite" hidden>
+  <section class="panel" aria-labelledby="h-upd">
+    <h2 id="h-upd">Plan aktualisieren
+      <span class="hint">Neue Befehls- und Truppenübersicht einfügen, „Aktualisieren“: die alten Stände werden ersetzt, Häkchen, andere Spieler und Einstellungen bleiben. Laufende AGs zählen mit, verplant wird nur, was noch fehlt.</span></h2>
+    <div class="body" style="display:grid; gap:6px">
+      <div class="ag-modi" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+        <textarea class="ap-ta" id="upd-bef" spellcheck="false" style="min-height:60px" placeholder="Befehlsübersicht (Übersichten › Befehle, Strg+A)"></textarea>
+        <textarea class="ap-ta" id="upd-tr" spellcheck="false" style="min-height:60px" placeholder="Truppenübersicht, Ansicht „Alle“ (Strg+A)"></textarea>
+      </div>
+      <div class="ap-row"><button class="tw" type="button" id="upd-los">Aktualisieren</button><span class="ap-note" id="upd-note"></span></div>
+    </div>
+  </section>
+
   <section class="panel" aria-labelledby="h-modus">
     <h2 id="h-modus">1 · AGs je Dorf
       <span class="hint">Wie die AGs eines Dorfs losgehen: jedes einzeln auf ein anderes Ziel oder zusammen als Train.</span></h2>

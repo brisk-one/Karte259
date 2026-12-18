@@ -160,6 +160,10 @@ function zeigenSeiten() {
     box.append(el("b", null, zielText(s.t) + (ds ? " · mit Dorfseite" : "") + " · " + (offs.length ? "AG ab " + zeit(Math.max(...offs.map(b => b.arrivalMs)) + A.einstellungen(S.cfg).nachOffMs) : "keine Off markiert")));
     const chips = el("div", "df-chips");
     s.befehle.forEach(b => {
+      if (b.ag) {          // laufendes AG: zählt fürs Ziel, keine Off
+        const c = el("span", "df-chip an"); c.append(el("span", null, "AG ×" + b.ag + " " + zeit(b.arrivalMs)), el("small", null, b.von || ""));
+        chips.append(c); return;
+      }
       const k = A.befehlKey(s.t, b), c = el("label", "df-chip" + (aus.has(k) ? "" : " an")), i = el("input");
       i.type = "checkbox"; i.checked = !aus.has(k);
       i.addEventListener("change", () => { const st = new Set(S.keinOff); i.checked ? st.delete(k) : st.add(k); S.keinOff = [...st]; speichern(); rechnen(); zeigen(); });
@@ -198,7 +202,7 @@ function zeigenPlan() {
   teile.push(exportZeile(p), el("p", "ap-note", "In DS-Ultimate einen Angriffsplan für Welt 259 öffnen, „Import DS-Ultimate“ (JSON) oder „Import Workbench“ (Zeilen) wählen, einfügen. Symbol: AG. Abschickzeiten, die schon vorbei sind (durchgestrichen), kommen nicht mit."));
   teile.push(el("h3", null, "Je Ziel"));
   teile.push(tabelle(["Ziel", "Ankunft", "AGs", "Herkunft"], p.ziele.map(z => ({cls: z.erreicht ? null : "warn", zellen: [
-    zielText(z.t), zeit(z.ankunft) + (z.offs ? " (nach " + plural(z.offs, "Off", "Offs") + ")" : ""), z.ags + (z.spam ? " (" + z.spam + " Spam)" : "") + " von " + p.c.agsJeZiel, z.zuege.map(zg => koord(zg[0].von) + " " + (zg[0].von.name || "") + (zg.length > 1 ? " (" + zg.length + "er)" : "")).join("; ") || "–"]}))));
+    zielText(z.t), zeit(z.ankunft) + (z.offs ? " (nach " + plural(z.offs, "Off", "Offs") + ")" : ""), (z.laufend ? z.laufend + " laufend + " : "") + z.ags + (z.laufend ? " neu" : "") + (z.spam ? " (" + z.spam + " Spam)" : "") + " von " + p.c.agsJeZiel, z.zuege.map(zg => koord(zg[0].von) + " " + (zg[0].von.name || "") + (zg.length > 1 ? " (" + zg.length + "er)" : "")).join("; ") || "–"]}))));
   teile.push(el("h3", null, "Alle AGs nach Abschickzeit"), exportZeile(p));
   teile.push(tabelle(["Abschick", "Herkunft", "Ziel", "Train", "Begleitschutz", "Ankunft"], p.befehle.map(b => ({cls: b.sendMs < Date.now() ? "vorbei" : null, zellen: [
     zeit(b.sendMs), koord(b.von) + " " + (b.von.name || ""), zielText(b.nach), p.n > 1 ? "AG " + b.nr + " von " + p.n : "einzeln",
@@ -258,6 +262,18 @@ function felder() {
 [["bef", "befehle"], ["ziele", "ziele"], ["ankunft", "ankunft"], ["tr", "truppen"]].forEach(([id, k]) => $(id).addEventListener("input", () => {
   S[k] = $(id).value; speichern(); spaeter(() => { rechnen(); zeigen(); });
 }));
+$("upd-los").addEventListener("click", () => {          // Plan aktualisieren (Dennis 18.12.2026 07:18): neue Stände ersetzen die alten
+  const b = $("upd-bef").value, t = $("upd-tr").value, n = $("upd-note");
+  if (!b.trim() && !t.trim()) { n.className = "ap-warn"; n.textContent = "Erst Befehls- oder Truppenübersicht einfügen."; return; }
+  if (b.trim()) S.befehle = b;
+  if (t.trim()) S.truppen = t;
+  speichern(); $("upd-bef").value = ""; $("upd-tr").value = ""; $("bef").value = S.befehle; $("tr").value = S.truppen;
+  rechnen(); zeigen();
+  const p = ERG.plan;
+  n.className = "ap-done";
+  n.textContent = "Aktualisiert " + hmf.format(new Date()) + " Uhr: " + [b.trim() && "Befehle", t.trim() && "Truppen"].filter(Boolean).join(" und ") + " ersetzt" +
+    (p ? "; " + plural(p.ziele.reduce((x, z) => x + z.laufend, 0), "AG läuft", "AGs laufen") + ", " + plural(p.befehle.length, "AG", "AGs") + " neu verplant." : ".");
+});
 $("fremd-dazu").addEventListener("click", () => {
   const text = $("fremd").value, name = $("fremd-name").value.trim() || "Spieler " + (S.fremd.length + 1), n = $("fremd-note");
   const anz = text.trim() ? K.parseBefehle(text, Date.now(), SPALTEN).befehle.length : 0;
