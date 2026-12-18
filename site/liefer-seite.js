@@ -213,8 +213,10 @@ function zeichneGruppe() {
   const ist = Array.isArray(S.gruppeIst) ? new Set(S.gruppeIst) : null;
   const kopf = el("div", "ap-row");
   kopf.append(el("b", null, soll.length + (soll.length === 1 ? " Dorf" : " Dörfer")));
-  const alle = el("button", "tw", "Liste kopieren"); alle.type = "button";
-  alle.addEventListener("click", () => kopieren(soll.map(zeile).join("\n"), alle));
+  // Kopieren nur als Koordinaten x|y: so nimmt sie „Koordinaten hinzufügen“ der Gruppenverwaltung an (Dennis 17:05)
+  const koords = ds => ds.map(koord).join(" ");      // mit Leerzeichen getrennt, wie im Beispiel des Spiels „123|456 234|567“
+  const knopf = (text, ds) => { const b = el("button", "tw", text); b.type = "button"; b.addEventListener("click", () => kopieren(koords(ds), b)); return b; };
+  const alle = knopf("Koordinaten kopieren", soll);
   const fertig = el("button", "tw", "Ist im Spiel so"); fertig.type = "button";
   fertig.title = "Merkt sich diesen Stand; danach zeigt die Seite nur noch Änderungen";
   fertig.addEventListener("click", () => { S.gruppeIst = soll.map(koord); speichern(); zeichneGruppe(); });
@@ -225,8 +227,8 @@ function zeichneGruppe() {
     const dazu = soll.filter(d => !ist.has(koord(d))), weg = D.filter(d => ist.has(koord(d)) && !sollK.has(koord(d)));
     if (!dazu.length && !weg.length) box.append(el("p", "ap-note", "Die Gruppe im Spiel ist aktuell, nichts zu ändern."));
     else {
-      if (dazu.length) { box.append(el("p", "lf-plus", "Hinzufügen (" + dazu.length + "):")); box.append(el("pre", "lf-gr", dazu.map(zeile).join("\n"))); }
-      if (weg.length) { box.append(el("p", "lf-minus", "Herausnehmen, jetzt Ziel (" + weg.length + "):")); box.append(el("pre", "lf-gr", weg.map(zeile).join("\n"))); }
+      if (dazu.length) { const r = el("div", "ap-row"); r.append(el("span", "lf-plus", "Hinzufügen (" + dazu.length + ")"), knopf("Koordinaten kopieren", dazu)); box.append(r, el("pre", "lf-gr", dazu.map(zeile).join("\n"))); }
+      if (weg.length) { const r = el("div", "ap-row"); r.append(el("span", "lf-minus", "Herausnehmen, jetzt Ziel (" + weg.length + ")"), knopf("Koordinaten kopieren", weg)); box.append(r, el("pre", "lf-gr", weg.map(zeile).join("\n"))); }
       box.append(el("p", "ap-note", "Danach „Ist im Spiel so“ klicken."));
     }
   }
