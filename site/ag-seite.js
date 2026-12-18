@@ -8,7 +8,7 @@ const EINHEIT = {spear: "Speer", sword: "Schwert", axe: "Axt", archer: "Bogen", 
 const MODI = [["einzeln", "Einzeln", "jedes AG eines Dorfs auf ein anderes Ziel"], ["zug2", "2er-Train", "je 2 AGs eines Dorfs zusammen"],
               ["zug4", "4er-Train", "je 4 AGs eines Dorfs zusammen"]];
 const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitBH", "Begleitschutz je AG (BH)"], ["abstandMs", "Abstand der AGs (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Vorlauf (Minuten)"]];
-let S = {bereich: {}, sortierung: "x", dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], truppen: "", cfg: {modus: "zug4"}};
+let S = {fremd: [], bereich: {}, sortierung: "x", dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], truppen: "", cfg: {modus: "zug4"}};
 let P = null, pIdx = {}, V = null, IDS = null, W = null, SPALTEN, WELT = "de259";
 const byXY = new Map();
 let ERG = null;
@@ -22,6 +22,7 @@ function laden() {
   if (typeof S.befehle !== "string") S.befehle = "";
   if (!Array.isArray(S.dorfseiten)) S.dorfseiten = [];
   if (!S.bereich || typeof S.bereich !== "object") S.bereich = {};
+  if (!Array.isArray(S.fremd)) S.fremd = [];
   if (S.seiten.trim()) {          // altes Dorfseiten-Feld übernehmen; stand dort die Befehlsübersicht, kommt sie ins Befehlsfeld
     const alt = A.leseDorfseiten(S.seiten);
     if (alt.length) dorfDazu(alt); else if (!S.befehle.trim()) S.befehle = S.seiten;
@@ -109,12 +110,14 @@ function bereichFelder() {
 function rechnen() {
   const now = Date.now(), ank = A.parseZeit(S.ankunft, now);
   const z = A.leseZiele(S.ziele, ank, now), bef = S.befehle.trim() ? K.parseBefehle(S.befehle, now, SPALTEN) : {befehle: [], fehler: []};
-  const alle = A.seitenZusammen(A.seitenAusBefehle(bef.befehle), A.leseDorfseiten(S.befehle, now), S.dorfseiten);
+  // andere Spieler (Dennis 18.12.2026 05:50): ihre Befehlsübersichten zählen wie die eigene
+  const fremd = S.fremd.map(f => K.parseBefehle(f.text, now, SPALTEN).befehle.map(b => Object.assign({}, b, {von: Object.assign({}, b.von, {name: f.name})})));
+  const alle = A.seitenZusammen(A.seitenAusBefehle(bef.befehle), ...fremd.map(A.seitenAusBefehle), A.leseDorfseiten(S.befehle, now), S.dorfseiten);
   const seiten = alle.filter(imBereich).sort(SORT[S.sortierung] || SORT.x);
   z.ziele = A.zieleMitOffs(z.ziele, seiten, S.keinOff, S.cfg);
   const tr = S.truppen.trim() ? So.leseDorfTruppen(S.truppen, SPALTEN) : {villages: [], errors: [], warnings: []};
   const plan = z.ziele.some(x => x.ankunft != null) && tr.villages.length ? A.planen({ziele: z.ziele, villages: tr.villages, world: W, now, cfg: S.cfg}) : null;
-  ERG = {now, ank, z, seiten, alle, bef, tr, plan, quellen: A.agDoerfer(tr.villages)};
+  ERG = {now, ank, z, seiten, alle, bef, fremd, tr, plan, quellen: A.agDoerfer(tr.villages)};
 }
 
 /* ---------- Anzeige ---------- */
@@ -132,6 +135,12 @@ function zeigen() {
     " (Offs unten abwählbar)" + (e.bef.fehler.length && !A.leseDorfseiten(S.befehle, e.now).length ? ". " + plural(e.bef.fehler.length, "Zeile", "Zeilen") + " nicht gelesen (" + e.bef.fehler[0] + ")" : "") + "." : "";
   const raus = e.alle.length - e.seiten.length;
   $("bereich-note").textContent = e.alle.length ? e.seiten.length + " von " + plural(e.alle.length, "Ziel", "Zielen") + " im Bereich" + (raus ? ", " + raus + " ausgeblendet und nicht im Plan" : "") + "." : "";
+  $("fremd-liste").replaceChildren(...S.fremd.map((f, i) => {
+    const c = el("span", "df-chip an"), w = el("button", "tw", "entfernen"); w.type = "button";
+    w.addEventListener("click", () => { S.fremd.splice(i, 1); speichern(); rechnen(); zeigen(); });
+    c.append(el("span", null, f.name + ": " + plural(e.fremd[i].length, "Angriff", "Angriffe")), w);
+    return c;
+  }));
   zeigenSeiten();
   const tn = $("tr-note");
   tn.className = e.tr.errors.length ? "ap-warn" : "ap-note";
@@ -237,6 +246,16 @@ function felder() {
 [["bef", "befehle"], ["ziele", "ziele"], ["ankunft", "ankunft"], ["tr", "truppen"]].forEach(([id, k]) => $(id).addEventListener("input", () => {
   S[k] = $(id).value; speichern(); spaeter(() => { rechnen(); zeigen(); });
 }));
+$("fremd-dazu").addEventListener("click", () => {
+  const text = $("fremd").value, name = $("fremd-name").value.trim() || "Spieler " + (S.fremd.length + 1), n = $("fremd-note");
+  const anz = text.trim() ? K.parseBefehle(text, Date.now(), SPALTEN).befehle.length : 0;
+  n.className = anz ? "ap-done" : "ap-warn";
+  if (!anz) { n.textContent = "Keine laufenden Angriffe erkannt."; return; }
+  S.fremd = S.fremd.filter(f => f.name !== name).concat({name, text});   // gleicher Name: ersetzt die alte Übersicht
+  speichern(); $("fremd").value = ""; $("fremd-name").value = "";
+  rechnen(); zeigen();
+  n.textContent = name + ": " + plural(anz, "Angriff", "Angriffe") + " übernommen, Plan neu gerechnet.";
+});
 $("dorf-dazu").addEventListener("click", () => {
   const seiten = A.leseDorfseiten($("dorf").value), n = $("dorf-note");
   n.className = seiten.length ? "ap-done" : "ap-warn";
