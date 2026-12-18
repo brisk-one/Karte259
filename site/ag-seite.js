@@ -7,7 +7,7 @@ const EINHEIT = {spear: "Speer", sword: "Schwert", axe: "Axt", archer: "Bogen", 
                  heavy: "SKav", ram: "Ramme", catapult: "Katapult", knight: "Paladin", snob: "AG"};
 const MODI = [["einzeln", "Einzeln", "jedes AG eines Dorfs auf ein anderes Ziel"], ["zug2", "2er-Train", "je 2 AGs eines Dorfs zusammen"],
               ["zug4", "4er-Train", "je 4 AGs eines Dorfs zusammen"]];
-const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitBH", "Begleitschutz je AG (BH)"], ["abstandMs", "Abstand der AGs (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Vorlauf (Minuten)"]];
+const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitAxt", "Begleitschutz je AG (Äxte, ersatzweise halb so viele LKav oder SKav)"], ["abstandMs", "Abstand der AGs (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Vorlauf (Minuten)"]];
 let S = {fremd: [], bereich: {}, sortierung: "x", dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], truppen: "", cfg: {modus: "zug4"}};
 let P = null, pIdx = {}, V = null, IDS = null, W = null, SPALTEN, WELT = "de259";
 const byXY = new Map();
@@ -148,7 +148,7 @@ function zeigen() {
     plural(e.quellen.length, "Dorf", "Dörfer") + " mit AGs, zusammen " + plural(e.quellen.reduce((s, q) => s + q.ags, 0), "AG", "AGs") + "." : "";
   const n = A.MODI[c.modus];
   $("cfg-note").textContent = "Je Ziel " + plural(c.agsJeZiel, "AG", "AGs") + (n > 1 ? " in " + plural(Math.ceil(c.agsJeZiel / n), n + "er-Train", n + "er-Trains") + " aus verschiedenen Dörfern" : " aus verschiedenen Dörfern") +
-    ", die nächsten Dörfer zuerst. Die AGs eines Ziels kommen nacheinander im Abstand von " + c.abstandMs + " ms an, jedes mit etwa " + nf.format(c.begleitBH) + " BH Begleitschutz (Äxte zuerst). Abschick frühestens jetzt plus Vorlauf.";
+    ", die nächsten Dörfer zuerst. Die AGs eines Ziels kommen nacheinander im Abstand von " + c.abstandMs + " ms an, jedes mit " + nf.format(c.begleitAxt) + " Äxten Begleitschutz, ersatzweise " + nf.format(Math.ceil(c.begleitAxt / 2)) + " LKav oder SKav, nie Speer oder Schwert. Abschick frühestens jetzt plus Vorlauf.";
   zeigenPlan();
 }
 /** Dorfseiten: je Ziel die laufenden Angriffe als Häkchen „Off“ (Standard an). */

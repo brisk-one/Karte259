@@ -69,3 +69,9 @@ test("Verteilung: Ziel mit mehr Offs zuerst, nur ganz belegen", () => {
   assert.deepEqual(p.ziele.map(x => x.ags), [0, 4]);
   assert.ok(p.ziele[0].zuWenig, "Ziel mit 1 Off bekommt keinen halben Train");
 });
+test("Begleitschutz: nur Äxte oder LKav, nie Speer", () => {
+  const v = lage([{name: "A", x: 500, y: 500, eigene: {spear: 5000, sword: 500, axe: 150, light: 30, heavy: 10, snob: 4}}]);
+  const p = A.planen({ziele: [ZIELE[0]], villages: v, world: W, now: NOW, cfg: {modus: "zug4"}});
+  const u = p.ziele[0].zuege[0].map(b => [b.units.axe, b.units.light, b.units.heavy, b.units.spear + b.units.sword, b.knapp]);
+  assert.deepEqual(u, [[100, 0, 0, 0, false], [50, 25, 0, 0, false], [0, 5, 10, 0, true], [0, 0, 0, 0, true]]);
+});

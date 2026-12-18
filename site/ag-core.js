@@ -14,8 +14,9 @@
    - Verteilung (Dennis 18.12.2026 05:26): Ziele mit den meisten laufenden Offs zuerst, bei gleich vielen die mit den wenigsten
      erreichbaren Zügen; je Ziel die nächsten Dörfer (kürzeste Laufzeit). Ein Ziel wird nur ganz belegt, sonst gar nicht, damit
      keine AGs in halben Trains stecken. Erreichbar heißt Abschick frühestens jetzt plus vorlaufMin.
-   - Begleitschutz je AG: begleitBH BH aus den Truppen des Dorfs (Zeile „eigene“), Äxte zuerst (wie im Angriffsplaner).
-     Reicht er nicht für alle AGs, geht das AG mit dem, was da ist; gemeldet wird es in der Liste.
+   - Begleitschutz je AG (Dennis 18.12.2026 05:55): nur Äxte, LKav oder SKav, nie Speer oder Schwert (daran stirbt das AG). Standard
+     begleitAxt = 100 Äxte, ersatzweise LKav, sonst SKav, je 1 für 2 Äxte (also 50 LKav oder 50 SKav); aus der Zeile „eigene“ des Dorfs. Reicht es nicht,
+     geht das AG mit dem, was da ist; gemeldet wird es in der Liste.
    Ohne DOM, im Browser window.AG (braucht window.Angriff), in Node module.exports. */
 (function (root) {
 "use strict";
@@ -23,8 +24,8 @@ const node = typeof module !== "undefined" && module.exports;
 const K = node ? require("./angriff-core.js") : root.Angriff;
 
 const MODI = {einzeln: 1, zug2: 2, zug4: 4};
-const STANDARD = {agsJeZiel: 4, begleitBH: 100, vorlaufMin: 5, abstandMs: 50, nachOffMs: 100};
-const GRENZEN = {agsJeZiel: [1, 20], begleitBH: [0, 20000], vorlaufMin: [0, 600], abstandMs: [0, 999], nachOffMs: [0, 600000]};
+const STANDARD = {agsJeZiel: 4, begleitAxt: 100, vorlaufMin: 5, abstandMs: 50, nachOffMs: 100};
+const GRENZEN = {agsJeZiel: [1, 20], begleitAxt: [0, 5000], vorlaufMin: [0, 600], abstandMs: [0, 999], nachOffMs: [0, 600000]};
 /** DS-Ultimate-Symbol AG (wie im Angriffsplaner, DSU_TYPE.ag). */
 const DSU_AG = 11;
 const koord = d => d.x + "|" + d.y;
@@ -137,6 +138,15 @@ function zieleMitOffs(ziele, seiten, keinOff, cfg) {
   return [...m.values()];
 }
 
+/** Begleitschutz eines AG: n Äxte, fehlende Äxte durch LKav ersetzt, dann durch SKav (je 1 für 2 Äxte, also 50 LKav oder 50 SKav
+    für 100 Äxte; Verhältnis SKav von Claude angenommen, wie LKav); zieht die Einheiten von av ab. */
+function begleit(av, n) {
+  const axe = Math.min(av.axe || 0, n), light = Math.min(av.light || 0, Math.ceil((n - axe) / 2));
+  const heavy = Math.min(av.heavy || 0, Math.ceil(Math.max(0, n - axe - 2 * light) / 2));
+  av.axe = (av.axe || 0) - axe; av.light = (av.light || 0) - light; av.heavy = (av.heavy || 0) - heavy;
+  return {axe, light, heavy};
+}
+
 /**
  * Plan rechnen. eingabe {ziele (leseZiele), villages (leseDorfTruppen), world, now, cfg}.
  * Ergebnis {ziele: [{t, ankunft, offs, zuege: [[cmd]], ags, soll, erreicht, kandidaten, zuWenig}], befehle (nach Abschick),
@@ -157,10 +167,10 @@ function planen(eingabe) {
       d.frei--;
       const lauf = laufMs(d, z.t), zug = [];
       for (let i = 0; i < n; i++) {
-        const esc = K.begleitschutz(d.av, c.begleitBH, pop), units = Object.fromEntries(K.UNITS.map(u => [u, esc[u] || 0]));
+        const esc = begleit(d.av, c.begleitAxt), units = Object.fromEntries(K.UNITS.map(u => [u, esc[u] || 0]));
         units.snob = 1;
         const bh = K.UNITS.filter(u => u !== "snob").reduce((s, u) => s + units[u] * pop[u], 0);
-        zug.push({von: {x: d.x, y: d.y, name: d.name}, nach: z.t, units, slow: K.langsamste(units, world), laufMs: lauf, begleitBH: bh, knapp: bh < c.begleitBH});
+        zug.push({von: {x: d.x, y: d.y, name: d.name}, nach: z.t, units, slow: K.langsamste(units, world), laufMs: lauf, begleitBH: bh, knapp: esc.axe + 2 * esc.light + 2 * esc.heavy < c.begleitAxt});
       }
       z.zuege.push(zug); z.ags += n;
     });
@@ -202,7 +212,7 @@ function exportWB(befehle, idVon) {
   return {text: zeilen.join("\n"), n: zeilen.length, fehlt};
 }
 
-const api = {MODI, STANDARD, GRENZEN, DSU_AG, einstellungen, parseZeit, leseZiele, leseDorfseiten, seitenAusBefehle, seitenZusammen, befehlKey, zieleMitOffs, agDoerfer, planen, exportDSU, exportWB};
+const api = {MODI, STANDARD, GRENZEN, DSU_AG, einstellungen, begleit, parseZeit, leseZiele, leseDorfseiten, seitenAusBefehle, seitenZusammen, befehlKey, zieleMitOffs, agDoerfer, planen, exportDSU, exportWB};
 if (node) module.exports = api;
 else root.AG = api;
 })(typeof window !== "undefined" ? window : globalThis);
