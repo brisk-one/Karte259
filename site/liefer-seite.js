@@ -17,6 +17,7 @@ function laden() {
   if (!S.ziele || typeof S.ziele !== "object") S.ziele = {};
   if (!Array.isArray(S.laufend)) S.laufend = [];
   delete S.kosten;             // AG-Kosten sind fest (Dennis 18.12.2026 16:31)
+  if (!S.standard || typeof S.standard !== "object") S.standard = {modus: "ags", ags: 1};
   if (typeof S.gegner !== "string") S.gegner = "Nice, Nice?!, CB, LYRAN, Schade, KI";
   // angekommene Lieferungen nach einem Tag vergessen
   S.laufend = S.laufend.filter(l => l.arrMs > Date.now() - 86400000);
@@ -66,13 +67,14 @@ function einlesen() {
 }
 function zielUmschalten(d) {
   const k = koord(d);
-  if (S.ziele[k]) delete S.ziele[k]; else S.ziele[k] = {modus: "ags", ags: 1};
+  if (S.ziele[k]) delete S.ziele[k]; else S.ziele[k] = neuesZiel();
   speichern(); rechnen();
 }
 
 /* ---------- Karte: Reiter „Karte“ im iframe (Wunsch Dennis 18.12.2026 16:30) ----------
    karte.html?auswahl=liefer meldet „bereit“ und jede Auswahl; diese Seite schickt eigene Dörfer, Ziele, Lieferwege
    und Gegner-Stämme. Gleiche Herkunft, Nachrichten von anderswo werden verworfen. */
+const neuesZiel = () => Object.assign({}, S.standard || {modus: "ags", ags: 1});
 const xyKey = d => d.x * 1000 + d.y;
 let KARTE_BEREIT = false;
 function senden() {
@@ -90,7 +92,7 @@ window.addEventListener("message", e => {
     const neu = new Set(e.data.keys);
     D.forEach(d => {
       const k = koord(d), an = neu.has(xyKey(d));
-      if (an && !S.ziele[k]) S.ziele[k] = {modus: "ags", ags: 1};
+      if (an && !S.ziele[k]) S.ziele[k] = neuesZiel();
       if (!an && S.ziele[k]) delete S.ziele[k];
     });
     speichern(); rechnen();
@@ -103,6 +105,19 @@ function zeichneZiele() {
   box.textContent = "";
   const ziele = D.filter(d => S.ziele[koord(d)]);
   if (!ziele.length) { box.append(el("p", "empty", "Noch kein Ziel. Eigenes Dorf auf der Karte oder in der Liste unten anklicken.")); return; }
+  // Bedarf für alle Ziele auf einmal (Wunsch Dennis 18.12.2026 16:46); gilt auch für neu gewählte Ziele
+  const alle = el("div", "ap-row lf-alle"), sel = el("select"), n = el("input", "df-in"), ok = el("button", "tw", "Für alle übernehmen");
+  [["ags", "AGs"], ["voll", "Speicher voll"]].forEach(([v, t]) => { const o = el("option", null, t); o.value = v; o.selected = S.standard.modus === v; sel.append(o); });
+  n.type = "number"; n.min = 1; n.max = 50; n.value = S.standard.ags; n.hidden = S.standard.modus === "voll"; n.setAttribute("aria-label", "Anzahl AGs für alle");
+  sel.addEventListener("change", () => { n.hidden = sel.value === "voll"; });
+  ok.type = "button";
+  ok.addEventListener("click", () => {
+    S.standard = {modus: sel.value === "voll" ? "voll" : "ags", ags: Math.max(1, Math.min(50, n.value | 0))};
+    Object.keys(S.ziele).forEach(k => { S.ziele[k] = Object.assign({}, S.standard); });
+    speichern(); rechnen();
+  });
+  alle.append(el("b", null, "Bedarf für alle Ziele"), sel, n, ok);
+  box.append(alle);
   const tab = el("table", "lf-tab"), kopf = el("tr");
   ["Ziel", "Holz", "Lehm", "Eisen", "Speicher", "Bedarf", ""].forEach(t => kopf.append(el("th", null, t)));
   const th = el("thead"); th.append(kopf); tab.append(th);
