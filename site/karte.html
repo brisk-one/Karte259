@@ -298,6 +298,8 @@ canvas{display:block; width:100%; height:100%; position:absolute; inset:0}
 .auswahl td button{font:inherit; font-weight:700; font-size:13px; cursor:pointer; background:none; color:inherit; border:0; padding:0 4px}
 .auswahl .leer{color:var(--muted); padding:10px; margin:0}
 .mapwrap.aw-zug{cursor:crosshair}
+/* Eingebettet in „AG-Lieferungen“ (18.12.2026): ohne Kopfzeile und Auswahlleiste, gewählt wird per Klick */
+html.eingebettet #appbar, html.eingebettet #auswahl{display:none !important}
 @media (max-width:900px){ .mainrow.mit-auswahl{flex-direction:column}
   .auswahl{width:auto; max-height:45%; border-left:0; border-top:1px solid var(--edge)} }
 @media (max-width:640px){ .stand{width:100%; text-align:left; margin-left:0} .legend{font-size:11px}
@@ -306,6 +308,8 @@ canvas{display:block; width:100%; height:100%; position:absolute; inset:0}
 </style>
 </head>
 <body>
+<script>/* AG-Lieferungen bettet die Karte ein (18.12.2026) */
+if(window.self!==window.top && new URLSearchParams(location.search).get("auswahl")==="liefer") document.documentElement.classList.add("eingebettet");</script>
 <header class="appbar" id="appbar"></header>
 
 <!-- Einstellungen in drei Zeilen: Dorffarbe, Kämpfe, Karte. Einklappbar (Dennis 29.10.2026), dann zeigt
@@ -2316,7 +2320,7 @@ function readUrl(){
   const sv=+p.get("s"); if(STAERKE_STUFEN.includes(sv)) minStaerke=sv;
   if(p.get("n")==="rot") namesFrom=NAME_AB_ROT;
   const aw=p.get("auswahl");
-  if(aw && /^(ag(:\d{1,2})?|fake|fakeziel|offziel|1)$/.test(aw)){ AW.start=true; AW.startZiel = aw==="1"? null : aw; AW.startFuer=(p.get("fuer")||"").slice(0,40); }
+  if(aw && /^(ag(:\d{1,2})?|fake|fakeziel|offziel|liefer|1)$/.test(aw)){ AW.start=true; AW.startZiel = aw==="1"? null : aw; AW.startFuer=(p.get("fuer")||"").slice(0,40); }
   const k=p.get("k");
   if(k){ kriegOffen=true; const m=k.match(/^(\d+)-(\d+)$/); if(m) kriegSel=[+m[1], +m[2]]; }
   (p.get("m")||"").split(",").filter(Boolean).forEach(s=>{
@@ -2435,11 +2439,12 @@ async function load(name){ const r=await fetch("data/"+name+".json",{cache:"no-c
   setView(view);
   initDone=true;
   if(AW.start) awStart(AW.startZiel, AW.startFuer);
+  if(AW.ziel==="liefer") lfBereit();
   new ResizeObserver(resize).observe(wrap);
   showStand();
   updateUndoBtn(); updateClearMarkBtn();
   // Der Browser stellt den Zustand von <details> nach dem Laden wieder her, deshalb erst danach setzen
-  requestAnimationFrame(()=>{ $("legend").open = wrap.clientWidth>=560; });
+  requestAnimationFrame(()=>{ $("legend").open = wrap.clientWidth>=560 && AW.ziel!=="liefer"; });
 })();
 
 // Die Ankunftszeiten hängen an der Uhr, deshalb minütlich neu rechnen, solange eine Strecke gewählt ist
@@ -2459,7 +2464,7 @@ function showStand(){
 
 /* ---------- Bedienung ---------- */
 document.addEventListener("themechange", ()=>{ readColors();
-  tribeList.forEach((a,i)=>tribeColor.set(a[0], TRIBE_COLORS[i]));
+  if(AW.ziel!=="liefer") tribeList.forEach((a,i)=>tribeColor.set(a[0], TRIBE_COLORS[i]));
   if(N){ buildBuckets(); renderLegend(); } draw(); });
 window.addEventListener("resize", resize);
 $("zin").addEventListener("click", ()=>zoomAt(W/2,H/2,1.6));
@@ -2528,7 +2533,7 @@ const AW_HILFE={
 };
 const awKey = i => vx[i]*1000+vy[i];
 const awDoerfer = n => n===1? "1 Dorf" : nf.format(n)+" Dörfer";
-const awErlaubt = i => !AW.nurSpieler || vp[i]>=0;
+const awErlaubt = i => AW.ziel==="liefer"? !!(LF && LF.eigene.has(awKey(i))) : (!AW.nurSpieler || vp[i]>=0);
 /* „nur diese“ an markierten Spielern und Stämmen (Dennis 03.12.2026 11:56): ist ein Häkchen gesetzt, nehmen Rechteck, Lasso und
    Klick beim Hinzufügen nur Dörfer dieser Spieler und Stämme; Entfernen bleibt frei */
 const awFilterAn = () => AW.filterSp.size>0 || AW.filterSt.size>0;
@@ -2581,6 +2586,7 @@ function awStart(ziel, fuer){
   }
   // Kämpfe ausblenden: aus dem Planer standardmäßig an, weil Pfeile das Auswählen stören (Dennis 03.11.2026)
   AW.kaempfeAus = d && d.ziel===AW.ziel && typeof d.kaempfeAus==="boolean"? d.kaempfeAus : !!AW.ziel;
+  if(AW.ziel==="liefer"){ AW.werkzeug="klick"; AW.kaempfeAus=true; AW.sel=new Set(); if(!$("einst").hidden) setLeiste(false, false); }
   $("auswahl").hidden=false; $("awbtn").setAttribute("aria-pressed","true");
   document.querySelector(".mainrow").classList.add("mit-auswahl");
   // Auf schmalen Schirmen nehmen die Einstellungen fast die ganze Höhe: für die Auswahl einklappen, ohne die
@@ -2609,16 +2615,16 @@ function awHinweis(t){
 function awAendern(neu){
   const alt=AW.sel;
   if(neu.size===alt.size && [...neu].every(k=>alt.has(k))) return false;
-  const zurueck=()=>{ AW.sel=alt; awSpeichern(); renderAuswahl(); drawOverlay(); };
+  const zurueck=()=>{ AW.sel=alt; awSpeichern(); renderAuswahl(); drawOverlay(); lfMelden(); };
   zurueck.auswahl=true; pushUndo(zurueck);
-  AW.sel=neu; awSpeichern(); renderAuswahl(); drawOverlay();
+  AW.sel=neu; awSpeichern(); renderAuswahl(); drawOverlay(); lfMelden();
   return true;
 }
 function awKlick(i){
   if(i<0) return;
   const k=awKey(i), neu=new Set(AW.sel);
   if(neu.has(k)) neu.delete(k);
-  else if(!awErlaubt(i)){ awHinweis("Barbarendorf: „nur Spielerdörfer“ ist eingeschaltet."); return; }
+  else if(!awErlaubt(i)){ awHinweis(AW.ziel==="liefer"? "Nur eigene Dörfer aus der Produktionsübersicht." : "Barbarendorf: „nur Spielerdörfer“ ist eingeschaltet."); return; }
   else if(!awFilterOk(i)){ awHinweis("Nicht dabei: bei den markierten Spielern und Stämmen ist „nur diese“ gesetzt."); return; }
   else neu.add(k);
   awAendern(neu);
@@ -2706,9 +2712,78 @@ function awZweiFinger(mx, my, zeichnen){
   }
   AW.mitte=[mx, my];
 }
+/* ---------- Eingebettet in „AG-Lieferungen“ (Wunsch Dennis 18.12.2026 16:30) ----------
+   liefer.html lädt karte.html?auswahl=liefer im iframe und schickt per postMessage (gleiche Herkunft):
+   {typ:"k259-liefer", eigene:[x*1000+y], ziele:[…], wege:[[von, nach]], gegner:["Tag oder Name", …]}.
+   Die Karte meldet jede Änderung der Auswahl mit {typ:"k259-liefer-auswahl", keys:[…]}. Wählbar sind nur die eigenen
+   Dörfer. Beim ersten Mal färbt sie den eigenen Spieler gelb, seinen Stamm blau und die Gegner rot, sofern noch nichts
+   markiert ist, und zeigt den Ausschnitt um die eigenen Dörfer. */
+let LF=null, LF_WARTET=null, LF_GEGNER=null, LF_ERST=true;
+const LF_GELB="#fdd835", LF_BLAU="#1e88e5", LF_ROT="#e53935";
+function lfBereit(){ try{ parent.postMessage({typ:"k259-liefer-bereit"}, location.origin); }catch(e){ /* nicht eingebettet */ } if(LF_WARTET){ const d=LF_WARTET; LF_WARTET=null; lfAnwenden(d); } }
+function lfMelden(){
+  if(AW.ziel!=="liefer") return;
+  try{ parent.postMessage({typ:"k259-liefer-auswahl", keys:[...AW.sel]}, location.origin); }catch(e){ /* nicht eingebettet */ }
+}
+function lfAnwenden(d){
+  if(!initDone || !AW.aktiv){ LF_WARTET=d; return; }
+  LF={eigene:new Set((d.eigene||[]).filter(k=>byXY.has(k))), wege:(d.wege||[]).filter(w=>byXY.has(w[0]) && byXY.has(w[1]))};
+  AW.sel=new Set((d.ziele||[]).filter(k=>LF.eigene.has(k)));
+  const gegner=(d.gegner||[]).map(t=>String(t).trim()).filter(Boolean);
+  if(LF_ERST && LF.eigene.size){
+    // Ausschnitt um die eigenen Dörfer
+    let x0=1e9, x1=-1e9, y0=1e9, y1=-1e9;
+    LF.eigene.forEach(k=>{ const x=Math.floor(k/1000), y=k%1000; x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); });
+    cx=(x0+x1)/2+0.5; cy=(y0+y1)/2+0.5;
+    scale=Math.max(2, Math.min(24, Math.min(W/(x1-x0+16), H/(y1-y0+16))));
+    ownView(); clampView();
+    // eigene gelb, Stamm blau, Gegner und alle übrigen Spieler rot wie sonst „übrige Spieler“; die automatischen
+    // Farben der großen Stämme entfallen, damit Gelb und Blau eindeutig bleiben
+    tribeList=[]; tribeColor.clear(); buildBuckets();
+    const i=byXY.get([...LF.eigene][0]), p=i!=null? vp[i] : -1;
+    if(p>=0){
+      if(!spielerMarks.has(P.rows[p][pIdx.id])) spielerMarks.set(P.rows[p][pIdx.id], LF_GELB);
+      if(allyOf[p] && !marks.has(allyOf[p])) marks.set(allyOf[p], LF_BLAU);
+    }
+  }
+  const gs=gegner.join("\n");
+  if(gs!==LF_GEGNER){
+    // Gegner neu färben: zuvor rot markierte Stämme entfernen, die genannten (Tag oder Name) rot markieren
+    [...marks].forEach(([id,c])=>{ if(c===LF_ROT) marks.delete(id); });
+    const namen=new Set(gegner);
+    A.rows.forEach(a=>{ if(namen.has(String(a[aIdx.tag]||"")) || namen.has(String(a[aIdx.name]||""))) if(!marks.has(a[0])) marks.set(a[0], LF_ROT); });
+    LF_GEGNER=gs;
+  }
+  if(LF.eigene.size) LF_ERST=false;
+  neuMalen();
+}
+window.addEventListener("message", e=>{
+  if(e.origin!==location.origin || !e.data || e.data.typ!=="k259-liefer") return;
+  lfAnwenden(e.data);
+});
+function lfZeichnen(rad){
+  const mitte=k=>{ const i=byXY.get(k); return [sx(vx[i])+scale/2, sy(vy[i])+scale/2]; };
+  octx.save(); octx.lineCap="round";
+  LF.wege.forEach(([a,b])=>{
+    const [ax,ay]=mitte(a), [bx,by]=mitte(b);
+    octx.beginPath(); octx.moveTo(ax,ay); octx.lineTo(bx,by);
+    octx.lineWidth=4; octx.strokeStyle="rgba(0,0,0,.55)"; octx.stroke();
+    octx.lineWidth=2; octx.strokeStyle="#ffffff"; octx.stroke();
+  });
+  octx.restore();
+  const r=Math.max(6, rad*1.8);
+  for(const k of AW.sel){
+    if(!byXY.has(k)) continue;
+    const [x,y]=mitte(k);
+    octx.beginPath(); octx.arc(x, y, r, 0, 2*Math.PI);
+    octx.fillStyle="#ffffff"; octx.fill(); octx.lineWidth=2.5; octx.strokeStyle="#000000"; octx.stroke();
+    octx.beginPath(); octx.arc(x, y, r*0.45, 0, 2*Math.PI); octx.fillStyle="#d50000"; octx.fill();
+  }
+}
 function awZeichnen(x0, x1, y0, y1){
   awMarkKnopf();
   const rad=Math.max(2.2, Math.min(6, scale*0.28));
+  if(AW.ziel==="liefer" && LF){ lfZeichnen(rad); return; }
   const punkt=(i, art)=>{
     const x=vx[i], y=vy[i]; if(x<x0 || x>x1 || y<y0 || y>y1) return;
     octx.beginPath(); octx.arc(sx(x)+scale/2, sy(y)+scale/2, rad, 0, 2*Math.PI);

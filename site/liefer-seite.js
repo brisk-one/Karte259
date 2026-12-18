@@ -6,7 +6,7 @@ const SPEICHER = "k259-liefer";
 const RES_NAME = {wood: "Holz", stone: "Lehm", iron: "Eisen"};
 const CFG = [["restPct", "Rest im Lieferdorf (% Speicher)"], ["maxMin", "Höchstlaufzeit (Minuten)"],
              ["pufferPct", "Puffer im Ziel (% Speicher)"], ["minMenge", "Mindestmenge je Lieferung"]];
-let S = {prod: "", standMs: null, ziele: {}, cfg: {}, kosten: {}, laufend: [], filter: ""};
+let S = {prod: "", standMs: null, ziele: {}, cfg: {}, laufend: [], filter: "", gegner: "Nice, Nice?!, CB, LYRAN, Schade, KI"};
 let D = [], ERG = null, IDS = null, WELT = "de259";
 
 function laden() {
@@ -16,6 +16,8 @@ function laden() {
   } catch (e) { /* Speicher gesperrt oder kaputt */ }
   if (!S.ziele || typeof S.ziele !== "object") S.ziele = {};
   if (!Array.isArray(S.laufend)) S.laufend = [];
+  delete S.kosten;             // AG-Kosten sind fest (Dennis 18.12.2026 16:31)
+  if (typeof S.gegner !== "string") S.gegner = "Nice, Nice?!, CB, LYRAN, Schade, KI";
   // angekommene Lieferungen nach einem Tag vergessen
   S.laufend = S.laufend.filter(l => l.arrMs > Date.now() - 86400000);
 }
@@ -68,45 +70,39 @@ function zielUmschalten(d) {
   speichern(); rechnen();
 }
 
-/* ---------- Karte: nur die eigenen Dörfer, Ziele hervorgehoben, Lieferwege als Linien ---------- */
-function zeichneKarte() {
-  const box = $("karte");
-  box.textContent = "";
-  if (!D.length) { box.append(el("p", "empty", "Erst die Produktionsübersicht einfügen.")); return; }
-  const xs = D.map(d => d.x), ys = D.map(d => d.y);
-  // mindestens 30 Felder Ausschnitt, damit wenige Dörfer nicht riesig wirken
-  const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const w = Math.max(30, Math.max(...xs) - Math.min(...xs) + 6), h = Math.max(20, Math.max(...ys) - Math.min(...ys) + 6);
-  const x0 = mx - w / 2, x1 = mx + w / 2, y0 = my - h / 2, y1 = my + h / 2;
-  const svg = svgEl("svg", {viewBox: x0 + " " + y0 + " " + w + " " + h, class: "lf-svg", role: "img", "aria-label": "Karte der eigenen Dörfer"});
-  const r = Math.max(0.45, Math.min(w, h) / 70);
-  svg.append(svgEl("rect", {x: x0, y: y0, width: w, height: h, class: "lf-grund"}));
-  // Kontinentgrenzen
-  for (let g = Math.ceil(x0 / 100) * 100; g < x1; g += 100) svg.append(svgEl("line", {x1: g, y1: y0, x2: g, y2: y1, class: "lf-k", "vector-effect": "non-scaling-stroke"}));
-  for (let g = Math.ceil(y0 / 100) * 100; g < y1; g += 100) svg.append(svgEl("line", {x1: x0, y1: g, x2: x1, y2: g, class: "lf-k", "vector-effect": "non-scaling-stroke"}));
-  if (ERG) ERG.lieferungen.forEach(l => svg.append(svgEl("line", {x1: l.von.x, y1: l.von.y, x2: l.nach.x, y2: l.nach.y, class: "lf-weg", "vector-effect": "non-scaling-stroke"})));
-  D.forEach(d => {
-    const ziel = !!S.ziele[koord(d)];
-    const fuell = (d.wood + d.stone + d.iron) / (3 * d.storage);
-    const g = svgEl("g", {class: "lf-dorf" + (ziel ? " ziel" : ""), tabindex: 0});
-    const c = svgEl("circle", {cx: d.x, cy: d.y, r: ziel ? r * 1.6 : r, "fill-opacity": ziel ? 1 : (0.25 + 0.75 * fuell).toFixed(2)});
-    const t = svgEl("title", {});
-    t.textContent = d.name + " (" + koord(d) + ")\nHolz " + nf.format(d.wood) + ", Lehm " + nf.format(d.stone) + ", Eisen " + nf.format(d.iron) +
-      "\nSpeicher " + nf.format(d.storage) + (d.frei != null ? ", Händler " + d.frei + "/" + d.gesamt : "") + (ziel ? "\nZiel, Klick hebt auf" : "\nKlick: als Ziel markieren");
-    g.append(c, t);
-    g.addEventListener("click", () => zielUmschalten(d));
-    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); zielUmschalten(d); } });
-    svg.append(g);
-  });
-  box.append(svg);
+/* ---------- Karte: Reiter „Karte“ im iframe (Wunsch Dennis 18.12.2026 16:30) ----------
+   karte.html?auswahl=liefer meldet „bereit“ und jede Auswahl; diese Seite schickt eigene Dörfer, Ziele, Lieferwege
+   und Gegner-Stämme. Gleiche Herkunft, Nachrichten von anderswo werden verworfen. */
+const xyKey = d => d.x * 1000 + d.y;
+let KARTE_BEREIT = false;
+function senden() {
+  const f = $("karte-frame");
+  if (!KARTE_BEREIT || !f || !f.contentWindow) return;
+  f.contentWindow.postMessage({typ: "k259-liefer", eigene: D.map(xyKey),
+    ziele: D.filter(d => S.ziele[koord(d)]).map(xyKey),
+    wege: ERG ? ERG.lieferungen.map(l => [xyKey(l.von), xyKey(l.nach)]) : [],
+    gegner: S.gegner.split(",").map(t => t.trim()).filter(Boolean)}, location.origin);
 }
+window.addEventListener("message", e => {
+  if (e.origin !== location.origin || !e.data) return;
+  if (e.data.typ === "k259-liefer-bereit") { KARTE_BEREIT = true; senden(); }
+  if (e.data.typ === "k259-liefer-auswahl" && Array.isArray(e.data.keys)) {
+    const neu = new Set(e.data.keys);
+    D.forEach(d => {
+      const k = koord(d), an = neu.has(xyKey(d));
+      if (an && !S.ziele[k]) S.ziele[k] = {modus: "ags", ags: 1};
+      if (!an && S.ziele[k]) delete S.ziele[k];
+    });
+    speichern(); rechnen();
+  }
+});
 
 /* ---------- Zieldörfer ---------- */
 function zeichneZiele() {
   const box = $("ziele");
   box.textContent = "";
   const ziele = D.filter(d => S.ziele[koord(d)]);
-  if (!ziele.length) { box.append(el("p", "empty", "Noch kein Ziel. Dorf auf der Karte oder in der Liste unten anklicken.")); return; }
+  if (!ziele.length) { box.append(el("p", "empty", "Noch kein Ziel. Eigenes Dorf auf der Karte oder in der Liste unten anklicken.")); return; }
   const tab = el("table", "lf-tab"), kopf = el("tr");
   ["Ziel", "Holz", "Lehm", "Eisen", "Speicher", "Bedarf", ""].forEach(t => kopf.append(el("th", null, t)));
   const th = el("thead"); th.append(kopf); tab.append(th);
@@ -172,15 +168,10 @@ function zeichneCfg() {
     inp.addEventListener("change", () => { S.cfg[k] = +inp.value; speichern(); rechnen(); });
     lab.append(inp); box.append(lab);
   });
-  const k2 = $("kosten");
-  k2.textContent = "";
-  L.RES.forEach(r => {
-    const lab = el("label", null, RES_NAME[r] + " je AG "), inp = el("input", "df-in");
-    inp.type = "number"; inp.min = 0; inp.step = 1000;
-    inp.value = S.kosten[r] != null ? S.kosten[r] : L.AG_KOSTEN[r];
-    inp.addEventListener("change", () => { S.kosten[r] = Math.max(0, +inp.value || 0); speichern(); rechnen(); });
-    lab.append(inp); k2.append(lab);
-  });
+  const lab = el("label", null, "Gegner-Stämme (Tag oder Name, mit Komma) "), inp = el("input", "df-in");
+  inp.style.width = "22em"; inp.value = S.gegner;
+  inp.addEventListener("change", () => { S.gegner = inp.value; speichern(); senden(); });
+  lab.append(inp); $("kosten").append(lab);
 }
 
 /* ---------- Ergebnis ---------- */
@@ -196,8 +187,8 @@ function zahl(n) {
   return b;
 }
 function rechnen() {
-  ERG = D.length ? L.planen({doerfer: D, ziele: S.ziele, cfg: S.cfg, kosten: S.kosten, laufend: S.laufend, standMs: S.standMs, now: Date.now()}) : null;
-  zeichneKarte(); zeichneZiele(); zeichneListe(); zeichneErgebnis(); zeichneLaufend();
+  ERG = D.length ? L.planen({doerfer: D, ziele: S.ziele, cfg: S.cfg, laufend: S.laufend, standMs: S.standMs, now: Date.now()}) : null;
+  senden(); zeichneZiele(); zeichneListe(); zeichneErgebnis(); zeichneLaufend();
 }
 function zeichneErgebnis() {
   const box = $("plan");

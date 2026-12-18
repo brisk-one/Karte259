@@ -36,15 +36,7 @@
   a.lf-markt{display:inline-block; text-decoration:none; white-space:nowrap; background:var(--btn-on); color:var(--accent-ink); border-color:var(--accent)}
   tr.lf-weg-ok td{opacity:.55}
   .lf-tab input[type="checkbox"]{accent-color:var(--accent); cursor:pointer}
-  #karte{border:1px solid var(--edge-line); border-radius:var(--radius); overflow:hidden}
-  .lf-svg{display:block; width:100%; height:auto; max-height:520px}
-  .lf-grund{fill:var(--map-bg)}
-  .lf-k{stroke:var(--map-grid-major); stroke-width:1.5px}
-  .lf-weg{stroke:var(--bad); stroke-opacity:.75; stroke-width:2.5px; stroke-linecap:round}
-  .lf-dorf{cursor:pointer; outline:none}
-  .lf-dorf circle{fill:var(--map-tribe-1); stroke:var(--map-edge); stroke-width:1px; vector-effect:non-scaling-stroke}
-  .lf-dorf.ziel circle{fill:var(--bad); stroke:#fff; stroke-width:2px}
-  .lf-dorf:hover circle, .lf-dorf:focus circle{stroke:#fff; stroke-width:2.5px}
+  #karte-frame{display:block; width:100%; height:min(640px,75vh); border:1px solid var(--edge-line); border-radius:var(--radius); background:var(--map-bg)}
   .lf-breit{overflow-x:auto}
   ul.lf-lauf{margin:0; padding-left:18px; font-size:12px}
 </style>
@@ -66,9 +58,9 @@
 
   <section class="panel" aria-labelledby="h-karte">
     <h2 id="h-karte">2 · Ziele wählen
-      <span class="hint">Dorf anklicken: wird Ziel (rot). Kräftige Punkte haben volle Lager. Linien zeigen die Lieferwege.</span></h2>
+      <span class="hint">Eigenes Dorf anklicken: wird Ziel (roter Punkt), erneut anklicken hebt es auf. Weiße Linien zeigen die Lieferwege.</span></h2>
     <div class="body" style="display:grid; gap:8px">
-      <div id="karte"></div>
+      <iframe id="karte-frame" src="karte.html?auswahl=liefer" title="Karte: eigene Dörfer als Ziel wählen"></iframe>
       <div id="ziele"></div>
       <details><summary class="ap-note">Alle Dörfer als Liste</summary>
         <div class="ap-row" style="margin:6px 0"><label>Suchen <input type="search" id="filter" placeholder="Name oder Koordinaten"></label></div>

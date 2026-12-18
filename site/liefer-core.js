@@ -17,7 +17,7 @@
      wird anteilig zum offenen Bedarf gekürzt. Lieferungen unter der Mindestmenge entfallen (zu viele Klicks).
    - Händler: Tragkraft 1.000 × Bonus, 6 Minuten je Feld / Weltgeschwindigkeit / Bonus (Prägerechner, bestätigt
      28.10.2026: 34,48 Felder mit Händlerbonus 1:26:12).
-   - AG-Kosten 40.000 Holz, 50.000 Lehm, 50.000 Eisen als Vorgabe (Hilfe „Adelshof“), auf der Seite änderbar.
+   - AG-Kosten fest 40.000 Holz, 50.000 Lehm, 50.000 Eisen (Dennis 18.12.2026 16:31: gilt immer, kein Eingabefeld).
    Ohne DOM, im Browser window.Liefer, in Node module.exports. */
 (function (root) {
 "use strict";
