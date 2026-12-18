@@ -135,8 +135,10 @@ buildAppbar("ag", "AG-Planer");
   }
   $("zusatz-sperre").remove();
   $("seite").hidden = false;
+  // „Neu rechnen“ lädt die Seite mit ?neu=Zeit: dann Skripte frisch statt aus dem 10-Minuten-Zwischenspeicher (Dennis 18.12.2026 05:56)
+  const frisch = new URLSearchParams(location.search).get("neu");
   for (const src of ["angriff-core.js", "sortieren.js", "ag-core.js", "ag-seite.js"])
-    await new Promise((fertig, fehl) => { const s = document.createElement("script"); s.src = src + "?v=" + Math.floor(Date.now() / 600000); /* frisch nach Updates (08.12.2026) */ s.onload = fertig; s.onerror = fehl; document.body.appendChild(s); });
+    await new Promise((fertig, fehl) => { const s = document.createElement("script"); s.src = src + "?v=" + (frisch || Math.floor(Date.now() / 600000)); /* frisch nach Updates (08.12.2026) */ s.onload = fertig; s.onerror = fehl; document.body.appendChild(s); });
 })();
 </script>
 </body>

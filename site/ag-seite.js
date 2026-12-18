@@ -215,7 +215,7 @@ function exportZeile(p) {
   knopf("Für DS-Ultimate kopieren (" + n + ")", b => { const ex = A.exportDSU(offen(), idVon, meta()); kopieren(ex.text, b, ex.n); });
   knopf("als Workbench-Zeilen kopieren", b => { const ex = A.exportWB(offen(), idVon); kopieren(ex.text, b, ex.n); });
   knopf("als Datei", () => herunterladen(A.exportDSU(offen(), idVon, meta()).text, "ags_" + K.fmtZeit(ERG.now).slice(0, 5).replace(".", "-") + ".json"));
-  knopf("Neu rechnen (jetzt)", () => { rechnen(); zeigen(); });
+  knopf("Neu laden und rechnen", () => { speichern(); location.replace(location.pathname + "?neu=" + Date.now()); });   // Seite und Skripte frisch, Eingaben bleiben im Browser
   const weg = p.befehle.length - n, fehlt = A.exportDSU(offen(), idVon, {}).fehlt.length;
   if (weg || fehlt) row.append(el("span", "ap-note", (weg ? plural(weg, "Abschickzeit", "Abschickzeiten") + " schon vorbei, nicht im Export" : "") +
     (weg && fehlt ? "; " : "") + (fehlt ? plural(fehlt, "Befehl", "Befehle") + " ohne Dorf-ID in den Weltdaten" : "") + "."));
