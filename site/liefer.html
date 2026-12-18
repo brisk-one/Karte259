@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="de" data-theme="classic">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AG-Lieferungen · Welt 259</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23416729'/%3E%3Crect x='5' y='5' width='6' height='6' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<style>
+  #seite .body > *{min-width:0}
+  .ap-note{font-size:11.5px; color:var(--muted)}
+  .ap-warn{color:var(--bad); font-weight:700; margin:0}
+  .ap-row{display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center}
+  .ap-row label{display:inline-flex; gap:5px; align-items:center; font-size:12px; white-space:nowrap}
+  textarea.ap-ta{width:100%; min-height:110px; resize:vertical; font:12px/1.4 ui-monospace,Consolas,monospace; color:var(--ink);
+    background:var(--field); border:1px solid var(--edge); border-radius:var(--radius); padding:6px 8px; box-sizing:border-box}
+  .df-in{font:12px/1.4 ui-monospace,Consolas,monospace; color:var(--ink); background:var(--field); border:1px solid var(--edge);
+    border-radius:var(--radius); padding:3px 6px; width:6.5em; box-sizing:border-box}
+  .ap-scroll{max-height:460px; overflow:auto; border:1px solid var(--edge-line); border-radius:var(--radius)}
+  .ap-scroll table{margin:0}
+  .lf-tab th, .lf-tab td{text-align:left; font-size:12px; white-space:nowrap}
+  .lf-tab td.r{text-align:right; font-variant-numeric:tabular-nums}
+  .lf-name{max-width:30ch; overflow:hidden; text-overflow:ellipsis}
+  .lf-voll{color:var(--good); font-weight:700}
+  .lf-bedarf{display:flex; gap:6px; align-items:center}
+  .lf-bedarf .df-in{width:4.5em}
+  .df-sum{display:flex; flex-wrap:wrap; gap:8px; margin:0}
+  .df-sum>div{border:1px solid var(--edge-soft); border-radius:var(--radius); padding:4px 9px; font-size:12px; background:var(--row)}
+  .df-sum b{font-size:14px; color:var(--good)}
+  .lf-ziel{border:1px solid var(--edge-soft); border-radius:var(--radius); padding:8px 10px; display:grid; gap:6px}
+  .lf-kopf{display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline}
+  .lf-kopf b{font-size:14px}
+  .lf-zahl{font:inherit; font-size:12px; font-weight:700; color:var(--ink); background:var(--btn); border:1px solid var(--edge-soft);
+    border-radius:var(--radius); padding:1px 7px; cursor:copy; font-variant-numeric:tabular-nums}
+  .lf-zahl.lf-ok{border-color:var(--good); color:var(--good)} .lf-zahl.lf-nein{border-color:var(--bad); color:var(--bad)}
+  a.lf-markt{display:inline-block; text-decoration:none; white-space:nowrap; background:var(--btn-on); color:var(--accent-ink); border-color:var(--accent)}
+  tr.lf-weg-ok td{opacity:.55}
+  .lf-tab input[type="checkbox"]{accent-color:var(--accent); cursor:pointer}
+  #karte{border:1px solid var(--edge-line); border-radius:var(--radius); overflow:hidden}
+  .lf-svg{display:block; width:100%; height:auto; max-height:520px}
+  .lf-grund{fill:var(--map-bg)}
+  .lf-k{stroke:var(--map-grid-major); stroke-width:1.5px}
+  .lf-weg{stroke:var(--bad); stroke-opacity:.75; stroke-width:2.5px; stroke-linecap:round}
+  .lf-dorf{cursor:pointer; outline:none}
+  .lf-dorf circle{fill:var(--map-tribe-1); stroke:var(--map-edge); stroke-width:1px; vector-effect:non-scaling-stroke}
+  .lf-dorf.ziel circle{fill:var(--bad); stroke:#fff; stroke-width:2px}
+  .lf-dorf:hover circle, .lf-dorf:focus circle{stroke:#fff; stroke-width:2.5px}
+  .lf-breit{overflow-x:auto}
+  ul.lf-lauf{margin:0; padding-left:18px; font-size:12px}
+</style>
+</head>
+<body>
+<header class="appbar" id="appbar"></header>
+
+<div class="wrap" id="zusatz-sperre"><section class="panel"><h2>AG-Lieferungen</h2>
+  <div class="body"><p class="empty" id="zusatz-msg">Lade …</p></div></section></div>
+<main class="wrap" id="seite" hidden>
+  <section class="panel" aria-labelledby="h-prod">
+    <h2 id="h-prod">1 · Produktionsübersicht
+      <span class="hint">Übersichten › Produktion, Strg+A, kopieren, einfügen. Neu einfügen, sobald sich etwas geändert hat.</span></h2>
+    <div class="body" style="display:grid; gap:6px">
+      <textarea class="ap-ta" id="prod" spellcheck="false" placeholder="Produktionsübersicht: Übersichten › Produktion, Strg+A, kopieren, hier einfügen"></textarea>
+      <span class="ap-note" id="prod-note"></span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-karte">
+    <h2 id="h-karte">2 · Ziele wählen
+      <span class="hint">Dorf anklicken: wird Ziel (rot). Kräftige Punkte haben volle Lager. Linien zeigen die Lieferwege.</span></h2>
+    <div class="body" style="display:grid; gap:8px">
+      <div id="karte"></div>
+      <div id="ziele"></div>
+      <details><summary class="ap-note">Alle Dörfer als Liste</summary>
+        <div class="ap-row" style="margin:6px 0"><label>Suchen <input type="search" id="filter" placeholder="Name oder Koordinaten"></label></div>
+        <div class="ap-scroll" id="liste"></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-cfg">
+    <h2 id="h-cfg">3 · Einstellungen
+      <span class="hint">Händlerbonus ist eingerechnet: 1.500 je Händler, 1,5-mal so schnell.</span></h2>
+    <div class="body" style="display:grid; gap:6px">
+      <div class="ap-row" id="cfg"></div>
+      <div class="ap-row" id="kosten"></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-plan">
+    <h2 id="h-plan">4 · Lieferungen <span class="hint" id="plan-hint"></span></h2>
+    <div class="body" style="display:grid; gap:10px">
+      <div class="ap-row"><button class="tw" type="button" id="neu">Neu rechnen</button>
+        <span class="ap-note">„Markt öffnen“ öffnet den Marktplatz des Lieferdorfs mit dem Ziel. Zahl anklicken kopiert sie. Nach dem Abschicken abhaken.</span></div>
+      <div id="plan" style="display:grid; gap:10px"></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-lauf">
+    <h2 id="h-lauf">5 · Unterwegs</h2>
+    <div class="body" id="laufend"></div>
+  </section>
+
+  <footer>AG-Lieferungen für Welt 259: Rohstoffe aus Dörfern mit Überschuss in die Dörfer, in denen AGs gebaut werden. Eingaben bleiben in diesem Browser.
+    <button class="tw" type="button" id="zusatz-sperren" title="Entfernt den gespeicherten Schlüssel, die Reiter verschwinden">Zusatzfunktionen in diesem Browser sperren</button></footer>
+</main>
+<script src="app.js"></script>
+<script>
+buildAppbar("liefer", "AG-Lieferungen");
+/* Passwortschutz wie beim Angriffsplaner und der DS Ultimate Config: die Skripte starten erst nach dem Freischalten. */
+(async function () {
+  const msg = $("zusatz-msg"), z = zusatzSchluessel();
+  let ok = false;
+  if (z) {
+    try { const d = await zusatzDatei(); ok = d.salt === z.salt && await zusatzEntschluesseln(z.k, d.pruef) === ZUSATZ_PRUEF; }
+    catch (e) { ok = false; }
+  }
+  if (!ok) {
+    if (z) { zusatzSperren(); buildAppbar("liefer", "AG-Lieferungen"); }
+    msg.textContent = z ? "Das Passwort hat sich geändert. Bitte oben neu freischalten." : "Gesperrt. Oben „Zusatzfunktionen freischalten“ und das Passwort eingeben.";
+    return;
+  }
+  $("zusatz-sperre").remove();
+  $("seite").hidden = false;
+  // „Neu rechnen“ lädt die Seite mit ?neu=Zeit: dann Skripte frisch statt aus dem 10-Minuten-Zwischenspeicher (Dennis 18.12.2026 05:56)
+  const frisch = new URLSearchParams(location.search).get("neu");
+  // Neue Fassung auf dem Server? Zwischengespeicherte und frische Seite vergleichen, bei Unterschied frisch neu laden (Dennis 18.12.2026 07:19)
+  if (!frisch) try {
+    const alt = await fetch(location.pathname, {cache: "force-cache"}).then(r => r.text());
+    const neu = await fetch(location.pathname, {cache: "reload"}).then(r => r.ok ? r.text() : null);   // „reload“ legt die frische Fassung auch in den Zwischenspeicher
+    if (neu && alt !== neu) { location.replace(location.pathname + "?neu=" + Date.now()); return; }
+  } catch (e) { /* offline oder gesperrt: mit dem weiter, was da ist */ }
+  for (const src of ["liefer-core.js", "liefer-seite.js"])
+    await new Promise((fertig, fehl) => { const s = document.createElement("script"); s.src = src + "?v=" + (frisch || Math.floor(Date.now() / 600000)); /* frisch nach Updates (08.12.2026) */ s.onload = fertig; s.onerror = fehl; document.body.appendChild(s); });
+})();
+</script>
+</body>
+</html>

@@ -21,12 +21,13 @@ import sys
 BEREICHE = {
     "praegen": r"^(site/praegen|tests/praegen)",
     "angriff": r"^(site/angriff-core\.js|tests/angriff\.test\.js)",
-    "zusatz": r"^(site/(zusatz\.json|app\.js|angriff\.html|aufstocken\.html|deff\.html|ag\.html|namen\.html|booster\.html)|tools/zusatz|tests/zusatz)",
+    "zusatz": r"^(site/(zusatz\.json|app\.js|angriff\.html|aufstocken\.html|deff\.html|ag\.html|liefer\.html|namen\.html|booster\.html)|tools/zusatz|tests/zusatz)",
     "namen": r"^(site/namen|tests/namen)",
     "truppen": r"^(site/truppen|tests/truppen)",
     "sortieren": r"^(site/angriff-core\.js|site/sortieren|tests/sortieren)",
     "begleit": r"^(site/angriff-core\.js|site/aufstocken|tests/begleit)",
     "ag": r"^(site/angriff-core\.js|site/sortieren\.js|site/ag|tests/ag)",
+    "liefer": r"^(site/liefer|tests/liefer)",
     "deff": r"^(site/angriff-core\.js|site/sortieren\.js|site/booster-core\.js|site/deff|tests/deff)",
     "booster": r"^(site/angriff-core\.js|site/booster|tests/booster)",
 }
@@ -41,6 +42,7 @@ BEFEHL = {
     "namen": "node --test tests/namen.test.js",
     "begleit": "node --test tests/begleit.test.js",
     "ag": "node --test tests/ag.test.js",
+    "liefer": "node --test tests/liefer.test.js",
     "deff": "node --test tests/deff.test.js",
     "booster": "node --test tests/booster.test.js",
 }
