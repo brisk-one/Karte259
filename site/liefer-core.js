@@ -12,6 +12,8 @@
    - Nie mehr ins Ziel, als bei Ankunft in den Speicher passt: Obergrenze je Rohstoff = Speicher × (1 − Puffer) − Lager
      − schon laufende Lieferungen. Der Puffer fängt die Produktion während der Laufzeit ab (die Produktionsübersicht
      nennt keine Produktion je Dorf). Was darüber hinaus für die AGs fehlt, ist eine spätere Runde.
+   - Anfordern statt Einzelversand (Dennis 1a und 2a, 18.12.2026 16:52): jedes Lieferdorf beliefert genau ein Ziel, Mengen
+     auf volle 10.000 abgerundet; im Spiel fordert man je Ziel auf der Seite „Rohstoffe anfordern“ von allen auf einmal an.
    - Verteilung: alle Paare (Lieferdorf, Ziel) innerhalb der Höchstlaufzeit nach Entfernung, das nächste zuerst. Je Paar
      so viel, wie Ziel braucht, Lieferdorf abgeben kann und dessen freie Händler tragen. Reichen die Händler nicht,
      wird anteilig zum offenen Bedarf gekürzt. Lieferungen unter der Mindestmenge entfallen (zu viele Klicks).
@@ -25,7 +27,9 @@
 const RES = ["wood", "stone", "iron"];
 const AG_KOSTEN = {wood: 40000, stone: 50000, iron: 50000};
 const WELT = {speed: 1.6, minJeFeld: 6, traeger: 1000, bonus: 1.5};
-const STANDARD = {restPct: 20, maxMin: 120, pufferPct: 5, minMenge: 3000};
+const STANDARD = {restPct: 20, maxMin: 120, pufferPct: 5, minMenge: 10000};
+/** Mengen auf volle 10.000 abgerundet (Dennis 2a, 18.12.2026 16:52: schneller einzutragen, genau muss es nicht sein). */
+const RUNDEN = 10000;
 const GRENZEN = {restPct: [0, 95], maxMin: [1, 2880], pufferPct: [0, 50], minMenge: [0, 100000]};
 
 /* ---------- Produktionsübersicht ----------
@@ -143,22 +147,23 @@ function planen(E) {
   const lieferungen = [];
   for (const p of paare) {
     const {z, q} = p;
-    if (q.haendler <= 0) continue;
+    if (q.haendler <= 0 || q.vergeben) continue;
     const menge = {};
-    RES.forEach(r => { menge[r] = Math.min(z.offen[r], q.frei[r]); });
+    RES.forEach(r => { menge[r] = Math.floor(Math.min(z.offen[r], q.frei[r]) / RUNDEN) * RUNDEN; });
     let summe = menge.wood + menge.stone + menge.iron;
     if (summe <= 0) continue;
     const kap = q.haendler * traeger;
     if (summe > kap) {
-      // anteilig kürzen, auf volle Hunderter abrunden
+      // anteilig kürzen, auf volle Zehntausender abrunden
       const f = kap / summe;
-      RES.forEach(r => { menge[r] = Math.floor(menge[r] * f / 100) * 100; });
+      RES.forEach(r => { menge[r] = Math.floor(menge[r] * f / RUNDEN) * RUNDEN; });
       summe = menge.wood + menge.stone + menge.iron;
     }
     if (summe < cfg.minMenge || summe <= 0) continue;
     const h = Math.ceil(summe / traeger);
     RES.forEach(r => { z.offen[r] -= menge[r]; q.frei[r] -= menge[r]; z.geliefert[r] += menge[r]; });
     q.haendler -= h;
+    q.vergeben = true;          // jedes Lieferdorf beliefert genau ein Ziel (Dennis 1a, 16:52)
     z.n++;
     lieferungen.push({von: q.d, nach: z.d, wood: menge.wood, stone: menge.stone, iron: menge.iron, summe, haendler: h,
                       min: p.min, felder: p.f, sendMs: now, arrMs: now + Math.round(p.min * 60000)});
@@ -175,7 +180,7 @@ function planen(E) {
   return {lieferungen, ziele, quellen, cfg, kosten, welt, traeger};
 }
 
-const api = {RES, AG_KOSTEN, WELT, STANDARD, GRENZEN, leseProduktion, laufMin, laufendeWirkung, bedarf, planen, dist};
+const api = {RES, RUNDEN, AG_KOSTEN, WELT, STANDARD, GRENZEN, leseProduktion, laufMin, laufendeWirkung, bedarf, planen, dist};
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else root.Liefer = api;
 })(this);

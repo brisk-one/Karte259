@@ -29,7 +29,6 @@ const dauer = min => { const s = Math.round(min * 60), h = Math.floor(s / 3600),
 const uhr = ms => new Intl.DateTimeFormat("de-DE", {timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"}).format(new Date(ms));
 /** Zelle anhängen und Inhalt hineinlegen (append gibt nichts zurück). */
 function zelle(tr, cls, inhalt) { const td = el("td", cls); td.append(inhalt); tr.append(td); return td; }
-const lid = l => koord(l.von) + ">" + koord(l.nach) + "@" + l.wood + "/" + l.stone + "/" + l.iron;
 
 /* ---------- Dorf-IDs für die Links (wie im Prägerechner) ---------- */
 async function idsLaden() {
@@ -42,12 +41,12 @@ async function idsLaden() {
   zeichneListe();
 }
 const dorfId = d => IDS ? IDS.get(d.x * 1000 + d.y) : null;
-function marktLink(l) {
+function anfordernLink(d) {
   if (!IDS) return el("span", "ap-note", "lädt …");
-  const von = dorfId(l.von), nach = dorfId(l.nach);
-  if (!von) return el("span", "ap-note", IDS.fehler ? "ohne Weltdaten" : "Dorf nicht gefunden");
-  const a = el("a", "tw lf-markt", "Markt öffnen");
-  a.href = "https://" + WELT + ".die-staemme.de/game.php?village=" + von + "&screen=market&mode=send" + (nach ? "&target=" + nach : "");
+  const id = dorfId(d);
+  if (!id) return el("span", "ap-note", IDS.fehler ? "ohne Weltdaten" : "Dorf nicht gefunden");
+  const a = el("a", "tw lf-markt", "Anfordern öffnen");
+  a.href = "https://" + WELT + ".die-staemme.de/game.php?village=" + id + "&screen=market&mode=call";
   a.target = "_blank"; a.rel = "noreferrer noopener"; a.referrerPolicy = "no-referrer";
   return a;
 }
@@ -209,13 +208,13 @@ function zeichneErgebnis() {
   const box = $("plan");
   box.textContent = "";
   if (!ERG || !ERG.ziele.length) { box.append(el("p", "empty", "Erst Produktionsübersicht einfügen und Ziele markieren.")); return; }
-  const gesendet = new Set(S.laufend.map(l => l.id));
+  const angefordert = new Set(S.laufend.map(l => l.ziel).filter(Boolean));
   ERG.ziele.forEach(z => {
     const sek = el("div", "lf-ziel");
     const kopf = el("div", "lf-kopf");
     kopf.append(el("b", null, z.d.name + " (" + koord(z.d) + ")"));
     const was = z.ziel.modus === "voll" ? "bis Speicher voll" : z.ziel.ags + (z.ziel.ags === 1 ? " AG" : " AGs");
-    kopf.append(el("span", "ap-note", was + ", " + z.n + (z.n === 1 ? " Lieferung" : " Lieferungen") +
+    kopf.append(el("span", "ap-note", was + ", von " + z.n + (z.n === 1 ? " Dorf" : " Dörfern") + " anfordern" +
       (z.ziel.modus !== "voll" ? ", danach Rohstoffe für " + z.agsDanach + (z.agsDanach === 1 ? " AG" : " AGs") : "")));
     sek.append(kopf);
     const info = el("div", "df-sum");
@@ -231,39 +230,39 @@ function zeichneErgebnis() {
     else if (z.ziel.modus !== "voll" && z.bed.runden > 1)
       sek.append(el("p", "ap-note", "Passt nicht auf einmal in den Speicher: rund " + z.bed.runden + " Runden. Nach dem Bau neu einlesen und erneut rechnen."));
     const ls = ERG.lieferungen.filter(l => l.nach === z.d);
-    if (!ls.length) sek.append(el("p", "ap-note", "Keine Lieferung: kein Lieferdorf in Reichweite mit genug Überschuss und freien Händlern, oder der Speicher ist schon voll."));
-    else {
-      const tab = el("table", "lf-tab"), k = el("tr");
-      ["Von", "Holz", "Lehm", "Eisen", "Händler", "Laufzeit", "Ankunft", "", "Abgeschickt"].forEach(t => k.append(el("th", null, t)));
-      const th = el("thead"); th.append(k); tab.append(th);
-      const tb = el("tbody");
-      ls.forEach(l => {
-        const id = lid(l), tr = el("tr");
-        if (gesendet.has(id)) tr.classList.add("lf-weg-ok");
-        tr.append(el("td", "lf-name", l.von.name + " (" + koord(l.von) + ")"));
-        L.RES.forEach(r => zelle(tr, "r", l[r] ? zahl(l[r]) : el("span", "ap-note", "0")));
-        tr.append(el("td", "r", String(l.haendler)), el("td", "r", dauer(l.min)), el("td", null, uhr(l.arrMs)));
-        zelle(tr, null, marktLink(l));
-        const cb = el("input"); cb.type = "checkbox"; cb.checked = gesendet.has(id);
-        cb.setAttribute("aria-label", "Abgeschickt");
-        cb.addEventListener("change", () => {
-          if (cb.checked) {
-            const t = Date.now();
-            S.laufend.push({id, von: koord(l.von), nach: koord(l.nach), wood: l.wood, stone: l.stone, iron: l.iron, haendler: l.haendler,
-                            sendMs: t, arrMs: t + Math.round(l.min * 60000)});
-          } else S.laufend = S.laufend.filter(x => x.id !== id);
-          speichern(); rechnen();
-        });
-        zelle(tr, null, cb);
-        tb.append(tr);
-      });
-      tab.append(tb);
-      const sc = el("div", "ap-scroll"); sc.append(tab); sek.append(sc);
-    }
+    const schon = angefordert.has(koord(z.d));
+    if (!ls.length && !schon) { sek.append(el("p", "ap-note", "Nichts anzufordern: kein Lieferdorf in Reichweite mit genug Überschuss und freien Händlern, oder der Speicher ist schon voll.")); box.append(sek); return; }
+    // Anfordern im Spiel: Marktplatz des Zieldorfs, Seite „Rohstoffe anfordern“; danach als angefordert abhaken
+    const zeile = el("div", "ap-row");
+    if (ls.length) zeile.append(anfordernLink(z.d));
+    const lab = el("label", null, " Angefordert"), cb = el("input");
+    cb.type = "checkbox"; cb.checked = angefordert.has(koord(z.d));
+    cb.addEventListener("change", () => {
+      const k = koord(z.d), t = Date.now();
+      S.laufend = S.laufend.filter(x => x.ziel !== k);
+      if (cb.checked) ls.forEach(l => S.laufend.push({ziel: k, von: koord(l.von), nach: k, wood: l.wood, stone: l.stone, iron: l.iron,
+        haendler: l.haendler, sendMs: t, arrMs: t + Math.round(l.min * 60000)}));
+      speichern(); rechnen();
+    });
+    lab.prepend(cb); zeile.append(lab);
+    sek.append(zeile);
+    if (!ls.length) { sek.append(el("p", "ap-note", "Angefordert, die Rohstoffe sind unterwegs.")); box.append(sek); return; }
+    const tab = el("table", "lf-tab"), k = el("tr");
+    ["Von", "Holz", "Lehm", "Eisen", "Händler", "Laufzeit"].forEach(t => k.append(el("th", null, t)));
+    const th = el("thead"); th.append(k); tab.append(th);
+    const tb = el("tbody");
+    ls.slice().sort((a, b) => a.min - b.min).forEach(l => {
+      const tr = el("tr");
+      tr.append(el("td", "lf-name", l.von.name + " (" + koord(l.von) + ")"));
+      L.RES.forEach(r => zelle(tr, "r", l[r] ? zahl(l[r]) : el("span", "ap-note", "0")));
+      tr.append(el("td", "r", String(l.haendler)), el("td", "r", dauer(l.min)));
+      tb.append(tr);
+    });
+    tab.append(tb);
+    const sc = el("div", "ap-scroll"); sc.append(tab); sek.append(sc);
     box.append(sek);
   });
-  $("plan-hint").textContent = ERG.lieferungen.length + (ERG.lieferungen.length === 1 ? " Lieferung" : " Lieferungen") +
-    ", " + nf.format(ERG.lieferungen.reduce((s, l) => s + l.haendler, 0)) + " Händler";
+  $("plan-hint").textContent = ERG.ziele.filter(z => z.n).length + " Ziele, " + ERG.lieferungen.length + " Lieferdörfer";
 }
 function zeichneLaufend() {
   const box = $("laufend");

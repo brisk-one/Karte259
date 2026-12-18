@@ -67,3 +67,10 @@ test("Mindestmenge: kleine Restlieferungen entfallen", () => {
   const p = L.planen({doerfer: L.leseProduktion(T).doerfer, ziele: {"500|500": {modus: "ags", ags: 1}}, now: NOW, standMs: NOW});
   assert.equal(p.lieferungen.length, 0);
 });
+test("Anfordern: jedes Lieferdorf nur einmal, Mengen in vollen 10.000", () => {
+  const T = TEXT + "\n" + zeile("[005] Ziel 2", 500, 503, 10000, 10000, 10000, 10000, 400000, 200, 235);
+  const p = L.planen({doerfer: L.leseProduktion(T).doerfer, ziele: {"500|500": {modus: "voll"}, "500|503": {modus: "voll"}}, now: NOW, standMs: NOW});
+  const von = p.lieferungen.map(l => l.von.name);
+  assert.equal(new Set(von).size, von.length);
+  p.lieferungen.forEach(l => L.RES.forEach(r => assert.equal(l[r] % 10000, 0)));
+});
