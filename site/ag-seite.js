@@ -202,7 +202,7 @@ function zeigenPlan() {
   teile.push(el("h3", null, "Alle AGs nach Abschickzeit"), exportZeile(p));
   teile.push(tabelle(["Abschick", "Herkunft", "Ziel", "Train", "Begleitschutz", "Ankunft"], p.befehle.map(b => ({cls: b.sendMs < Date.now() ? "vorbei" : null, zellen: [
     zeit(b.sendMs), koord(b.von) + " " + (b.von.name || ""), zielText(b.nach), p.n > 1 ? "AG " + b.nr + " von " + p.n : "einzeln",
-    (truppen(b.units) || "ohne") + (b.knapp ? " (zu wenig Truppen im Dorf)" : ""), zeit(b.arrivalMs)]}))));
+    (truppen(b.units) || "ohne") + (b.split ? " (Off geteilt)" : "") + (b.knapp ? " (zu wenig Truppen im Dorf)" : ""), zeit(b.arrivalMs)]}))));
   const rest = p.doerfer.filter(d => d.frei > 0 || d.rest > 0);
   if (rest.length) teile.push(el("p", "ap-note", "AGs, die im Dorf bleiben: " + rest.map(d => koord(d) + " " + d.name + " (" + (d.frei * p.n + d.rest) + ")").join(", ") + "."));
   box.replaceChildren(...teile);
@@ -241,7 +241,12 @@ function felder() {
     i.addEventListener("change", () => { S.cfg[k] = i.value; speichern(); rechnen(); zeigen(); });
     l.append(i);
     return l;
-  }));
+  }), (() => {          // Off-Truppen gleichmäßig auf die AGs (Dennis 18.12.2026 05:59)
+    const l = el("label", null), i = el("input"); i.type = "checkbox"; i.checked = !!S.cfg.offSplit;
+    i.addEventListener("change", () => { S.cfg.offSplit = i.checked; speichern(); rechnen(); zeigen(); });
+    l.append(i, " Off-Truppen gleichmäßig auf die AGs verteilen (Deff-Dörfer: nur SKav)");
+    return l;
+  })());
 }
 [["bef", "befehle"], ["ziele", "ziele"], ["ankunft", "ankunft"], ["tr", "truppen"]].forEach(([id, k]) => $(id).addEventListener("input", () => {
   S[k] = $(id).value; speichern(); spaeter(() => { rechnen(); zeigen(); });

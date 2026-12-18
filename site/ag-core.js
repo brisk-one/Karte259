@@ -17,21 +17,28 @@
    - Begleitschutz je AG (Dennis 18.12.2026 05:55): nur Äxte, LKav oder SKav, nie Speer oder Schwert (daran stirbt das AG). Standard
      begleitAxt = 100 Äxte, ersatzweise LKav, sonst SKav, je 1 für 2 Äxte (also 50 LKav oder 50 SKav); aus der Zeile „eigene“ des Dorfs. Reicht es nicht,
      geht das AG mit dem, was da ist; gemeldet wird es in der Liste.
-   Ohne DOM, im Browser window.AG (braucht window.Angriff), in Node module.exports. */
+   - Option offSplit (Dennis 18.12.2026 05:59): die Off-Truppen des Dorfs (Axt, LKav, BBogen, SKav, Ramme, Katapult; Zeile
+     „eigene“) gehen gleichmäßig verteilt mit allen AGs, die das Dorf im Plan schickt, Rest auf die ersten AGs. Deff-Dörfer
+     (Einordnung wie „Dörfer sortieren“) geben nur ihre SKav mit. Ersetzt den Begleitschutz; reicht es nicht für begleitAxt,
+     steht das AG als knapp in der Liste.
+   Ohne DOM, im Browser window.AG (braucht window.Angriff und window.Sortieren), in Node module.exports. */
 (function (root) {
 "use strict";
 const node = typeof module !== "undefined" && module.exports;
 const K = node ? require("./angriff-core.js") : root.Angriff;
+const So = node ? require("./sortieren.js") : root.Sortieren;
 
 const MODI = {einzeln: 1, zug2: 2, zug4: 4};
 const STANDARD = {agsJeZiel: 4, begleitAxt: 100, vorlaufMin: 5, abstandMs: 50, nachOffMs: 100};
 const GRENZEN = {agsJeZiel: [1, 20], begleitAxt: [0, 5000], vorlaufMin: [0, 600], abstandMs: [0, 999], nachOffMs: [0, 600000]};
 /** DS-Ultimate-Symbol AG (wie im Angriffsplaner, DSU_TYPE.ag). */
 const DSU_AG = 11;
+/** Off-Einheiten, die mit offSplit auf die AGs verteilt werden. */
+const OFF_SPLIT = ["axe", "light", "marcher", "heavy", "ram", "catapult"];
 const koord = d => d.x + "|" + d.y;
 
 function einstellungen(cfg) {
-  const c = Object.assign({}, STANDARD, {modus: cfg && MODI[cfg.modus] ? cfg.modus : "einzeln"});
+  const c = Object.assign({}, STANDARD, {modus: cfg && MODI[cfg.modus] ? cfg.modus : "einzeln", offSplit: !!(cfg && cfg.offSplit)});
   Object.keys(STANDARD).forEach(k => {
     const v = cfg && cfg[k] != null && cfg[k] !== "" ? +String(cfg[k]).replace(",", ".") : NaN;
     if (Number.isFinite(v)) c[k] = Math.min(GRENZEN[k][1], Math.max(GRENZEN[k][0], Math.round(v)));
@@ -67,7 +74,7 @@ function leseZiele(text, ankunft, now) {
 /** AG-Dörfer aus der Truppenübersicht (Zeile „eigene“): Dörfer mit mindestens einem AG im Dorf. */
 function agDoerfer(villages) {
   return (villages || []).filter(v => v.eigene && (v.eigene.snob || 0) > 0)
-    .map(v => ({x: v.x, y: v.y, name: v.name, ags: v.eigene.snob, truppen: Object.assign({}, v.eigene)}));
+    .map(v => ({x: v.x, y: v.y, name: v.name, ags: v.eigene.snob, truppen: Object.assign({}, v.eigene), deff: So.einordnen(v.units || v.eigene, null, K.POP).art === "deff"}));
 }
 
 /* Angriffsübersicht je Dorf (Dennis 18.12.2026 05:11): Dorfseite eines Ziels mit Strg+A kopiert, mehrere hintereinander möglich
@@ -180,6 +187,20 @@ function planen(eingabe) {
       b.arrivalMs = z.ankunft + k++ * c.abstandMs; b.sendMs = b.arrivalMs - b.laufMs; b.nr = i + 1; b.zug = zi + 1;
     }));
     z.erreicht = z.ags >= c.agsJeZiel;
+  });
+  if (c.offSplit) doerfer.forEach(d => {          // Off-Truppen gleichmäßig auf die AGs des Dorfs
+    const cmds = ziele.flatMap(z => z.zuege.flat()).filter(b => b.von.x === d.x && b.von.y === d.y).sort((a, b) => a.arrivalMs - b.arrivalMs);
+    if (!cmds.length) return;
+    cmds.forEach(b => { OFF_SPLIT.forEach(u => { b.units[u] = 0; }); });
+    (d.deff ? ["heavy"] : OFF_SPLIT).forEach(u => {
+      const n = d.truppen[u] || 0, je = Math.floor(n / cmds.length);
+      cmds.forEach((b, i) => { b.units[u] = je + (i < n % cmds.length ? 1 : 0); });
+    });
+    cmds.forEach(b => {
+      b.begleitBH = K.UNITS.filter(u => u !== "snob").reduce((s, u) => s + b.units[u] * pop[u], 0);
+      b.knapp = b.units.axe + 2 * b.units.light + 2 * b.units.heavy + 2 * b.units.marcher < c.begleitAxt;
+      b.slow = K.langsamste(b.units, world); b.split = true;
+    });
   });
   const befehle = ziele.flatMap(z => z.zuege.flat()).sort((a, b) => a.sendMs - b.sendMs || a.arrivalMs - b.arrivalMs);
   doerfer.forEach(d => { delete d.av; });

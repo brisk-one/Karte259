@@ -75,3 +75,12 @@ test("Begleitschutz: nur Äxte oder LKav, nie Speer", () => {
   const u = p.ziele[0].zuege[0].map(b => [b.units.axe, b.units.light, b.units.heavy, b.units.spear + b.units.sword, b.knapp]);
   assert.deepEqual(u, [[100, 0, 0, 0, false], [50, 25, 0, 0, false], [0, 5, 10, 0, true], [0, 0, 0, 0, true]]);
 });
+test("Off gleichmäßig auf die AGs, Deff-Dorf nur SKav", () => {
+  const v = lage([{name: "O", x: 500, y: 500, eigene: {axe: 6001, light: 2500, ram: 250, spear: 50, snob: 4}},
+                  {name: "D", x: 501, y: 500, eigene: {spear: 8000, sword: 8000, heavy: 400, snob: 4}}]);
+  const z = [{t: {x: 510, y: 500}, ankunft: T0, ausOffs: 2}, {t: {x: 511, y: 500}, ankunft: T0, ausOffs: 1}];
+  const p = A.planen({ziele: z, villages: v, world: W, now: NOW, cfg: {modus: "zug4", offSplit: true}});
+  const von = n => p.befehle.filter(b => b.von.name === n);
+  assert.deepEqual(von("O").map(b => [b.units.axe, b.units.light, b.units.ram, b.units.spear]).sort(), [[1500, 625, 62, 0], [1500, 625, 62, 0], [1500, 625, 63, 0], [1501, 625, 63, 0]].sort());
+  assert.ok(von("D").every(b => b.units.heavy === 100 && b.units.spear === 0 && b.units.sword === 0 && !b.knapp));
+});
