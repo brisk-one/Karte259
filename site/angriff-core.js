@@ -4251,7 +4251,7 @@ function parseBefehle(text, now, spalten) {
   const r = parseBefehleAlle(text, now, spalten);
   return {befehle: r.befehle.filter(b => b.art === "angriff").map(({art, ...b}) => b), fehler: r.fehler, serverMs: r.serverMs};
 }
-/** Wie parseBefehle, aber alle Befehle mit art: "angriff", "rueck" (Rückkehr, Abgebrochen, Zurückgeschickt: Truppen
+/** Wie parseBefehle, aber alle Befehle mit art: "angriff", "rueck" (Rückkehr, Rückzug, Abgebrochen, Zurückgeschickt: Truppen
     kommen ins Herkunftsdorf zurück, Ankunft dort) oder "unterstuetzung" (Dennis 03.12.2026: Truppen unterwegs). */
 function parseBefehleAlle(text, now, spalten) {
   const cols = (spalten && spalten.length ? spalten : UNITS).filter(u => u !== "militia");
@@ -4280,7 +4280,7 @@ function parseBefehleAlle(text, now, spalten) {
     const m = BEFEHL_ZEIT.exec(z);
     if (!m) return;
     const vorne = z.slice(0, m.index);
-    const art = /^\s*(Rückkehr|Abgebrochen|Zurückgeschickt)/i.test(vorne) ? "rueck" : /^\s*Unterstützung/i.test(vorne) ? "unterstuetzung" : "angriff";
+    const art = /^\s*(Rückkehr|Rückzug|Abgebrochen|Zurückgeschickt)/i.test(vorne) ? "rueck" : /^\s*Unterstützung/i.test(vorne) ? "unterstuetzung" : "angriff";
     const k = [...vorne.matchAll(/\((\d{1,3})\|(\d{1,3})\)/g)].map(x => ({x: +x[1], y: +x[2]}));
     if (k.length < 2) { fehler.push("Zeile " + (i + 1) + ": Ziel oder Herkunft nicht erkannt"); return; }
     const zahlen = (z.slice(m.index + m[0].length).match(/\d+/g) || []).map(Number);

@@ -20,6 +20,7 @@ function laden() {
   } catch (e) { /* Speicher gesperrt oder kaputt: leer */ }
   if (typeof S.seiten !== "string") S.seiten = "";
   if (typeof S.befehle !== "string") S.befehle = "";
+  if (S.seiten.trim()) { S.befehle = (S.befehle + "\n" + S.seiten).trim(); S.seiten = ""; }   // altes Dorfseiten-Feld übernehmen
   if (!Array.isArray(S.keinOff)) S.keinOff = [];
 }
 function speichern() { try { localStorage.setItem(SPEICHER, JSON.stringify(S)); } catch (e) { /* ohne Speicher */ } }
@@ -67,7 +68,7 @@ function tabelle(kopf, zeilen) {
 function rechnen() {
   const now = Date.now(), ank = A.parseZeit(S.ankunft, now);
   const z = A.leseZiele(S.ziele, ank, now), bef = S.befehle.trim() ? K.parseBefehle(S.befehle, now, SPALTEN) : {befehle: [], fehler: []};
-  const seiten = A.seitenZusammen(A.seitenAusBefehle(bef.befehle), A.leseDorfseiten(S.seiten, now));
+  const seiten = A.seitenZusammen(A.seitenAusBefehle(bef.befehle), A.leseDorfseiten(S.befehle, now));
   z.ziele = A.zieleMitOffs(z.ziele, seiten, S.keinOff, S.cfg);
   const tr = S.truppen.trim() ? So.leseDorfTruppen(S.truppen, SPALTEN) : {villages: [], errors: [], warnings: []};
   const plan = z.ziele.some(x => x.ankunft != null) && tr.villages.length ? A.planen({ziele: z.ziele, villages: tr.villages, world: W, now, cfg: S.cfg}) : null;
@@ -84,9 +85,9 @@ function zeigen() {
     (S.ziele.trim() ? plural(e.z.ziele.length, "Ziel", "Ziele") + " gelesen" + (ohne ? ", " + ohne + " ohne Ankunft" : "") +
     (e.z.fehler.length ? "; nicht gelesen: " + e.z.fehler.join(", ") : "") + "." : "");
   const bn = $("bef-note");
-  bn.className = e.bef.fehler.length ? "ap-warn" : "ap-note";
-  bn.textContent = S.befehle.trim() ? plural(e.bef.befehle.length, "Angriff", "Angriffe") + " gelesen, " + plural(A.seitenAusBefehle(e.bef.befehle).length, "Ziel", "Ziele") +
-    " (Offs abwählbar unter 4)" + (e.bef.fehler.length ? ". " + plural(e.bef.fehler.length, "Zeile", "Zeilen") + " nicht gelesen (" + e.bef.fehler[0] + ")" : "") + "." : "";
+  bn.className = S.befehle.trim() && !e.seiten.length ? "ap-warn" : "ap-note";
+  bn.textContent = S.befehle.trim() ? plural(e.seiten.reduce((n, x) => n + x.befehle.length, 0), "laufender Angriff", "laufende Angriffe") + " gelesen, " + plural(e.seiten.length, "Ziel", "Ziele") +
+    " (Offs unten abwählbar)" + (e.bef.fehler.length && !A.leseDorfseiten(S.befehle, e.now).length ? ". " + plural(e.bef.fehler.length, "Zeile", "Zeilen") + " nicht gelesen (" + e.bef.fehler[0] + ")" : "") + "." : "";
   zeigenSeiten();
   const tn = $("tr-note");
   tn.className = e.tr.errors.length ? "ap-warn" : "ap-note";
@@ -99,10 +100,7 @@ function zeigen() {
 }
 /** Dorfseiten: je Ziel die laufenden Angriffe als Häkchen „Off“ (Standard an). */
 function zeigenSeiten() {
-  const e = ERG, aus = new Set(S.keinOff), n = $("seiten-note");
-  n.className = S.seiten.trim() && !A.leseDorfseiten(S.seiten, e.now).length ? "ap-warn" : "ap-note";
-  n.textContent = S.seiten.trim() || e.seiten.length ? (e.seiten.length ? plural(e.seiten.length, "Ziel", "Ziele") + " mit laufenden Angriffen, " +
-    plural(e.seiten.reduce((s, x) => s + x.befehle.length, 0), "laufender Angriff", "laufende Angriffe") + "." : "Keine Dorfseite erkannt (Zeile „Koordinaten:“ fehlt).") : "";
+  const e = ERG, aus = new Set(S.keinOff);
   $("seiten-liste").replaceChildren(...e.seiten.map(s => {
     const box = el("div", "ag-seite"), offs = s.befehle.filter(b => !aus.has(A.befehlKey(s.t, b)));
     box.append(el("b", null, zielText(s.t) + " · " + (offs.length ? "AG ab " + zeit(Math.max(...offs.map(b => b.arrivalMs)) + A.einstellungen(S.cfg).nachOffMs) : "keine Off markiert")));
@@ -122,7 +120,7 @@ function zeigenSeiten() {
 function zeigenPlan() {
   const box = $("plan"), e = ERG, p = e.plan;
   if (!p) {
-    box.replaceChildren(el("p", "empty", !e.z.ziele.length ? "Erst laufende Befehle (Abschnitt 2) oder Ziele mit Ankunft (Abschnitt 3) eintragen." : e.ank == null && !e.z.ziele.some(x => x.eigen) ? "Erst eine Ankunft eintragen (Abschnitt 3)." : "Erst die Truppenübersicht einfügen (Abschnitt 5)."));
+    box.replaceChildren(el("p", "empty", !e.z.ziele.length ? "Erst laufende Befehle (Abschnitt 2) oder Ziele mit Ankunft (Abschnitt 3) eintragen." : e.ank == null && !e.z.ziele.some(x => x.eigen) ? "Erst eine Ankunft eintragen (Abschnitt 3)." : "Erst die Truppenübersicht einfügen (Abschnitt 4)."));
     $("plan-hint").textContent = "";
     return;
   }
@@ -169,7 +167,7 @@ function exportZeile(p) {
 let timer = null;
 function spaeter(f) { clearTimeout(timer); timer = setTimeout(f, 250); }
 function felder() {
-  $("bef").value = S.befehle; $("seiten").value = S.seiten; $("ziele").value = S.ziele; $("ankunft").value = S.ankunft; $("tr").value = S.truppen;
+  $("bef").value = S.befehle; $("ziele").value = S.ziele; $("ankunft").value = S.ankunft; $("tr").value = S.truppen;
   $("modi").replaceChildren(...MODI.map(([m, t, s]) => {
     const b = el("button", "ag-modus"); b.type = "button"; b.dataset.m = m;
     b.append(el("b", null, t), el("small", null, s));
@@ -185,7 +183,7 @@ function felder() {
     return l;
   }));
 }
-[["bef", "befehle"], ["ziele", "ziele"], ["seiten", "seiten"], ["ankunft", "ankunft"], ["tr", "truppen"]].forEach(([id, k]) => $(id).addEventListener("input", () => {
+[["bef", "befehle"], ["ziele", "ziele"], ["ankunft", "ankunft"], ["tr", "truppen"]].forEach(([id, k]) => $(id).addEventListener("input", () => {
   S[k] = $(id).value; speichern(); spaeter(() => { rechnen(); zeigen(); });
 }));
 $("zusatz-sperren").addEventListener("click", () => { zusatzSperren(); location.href = "./"; });
