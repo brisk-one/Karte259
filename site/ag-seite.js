@@ -8,7 +8,7 @@ const EINHEIT = {spear: "Speer", sword: "Schwert", axe: "Axt", archer: "Bogen", 
 const MODI = [["einzeln", "Einzeln", "jedes AG eines Dorfs auf ein anderes Ziel"], ["zug2", "2er-Train", "je 2 AGs eines Dorfs zusammen"],
               ["zug4", "4er-Train", "je 4 AGs eines Dorfs zusammen"]];
 const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitBH", "Begleitschutz je AG (BH)"], ["abstandMs", "Abstand der AGs (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Vorlauf (Minuten)"]];
-let S = {befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], truppen: "", cfg: {modus: "zug4"}};
+let S = {dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], truppen: "", cfg: {modus: "zug4"}};
 let P = null, pIdx = {}, V = null, IDS = null, W = null, SPALTEN, WELT = "de259";
 const byXY = new Map();
 let ERG = null;
@@ -20,8 +20,18 @@ function laden() {
   } catch (e) { /* Speicher gesperrt oder kaputt: leer */ }
   if (typeof S.seiten !== "string") S.seiten = "";
   if (typeof S.befehle !== "string") S.befehle = "";
-  if (S.seiten.trim()) { S.befehle = (S.befehle + "\n" + S.seiten).trim(); S.seiten = ""; }   // altes Dorfseiten-Feld übernehmen
+  if (!Array.isArray(S.dorfseiten)) S.dorfseiten = [];
+  if (S.seiten.trim()) {          // altes Dorfseiten-Feld übernehmen; stand dort die Befehlsübersicht, kommt sie ins Befehlsfeld
+    const alt = A.leseDorfseiten(S.seiten);
+    if (alt.length) dorfDazu(alt); else if (!S.befehle.trim()) S.befehle = S.seiten;
+    S.seiten = "";
+  }
   if (!Array.isArray(S.keinOff)) S.keinOff = [];
+}
+/** Gelesene Dorfseiten übernehmen; eine neue Seite zum selben Ziel ersetzt die alte. */
+function dorfDazu(seiten) {
+  const neu = new Set(seiten.map(x => koord(x.t)));
+  S.dorfseiten = S.dorfseiten.filter(x => !neu.has(koord(x.t))).concat(seiten);
 }
 function speichern() { try { localStorage.setItem(SPEICHER, JSON.stringify(S)); } catch (e) { /* ohne Speicher */ } }
 const plural = (n, a, b) => n + " " + (n === 1 ? a : b);
@@ -68,7 +78,7 @@ function tabelle(kopf, zeilen) {
 function rechnen() {
   const now = Date.now(), ank = A.parseZeit(S.ankunft, now);
   const z = A.leseZiele(S.ziele, ank, now), bef = S.befehle.trim() ? K.parseBefehle(S.befehle, now, SPALTEN) : {befehle: [], fehler: []};
-  const seiten = A.seitenZusammen(A.seitenAusBefehle(bef.befehle), A.leseDorfseiten(S.befehle, now));
+  const seiten = A.seitenZusammen(A.seitenAusBefehle(bef.befehle), A.leseDorfseiten(S.befehle, now), S.dorfseiten);
   z.ziele = A.zieleMitOffs(z.ziele, seiten, S.keinOff, S.cfg);
   const tr = S.truppen.trim() ? So.leseDorfTruppen(S.truppen, SPALTEN) : {villages: [], errors: [], warnings: []};
   const plan = z.ziele.some(x => x.ankunft != null) && tr.villages.length ? A.planen({ziele: z.ziele, villages: tr.villages, world: W, now, cfg: S.cfg}) : null;
@@ -103,7 +113,8 @@ function zeigenSeiten() {
   const e = ERG, aus = new Set(S.keinOff);
   $("seiten-liste").replaceChildren(...e.seiten.map(s => {
     const box = el("div", "ag-seite"), offs = s.befehle.filter(b => !aus.has(A.befehlKey(s.t, b)));
-    box.append(el("b", null, zielText(s.t) + " · " + (offs.length ? "AG ab " + zeit(Math.max(...offs.map(b => b.arrivalMs)) + A.einstellungen(S.cfg).nachOffMs) : "keine Off markiert")));
+    const ds = S.dorfseiten.find(x => koord(x.t) === koord(s.t));
+    box.append(el("b", null, zielText(s.t) + (ds ? " · mit Dorfseite" : "") + " · " + (offs.length ? "AG ab " + zeit(Math.max(...offs.map(b => b.arrivalMs)) + A.einstellungen(S.cfg).nachOffMs) : "keine Off markiert")));
     const chips = el("div", "df-chips");
     s.befehle.forEach(b => {
       const k = A.befehlKey(s.t, b), c = el("label", "df-chip" + (aus.has(k) ? "" : " an")), i = el("input");
@@ -114,6 +125,11 @@ function zeigenSeiten() {
     });
     if (!s.befehle.length) chips.append(el("span", "ap-note", "keine laufenden Angriffe"));
     box.append(chips);
+    if (ds) {
+      const w = el("button", "tw", "Dorfseite entfernen"); w.type = "button";
+      w.addEventListener("click", () => { S.dorfseiten = S.dorfseiten.filter(x => x !== ds); speichern(); rechnen(); zeigen(); });
+      const r = el("div", "ap-row"); r.append(w); box.append(r);
+    }
     return box;
   }));
 }
@@ -186,6 +202,14 @@ function felder() {
 [["bef", "befehle"], ["ziele", "ziele"], ["ankunft", "ankunft"], ["tr", "truppen"]].forEach(([id, k]) => $(id).addEventListener("input", () => {
   S[k] = $(id).value; speichern(); spaeter(() => { rechnen(); zeigen(); });
 }));
+$("dorf-dazu").addEventListener("click", () => {
+  const seiten = A.leseDorfseiten($("dorf").value), n = $("dorf-note");
+  n.className = seiten.length ? "ap-done" : "ap-warn";
+  if (!seiten.length) { n.textContent = "Keine Dorfseite erkannt (Zeile „Koordinaten:“ fehlt)."; return; }
+  dorfDazu(seiten); speichern(); $("dorf").value = "";
+  rechnen(); zeigen();
+  n.textContent = seiten.map(x => koord(x.t) + ": " + plural(x.befehle.length, "laufender Angriff", "laufende Angriffe")).join("; ") + ", Plan neu gerechnet.";
+});
 $("zusatz-sperren").addEventListener("click", () => { zusatzSperren(); location.href = "./"; });
 
 /* ---------- Start ---------- */
