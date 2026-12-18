@@ -135,6 +135,10 @@ function zeigen() {
     " (Offs unten abwählbar)" + (e.bef.fehler.length && !A.leseDorfseiten(S.befehle, e.now).length ? ". " + plural(e.bef.fehler.length, "Zeile", "Zeilen") + " nicht gelesen (" + e.bef.fehler[0] + ")" : "") + "." : "";
   const raus = e.alle.length - e.seiten.length;
   $("bereich-note").textContent = e.alle.length ? e.seiten.length + " von " + plural(e.alle.length, "Ziel", "Zielen") + " im Bereich" + (raus ? ", " + raus + " ausgeblendet und nicht im Plan" : "") + "." : "";
+  const wer = $("upd-wer"), vorher = wer.value;          // Auswahl „Befehlsübersicht von“: ich, andere Spieler, neuer Spieler
+  wer.replaceChildren(new Option("mir", ""), ...S.fremd.map(f => new Option(f.name, f.name)), new Option("neuer Spieler …", "\u0000neu"));
+  wer.value = [...wer.options].some(o => o.value === vorher) ? vorher : "";
+  $("upd-name-l").hidden = wer.value !== "\u0000neu";
   $("fremd-liste").replaceChildren(...S.fremd.map((f, i) => {
     const c = el("span", "df-chip an"), w = el("button", "tw", "entfernen"); w.type = "button";
     w.addEventListener("click", () => { S.fremd.splice(i, 1); speichern(); rechnen(); zeigen(); });
@@ -262,16 +266,23 @@ function felder() {
 [["bef", "befehle"], ["ziele", "ziele"], ["ankunft", "ankunft"], ["tr", "truppen"]].forEach(([id, k]) => $(id).addEventListener("input", () => {
   S[k] = $(id).value; speichern(); spaeter(() => { rechnen(); zeigen(); });
 }));
+$("upd-wer").addEventListener("change", () => { $("upd-name-l").hidden = $("upd-wer").value !== "\u0000neu"; });
 $("upd-los").addEventListener("click", () => {          // Plan aktualisieren (Dennis 18.12.2026 07:18): neue Stände ersetzen die alten
   const b = $("upd-bef").value, t = $("upd-tr").value, n = $("upd-note");
   if (!b.trim() && !t.trim()) { n.className = "ap-warn"; n.textContent = "Erst Befehls- oder Truppenübersicht einfügen."; return; }
-  if (b.trim()) S.befehle = b;
+  const wer = $("upd-wer").value, name = wer === "\u0000neu" ? $("upd-name").value.trim() : wer;
+  if (b.trim() && wer === "\u0000neu" && !name) { n.className = "ap-warn"; n.textContent = "Für einen neuen Spieler einen Namen eintragen."; return; }
+  if (b.trim()) {
+    if (wer === "") S.befehle = b;
+    else S.fremd = S.fremd.filter(f => f.name !== name).concat({name, text: b});   // anderer Spieler: seine Übersicht ersetzen oder neu
+  }
   if (t.trim()) S.truppen = t;
   speichern(); $("upd-bef").value = ""; $("upd-tr").value = ""; $("bef").value = S.befehle; $("tr").value = S.truppen;
+  $("upd-name").value = "";
   rechnen(); zeigen();
   const p = ERG.plan;
   n.className = "ap-done";
-  n.textContent = "Aktualisiert " + hmf.format(new Date()) + " Uhr: " + [b.trim() && "Befehle", t.trim() && "Truppen"].filter(Boolean).join(" und ") + " ersetzt" +
+  n.textContent = "Aktualisiert " + hmf.format(new Date()) + " Uhr: " + [b.trim() && (wer === "" ? "deine Befehle" : "Befehle von " + name), t.trim() && "Truppen"].filter(Boolean).join(" und ") + " ersetzt" +
     (p ? "; " + plural(p.ziele.reduce((x, z) => x + z.laufend, 0), "AG läuft", "AGs laufen") + ", " + plural(p.befehle.length, "AG", "AGs") + " neu verplant." : ".");
 });
 $("fremd-dazu").addEventListener("click", () => {
