@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="de" data-theme="classic">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AG-Planer · Welt 259</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23416729'/%3E%3Crect x='5' y='5' width='6' height='6' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<style>
+  #seite .body > *{min-width:0}
+  .ap-note{font-size:11.5px; color:var(--muted)}
+  .ap-warn{color:var(--bad); font-weight:700}
+  .ap-done{font-size:11.5px; color:var(--good); font-weight:700}
+  .ap-row{display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center}
+  .ap-row label{display:inline-flex; gap:5px; align-items:center; font-size:12px}
+  textarea.ap-ta{width:100%; min-height:110px; resize:vertical; font:12px/1.4 ui-monospace,Consolas,monospace; color:var(--ink);
+    background:var(--field); border:1px solid var(--edge); border-radius:var(--radius); padding:6px 8px; box-sizing:border-box}
+  .df-in{font:12px/1.4 ui-monospace,Consolas,monospace; color:var(--ink); background:var(--field); border:1px solid var(--edge);
+    border-radius:var(--radius); padding:4px 6px; width:6.5em; box-sizing:border-box}
+  .ap-scroll{max-height:560px; overflow:auto; border:1px solid var(--edge-line); border-radius:var(--radius)}
+  .ap-scroll table{margin:0}
+  .df-tab th, .df-tab td{text-align:left; font-size:12px}
+  .df-k{font-weight:700; white-space:nowrap} .df-deff{color:var(--good)} .df-pala{color:var(--accent)} .df-fake{color:var(--muted)}
+  .df-fehlt{border:3px solid var(--bad); border-radius:var(--radius); padding:8px 12px; background:var(--bad-bg); display:grid; gap:4px}
+  .df-fehlt h3{margin:0; color:var(--bad); font-size:16px; font-weight:800}
+  .df-fehlt p{margin:0; color:var(--bad); font-weight:700; font-size:13px}
+  tr.vorbei td{color:var(--bad); text-decoration:line-through}
+  .df-sum{display:flex; flex-wrap:wrap; gap:8px; margin:0}
+  .df-sum>div{border:1px solid var(--edge-soft); border-radius:var(--radius); padding:4px 9px; font-size:12px}
+  .df-sum b{font-size:14px}
+  .ag-modi{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
+  @media (max-width:560px){ .ag-modi{grid-template-columns:1fr} }
+  .ag-modus{display:grid; gap:2px; text-align:left; cursor:pointer; border:1px solid var(--edge-soft); border-radius:var(--radius);
+    padding:9px 11px; background:var(--btn, var(--field)); color:var(--ink); font:inherit}
+  .ag-modus b{font-size:13.5px; white-space:nowrap} .ag-modus small{font-size:11px; color:var(--muted)}
+  .ag-modus.an{border-color:var(--accent); background:var(--accent-soft); box-shadow:0 0 0 1px var(--accent) inset}
+  .ag-zug{color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="appbar" id="appbar"></header>
+
+<div class="wrap" id="zusatz-sperre"><section class="panel"><h2>AG-Planer</h2>
+  <div class="body"><p class="empty" id="zusatz-msg">Lade …</p></div></section></div>
+<main class="wrap" id="seite" hidden>
+  <section class="panel" aria-labelledby="h-modus">
+    <h2 id="h-modus">1 · AGs je Dorf
+      <span class="hint">Wie die AGs eines Dorfs losgehen: jedes einzeln auf ein anderes Ziel oder zusammen als Train.</span></h2>
+    <div class="body"><div class="ag-modi" id="modi"></div></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-ziele">
+    <h2 id="h-ziele">2 · Ziele
+      <span class="hint">Je Zeile Koordinaten, optional mit eigener Ankunft (20.12.2026 20:00:00:000). Ohne gilt die allgemeine Ankunft.</span></h2>
+    <div class="body" style="display:grid; gap:6px">
+      <div class="ap-row"><label>Ankunft <input class="df-in" id="ankunft" style="width:15em" placeholder="20.12.2026 20:00:00:000"></label></div>
+      <textarea class="ap-ta" id="ziele" spellcheck="false" placeholder="500|500&#10;501|502 20.12.2026 21:00:00:500"></textarea>
+      <span class="ap-note" id="ziele-note"></span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-tr">
+    <h2 id="h-tr">3 · Truppenübersicht
+      <span class="hint">Übersichten › Truppen, Ansicht „Alle“. AGs und Begleitschutz kommen aus der Zeile „eigene“.</span></h2>
+    <div class="body" style="display:grid; gap:6px">
+      <textarea class="ap-ta" id="tr" placeholder="Truppenübersicht, Ansicht „Alle“: Strg+A, kopieren, hier einfügen"></textarea>
+      <span class="ap-note" id="tr-note"></span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-cfg">
+    <h2 id="h-cfg">4 · Einstellungen</h2>
+    <div class="body" style="display:grid; gap:6px">
+      <div class="ap-row" id="cfg"></div>
+      <span class="ap-note" id="cfg-note"></span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-plan">
+    <h2 id="h-plan">5 · AG-Plan <span class="hint" id="plan-hint"></span></h2>
+    <div class="body" id="plan" style="display:grid; gap:10px"><p class="empty">Erst Ziele und Truppenübersicht einfügen.</p></div>
+  </section>
+
+  <footer>AG-Planer für Welt 259: AGs einzeln oder als 2er- oder 4er-Train auf die Ziele, mit Begleitschutz, Export für DS-Ultimate nach Abschickzeit.
+    Eingaben bleiben in diesem Browser.
+    <button class="tw" type="button" id="zusatz-sperren" title="Entfernt den gespeicherten Schlüssel, die Reiter verschwinden">Zusatzfunktionen in diesem Browser sperren</button></footer>
+</main>
+<script src="app.js"></script>
+<script>
+buildAppbar("ag", "AG-Planer");
+/* Passwortschutz wie beim Angriffsplaner und der DS Ultimate Config: die Skripte starten erst nach dem Freischalten. */
+(async function () {
+  const msg = $("zusatz-msg"), z = zusatzSchluessel();
+  let ok = false;
+  if (z) {
+    try { const d = await zusatzDatei(); ok = d.salt === z.salt && await zusatzEntschluesseln(z.k, d.pruef) === ZUSATZ_PRUEF; }
+    catch (e) { ok = false; }
+  }
+  if (!ok) {
+    if (z) { zusatzSperren(); buildAppbar("ag", "AG-Planer"); }
+    msg.textContent = z ? "Das Passwort hat sich geändert. Bitte oben neu freischalten." : "Gesperrt. Oben „Zusatzfunktionen freischalten“ und das Passwort eingeben.";
+    return;
+  }
+  $("zusatz-sperre").remove();
+  $("seite").hidden = false;
+  for (const src of ["angriff-core.js", "sortieren.js", "ag-core.js", "ag-seite.js"])
+    await new Promise((fertig, fehl) => { const s = document.createElement("script"); s.src = src + "?v=" + Math.floor(Date.now() / 600000); /* frisch nach Updates (08.12.2026) */ s.onload = fertig; s.onerror = fehl; document.body.appendChild(s); });
+})();
+</script>
+</body>
+</html>

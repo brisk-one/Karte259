@@ -1,0 +1,178 @@
+/* Reiter „AG-Planer“ (Dennis 18.12.2026 04:52): Ziele und Truppenübersicht einfügen, AGs einzeln oder als 2er-/4er-Train,
+   Export für DS-Ultimate nach Abschickzeit. Gerechnet wird in ag-core.js. Aufbau wie der Deffplaner (deff-seite.js),
+   ag.html lädt es erst nach dem Freischalten. */
+const K = window.Angriff, So = window.Sortieren, A = window.AG;
+const SPEICHER = "k259-ag";
+const EINHEIT = {spear: "Speer", sword: "Schwert", axe: "Axt", archer: "Bogen", spy: "Späher", light: "LKav", marcher: "BBogen",
+                 heavy: "SKav", ram: "Ramme", catapult: "Katapult", knight: "Paladin", snob: "AG"};
+const MODI = [["einzeln", "Einzeln", "jedes AG eines Dorfs auf ein anderes Ziel"], ["zug2", "2er-Train", "je 2 AGs eines Dorfs zusammen"],
+              ["zug4", "4er-Train", "je 4 AGs eines Dorfs zusammen"]];
+const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitBH", "Begleitschutz je AG (BH)"], ["abstandMs", "Abstand der AGs (ms)"], ["vorlaufMin", "Vorlauf (Minuten)"]];
+let S = {ziele: "", ankunft: "", truppen: "", cfg: {modus: "zug4"}};
+let P = null, pIdx = {}, V = null, IDS = null, W = null, SPALTEN, WELT = "de259";
+const byXY = new Map();
+let ERG = null;
+
+function laden() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SPEICHER) || "null");
+    if (d && typeof d === "object") S = Object.assign(S, d, {cfg: Object.assign({modus: "zug4"}, d.cfg)});
+  } catch (e) { /* Speicher gesperrt oder kaputt: leer */ }
+}
+function speichern() { try { localStorage.setItem(SPEICHER, JSON.stringify(S)); } catch (e) { /* ohne Speicher */ } }
+const plural = (n, a, b) => n + " " + (n === 1 ? a : b);
+const koord = d => d.x + "|" + d.y;
+const zeit = ms => { const t = K.fmtZeit(ms, true); return t.slice(0, 6) + " " + t.slice(11); };
+const spielerName = p => p >= 0 && P && P.rows[p] ? P.rows[p][pIdx.name] : "Barbaren";
+const zielText = t => { const i = byXY.get(t.x * 1000 + t.y); return koord(t) + (i != null ? " (" + spielerName(V.rows[i][1]) + ")" : ""); };
+const idVon = (x, y) => { const i = byXY.get(x * 1000 + y); return i != null && IDS ? IDS[i] : null; };
+const truppen = u => K.UNITS.filter(x => x !== "snob" && u[x] > 0).map(x => nf.format(u[x]) + " " + EINHEIT[x]).join(", ");
+
+async function kopieren(text, btn, n) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.append(ta); ta.select();
+    try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+    ta.remove();
+  }
+  const m = el("span", "ap-done", ok ? " kopiert (" + n + " Befehle)" : " Kopieren nicht möglich");
+  btn.after(m);
+  setTimeout(() => m.remove(), 2500);
+}
+function herunterladen(text, name) {
+  const url = URL.createObjectURL(new Blob([text], {type: "application/json"}));
+  const a = el("a"); a.href = url; a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function tabelle(kopf, zeilen) {
+  const t = el("table", "df-tab"), th = el("tr"), tb = el("tbody");
+  kopf.forEach(k => th.append(el("th", null, k)));
+  zeilen.forEach(({zellen, cls}) => {
+    const tr = el("tr", cls || null);
+    zellen.forEach(c => { const td = el("td"); if (c instanceof Node) td.append(c); else td.textContent = c; tr.append(td); });
+    tb.append(tr);
+  });
+  const kp = el("thead"); kp.append(th); t.append(kp, tb);
+  const d = el("div", "ap-scroll"); d.append(t);
+  return d;
+}
+
+/* ---------- Rechnen ---------- */
+function rechnen() {
+  const now = Date.now(), ank = A.parseZeit(S.ankunft, now);
+  const z = A.leseZiele(S.ziele, ank, now);
+  const tr = S.truppen.trim() ? So.leseDorfTruppen(S.truppen, SPALTEN) : {villages: [], errors: [], warnings: []};
+  const plan = z.ziele.some(x => x.ankunft != null) && tr.villages.length ? A.planen({ziele: z.ziele, villages: tr.villages, world: W, now, cfg: S.cfg}) : null;
+  ERG = {now, ank, z, tr, plan, quellen: A.agDoerfer(tr.villages)};
+}
+
+/* ---------- Anzeige ---------- */
+function zeigen() {
+  const e = ERG, c = A.einstellungen(S.cfg);
+  $("modi").querySelectorAll(".ag-modus").forEach(b => b.classList.toggle("an", b.dataset.m === c.modus));
+  const zn = $("ziele-note"), ohne = e.z.ziele.filter(x => x.ankunft == null).length;
+  zn.className = e.z.fehler.length || ohne || (S.ankunft.trim() && e.ank == null) ? "ap-warn" : "ap-note";
+  zn.textContent = (S.ankunft.trim() && e.ank == null ? "Ankunft nicht erkannt (Format 20.12.2026 20:00:00:000). " : "") +
+    (S.ziele.trim() ? plural(e.z.ziele.length, "Ziel", "Ziele") + " gelesen" + (ohne ? ", " + ohne + " ohne Ankunft" : "") +
+    (e.z.fehler.length ? "; nicht gelesen: " + e.z.fehler.join(", ") : "") + "." : "");
+  const tn = $("tr-note");
+  tn.className = e.tr.errors.length ? "ap-warn" : "ap-note";
+  tn.textContent = S.truppen.trim() ? (e.tr.errors.length ? e.tr.errors.join(" ") + " " : "") + plural(e.tr.villages.length, "Dorf", "Dörfer") + " gelesen, " +
+    plural(e.quellen.length, "Dorf", "Dörfer") + " mit AGs, zusammen " + plural(e.quellen.reduce((s, q) => s + q.ags, 0), "AG", "AGs") + "." : "";
+  const n = A.MODI[c.modus];
+  $("cfg-note").textContent = "Je Ziel " + plural(c.agsJeZiel, "AG", "AGs") + (n > 1 ? " in " + plural(Math.ceil(c.agsJeZiel / n), n + "er-Train", n + "er-Trains") + " aus verschiedenen Dörfern" : " aus verschiedenen Dörfern") +
+    ", die nächsten Dörfer zuerst. Die AGs eines Ziels kommen nacheinander im Abstand von " + c.abstandMs + " ms an, jedes mit etwa " + nf.format(c.begleitBH) + " BH Begleitschutz (Äxte zuerst). Abschick frühestens jetzt plus Vorlauf.";
+  zeigenPlan();
+}
+function zeigenPlan() {
+  const box = $("plan"), e = ERG, p = e.plan;
+  if (!p) {
+    box.replaceChildren(el("p", "empty", !e.z.ziele.length ? "Erst Ziele und Ankunft eintragen (Abschnitt 2)." : e.ank == null && !e.z.ziele.some(x => x.eigen) ? "Erst eine Ankunft eintragen (Abschnitt 2)." : "Erst die Truppenübersicht einfügen (Abschnitt 3)."));
+    $("plan-hint").textContent = "";
+    return;
+  }
+  $("plan-hint").textContent = "gerechnet " + hmf.format(new Date(e.now)) + " Uhr, " + MODI.find(m => m[0] === p.c.modus)[1];
+  const teile = [], sum = el("div", "df-sum");
+  [[p.ziele.length, "Ziele"], [p.befehle.length, "AG-Befehle"], [p.ziele.filter(z => z.erreicht).length + " von " + p.ziele.length, "voll belegt"]]
+    .forEach(([n, t]) => { const d = el("div"); d.append(el("b", null, String(n)), " " + t); sum.append(d); });
+  teile.push(sum);
+  const knapp = p.ziele.filter(z => !z.erreicht);
+  if (knapp.length) {
+    const f = el("div", "df-fehlt");
+    f.append(el("h3", null, plural(knapp.length, "Ziel bekommt", "Ziele bekommen") + " nicht genug AGs"));
+    knapp.forEach(z => f.append(el("p", null, zielText(z.t) + ": " + z.ags + " von " + p.c.agsJeZiel + " AGs" + (z.kandidaten.length ? "" : ", kein Dorf mit AGs erreicht es rechtzeitig") + " (Ankunft " + zeit(z.ankunft) + ")")));
+    teile.push(f);
+  }
+  teile.push(exportZeile(p), el("p", "ap-note", "In DS-Ultimate einen Angriffsplan für Welt 259 öffnen, „Import DS-Ultimate“ (JSON) oder „Import Workbench“ (Zeilen) wählen, einfügen. Symbol: AG. Abschickzeiten, die schon vorbei sind (durchgestrichen), kommen nicht mit."));
+  teile.push(el("h3", null, "Je Ziel"));
+  teile.push(tabelle(["Ziel", "Ankunft", "AGs", "Herkunft"], p.ziele.map(z => ({cls: z.erreicht ? null : "warn", zellen: [
+    zielText(z.t), zeit(z.ankunft), z.ags + " von " + p.c.agsJeZiel, z.zuege.map(zg => koord(zg[0].von) + " " + (zg[0].von.name || "") + (zg.length > 1 ? " (" + zg.length + "er)" : "")).join("; ") || "–"]}))));
+  teile.push(el("h3", null, "Alle AGs nach Abschickzeit"), exportZeile(p));
+  teile.push(tabelle(["Abschick", "Herkunft", "Ziel", "Train", "Begleitschutz", "Ankunft"], p.befehle.map(b => ({cls: b.sendMs < Date.now() ? "vorbei" : null, zellen: [
+    zeit(b.sendMs), koord(b.von) + " " + (b.von.name || ""), zielText(b.nach), p.n > 1 ? "AG " + b.nr + " von " + p.n : "einzeln",
+    (truppen(b.units) || "ohne") + (b.knapp ? " (zu wenig Truppen im Dorf)" : ""), zeit(b.arrivalMs)]}))));
+  const rest = p.doerfer.filter(d => d.frei > 0 || d.rest > 0);
+  if (rest.length) teile.push(el("p", "ap-note", "AGs, die im Dorf bleiben: " + rest.map(d => koord(d) + " " + d.name + " (" + (d.frei * p.n + d.rest) + ")").join(", ") + "."));
+  box.replaceChildren(...teile);
+}
+function exportZeile(p) {
+  const offen = () => p.befehle.filter(b => b.sendMs > Date.now());
+  const meta = () => ({title: "AGs " + K.fmtZeit(ERG.now).slice(0, 6), world: WELT});
+  const row = el("div", "ap-row"), n = offen().length;
+  const knopf = (t, f) => { const b = el("button", "tw", t); b.type = "button"; b.addEventListener("click", () => f(b)); row.append(b); };
+  knopf("Für DS-Ultimate kopieren (" + n + ")", b => { const ex = A.exportDSU(offen(), idVon, meta()); kopieren(ex.text, b, ex.n); });
+  knopf("als Workbench-Zeilen kopieren", b => { const ex = A.exportWB(offen(), idVon); kopieren(ex.text, b, ex.n); });
+  knopf("als Datei", () => herunterladen(A.exportDSU(offen(), idVon, meta()).text, "ags_" + K.fmtZeit(ERG.now).slice(0, 5).replace(".", "-") + ".json"));
+  knopf("Neu rechnen (jetzt)", () => { rechnen(); zeigen(); });
+  const weg = p.befehle.length - n, fehlt = A.exportDSU(offen(), idVon, {}).fehlt.length;
+  if (weg || fehlt) row.append(el("span", "ap-note", (weg ? plural(weg, "Abschickzeit", "Abschickzeiten") + " schon vorbei, nicht im Export" : "") +
+    (weg && fehlt ? "; " : "") + (fehlt ? plural(fehlt, "Befehl", "Befehle") + " ohne Dorf-ID in den Weltdaten" : "") + "."));
+  return row;
+}
+
+/* ---------- Bedienung ---------- */
+let timer = null;
+function spaeter(f) { clearTimeout(timer); timer = setTimeout(f, 250); }
+function felder() {
+  $("ziele").value = S.ziele; $("ankunft").value = S.ankunft; $("tr").value = S.truppen;
+  $("modi").replaceChildren(...MODI.map(([m, t, s]) => {
+    const b = el("button", "ag-modus"); b.type = "button"; b.dataset.m = m;
+    b.append(el("b", null, t), el("small", null, s));
+    b.addEventListener("click", () => { S.cfg.modus = m; speichern(); rechnen(); zeigen(); });
+    return b;
+  }));
+  const c = A.einstellungen(S.cfg);
+  $("cfg").replaceChildren(...CFG.map(([k, lab]) => {
+    const l = el("label", null, lab + " ");
+    const i = el("input", "df-in"); i.type = "number"; i.min = A.GRENZEN[k][0]; i.max = A.GRENZEN[k][1]; i.value = c[k];
+    i.addEventListener("change", () => { S.cfg[k] = i.value; speichern(); rechnen(); zeigen(); });
+    l.append(i);
+    return l;
+  }));
+}
+[["ziele", "ziele"], ["ankunft", "ankunft"], ["tr", "truppen"]].forEach(([id, k]) => $(id).addEventListener("input", () => {
+  S[k] = $(id).value; speichern(); spaeter(() => { rechnen(); zeigen(); });
+}));
+$("zusatz-sperren").addEventListener("click", () => { zusatzSperren(); location.href = "./"; });
+
+/* ---------- Start ---------- */
+(async function () {
+  laden();
+  felder();
+  $("plan").replaceChildren(el("p", "empty", "Lade Weltdaten …"));
+  const lade = n => loadData(n).catch(() => null);
+  const [players, villages, ids, units, angriff] = await Promise.all(["players", "villages", "dorf_ids", "units", "angriff"].map(lade));
+  if (!players || !villages) { $("plan").replaceChildren(el("p", "ap-warn", "Weltdaten nicht verfügbar.")); return; }
+  P = players; V = villages;
+  pIdx = Object.fromEntries(P.fields.map((f, i) => [f, i]));
+  IDS = ids && ids.ids && ids.ids.length === V.rows.length ? ids.ids : null;
+  V.rows.forEach((r, i) => byXY.set(r[0], i));
+  W = K.makeWorld(units, angriff);
+  SPALTEN = units && units.units ? units.units.map(u => u.id).concat(["militia"]) : undefined;
+  if (angriff && angriff.world) WELT = angriff.world;
+  rechnen();
+  zeigen();
+})();

@@ -1,0 +1,41 @@
+// AG-Planer (Dennis 18.12.2026 04:52): AGs einzeln, als 2er- oder 4er-Train, Begleitschutz, Export nach Abschickzeit. Nur Kunstdaten.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const K = require("../site/angriff-core.js");
+const So = require("../site/sortieren.js");
+const A = require("../site/ag-core.js");
+
+const W = K.makeWorld();
+const T0 = Date.UTC(2026, 11, 20, 19, 0);                // 20:00 Berlin
+const NOW = T0 - 2 * 86400000;
+const SP = K.OVERVIEW_COLUMNS;
+const zeile = (label, u) => label + "\t" + SP.filter(c => c !== "militia").map(c => u[c] || 0).join("\t");
+const lage = ds => So.leseDorfTruppen(["Dorf (" + ds.length + ")"].concat(ds.flatMap(d => [
+  d.name + " (" + d.x + "|" + d.y + ") K55\t" + zeile("eigene", d.eigene), zeile("im Dorf", d.eigene), zeile("auswärts", {}),
+  zeile("unterwegs", {}), zeile("insgesamt", d.eigene)])).join("\n")).villages;
+const OFF = n => ({axe: 6000, light: 2500, ram: 250, snob: n});
+const V = lage([{name: "A", x: 500, y: 500, eigene: OFF(4)}, {name: "B", x: 501, y: 500, eigene: OFF(4)},
+                {name: "C", x: 502, y: 500, eigene: OFF(2)}, {name: "D", x: 503, y: 500, eigene: OFF(2)}]);
+const ZIELE = A.leseZiele("510|500\n511|500 20.12.2026 21:00:00:500", T0, NOW).ziele;
+
+test("Ziele: Koordinaten, eigene Ankunft je Zeile mit ms", () => {
+  assert.deepEqual(ZIELE.map(z => [z.t.x, z.ankunft - T0]), [[510, 0], [511, 3600500]]);
+});
+test("4er-Train: je Ziel ein Dorf mit 4 AGs, nacheinander ankommend, Begleitschutz Äxte", () => {
+  const p = A.planen({ziele: ZIELE, villages: V, world: W, now: NOW, cfg: {modus: "zug4"}});
+  p.ziele.forEach(z => { assert.equal(z.zuege.length, 1); assert.equal(z.ags, 4); assert.ok(z.erreicht); });
+  const z = p.ziele[0].zuege[0];
+  assert.equal(new Set(z.map(b => b.von.name)).size, 1);
+  assert.deepEqual(z.map(b => b.arrivalMs - T0), [0, 50, 100, 150]);
+  assert.equal(z[0].units.snob, 1); assert.equal(z[0].units.axe, 100);
+});
+test("2er-Train: zwei Dörfer je Ziel; einzeln: AGs eines Dorfs auf verschiedene Ziele", () => {
+  const p2 = A.planen({ziele: ZIELE, villages: V, world: W, now: NOW, cfg: {modus: "zug2"}});
+  p2.ziele.forEach(z => assert.equal(new Set(z.zuege.map(zg => zg[0].von.name)).size, 2));
+  const p1 = A.planen({ziele: ZIELE, villages: V, world: W, now: NOW, cfg: {modus: "einzeln"}});
+  p1.ziele.forEach(z => assert.equal(new Set(z.zuege.map(zg => zg[0].von.name)).size, 4));
+  const e = A.exportDSU(p1.befehle, (x, y) => x * 1000 + y);
+  const its = JSON.parse(e.text).items;
+  assert.equal(e.n, 8); assert.ok(its.every(i => i.type === 11 && i.snob === 1));
+  assert.ok(p1.befehle.every((b, i) => !i || p1.befehle[i - 1].sendMs <= b.sendMs), "nach Abschick");
+});
