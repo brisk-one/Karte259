@@ -8,7 +8,7 @@ const EINHEIT = {spear: "Speer", sword: "Schwert", axe: "Axt", archer: "Bogen", 
 const MODI = [["einzeln", "Einzeln", "jedes AG eines Dorfs auf ein anderes Ziel"], ["zug2", "2er-Train", "je 2 AGs eines Dorfs zusammen"],
               ["zug4", "4er-Train", "je 4 AGs eines Dorfs zusammen"]];
 const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitBH", "Begleitschutz je AG (BH)"], ["abstandMs", "Abstand der AGs (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Vorlauf (Minuten)"]];
-let S = {dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], truppen: "", cfg: {modus: "zug4"}};
+let S = {bereich: {}, sortierung: "x", dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], truppen: "", cfg: {modus: "zug4"}};
 let P = null, pIdx = {}, V = null, IDS = null, W = null, SPALTEN, WELT = "de259";
 const byXY = new Map();
 let ERG = null;
@@ -21,6 +21,7 @@ function laden() {
   if (typeof S.seiten !== "string") S.seiten = "";
   if (typeof S.befehle !== "string") S.befehle = "";
   if (!Array.isArray(S.dorfseiten)) S.dorfseiten = [];
+  if (!S.bereich || typeof S.bereich !== "object") S.bereich = {};
   if (S.seiten.trim()) {          // altes Dorfseiten-Feld übernehmen; stand dort die Befehlsübersicht, kommt sie ins Befehlsfeld
     const alt = A.leseDorfseiten(S.seiten);
     if (alt.length) dorfDazu(alt); else if (!S.befehle.trim()) S.befehle = S.seiten;
@@ -74,15 +75,46 @@ function tabelle(kopf, zeilen) {
   return d;
 }
 
+/* ---------- Bereich und Sortierung (Dennis 18.12.2026 05:44) ----------
+   Grenzen für X und Y (von/bis, leer = offen): nur Ziele im Bereich kommen aus den laufenden Befehlen in den Plan. */
+const GRENZE = [["xMin", "X von"], ["xMax", "bis"], ["yMin", "Y von"], ["yMax", "bis"]];
+const grenze = k => { const v = S.bereich[k]; return v === "" || v == null || !Number.isFinite(+v) ? null : +v; };
+const imBereich = s => {
+  const [a, b, c, d] = ["xMin", "xMax", "yMin", "yMax"].map(grenze);
+  return (a == null || s.t.x >= a) && (b == null || s.t.x <= b) && (c == null || s.t.y >= c) && (d == null || s.t.y <= d);
+};
+const letzte = s => s.befehle.length ? s.befehle[s.befehle.length - 1].arrivalMs : 0;
+const SORT = {x: (a, b) => a.t.x - b.t.x || a.t.y - b.t.y, y: (a, b) => a.t.y - b.t.y || a.t.x - b.t.x,
+              offs: (a, b) => b.befehle.length - a.befehle.length || a.t.x - b.t.x, zeit: (a, b) => letzte(a) - letzte(b)};
+function bereichFelder() {
+  const box = $("bereich");
+  box.replaceChildren(el("b", null, "Bereich"), ...GRENZE.map(([k, lab]) => {
+    const l = el("label", null, lab + " "), i = el("input", "df-in");
+    i.type = "number"; i.min = 0; i.max = 999; i.placeholder = "offen"; i.style.width = "5.5em"; i.value = S.bereich[k] != null ? S.bereich[k] : "";
+    i.addEventListener("input", () => { S.bereich[k] = i.value; speichern(); spaeter(() => { rechnen(); zeigen(); }); });
+    l.append(i); return l;
+  }));
+  const l = el("label", null, "Sortierung "), sel = el("select");
+  [["x", "nach X"], ["y", "nach Y"], ["offs", "meiste Offs zuerst"], ["zeit", "nach letzter Off"]].forEach(([v, t]) => sel.append(new Option(t, v)));
+  sel.value = SORT[S.sortierung] ? S.sortierung : "x";
+  sel.addEventListener("change", () => { S.sortierung = sel.value; speichern(); rechnen(); zeigen(); });
+  l.append(sel);
+  const w = el("button", "tw", "Bereich leeren"); w.type = "button";
+  w.addEventListener("click", () => { S.bereich = {}; speichern(); bereichFelder(); rechnen(); zeigen(); });
+  box.append(l, w, el("span", "ap-note", "", ));
+  box.lastChild.id = "bereich-note";
+}
+
 /* ---------- Rechnen ---------- */
 function rechnen() {
   const now = Date.now(), ank = A.parseZeit(S.ankunft, now);
   const z = A.leseZiele(S.ziele, ank, now), bef = S.befehle.trim() ? K.parseBefehle(S.befehle, now, SPALTEN) : {befehle: [], fehler: []};
-  const seiten = A.seitenZusammen(A.seitenAusBefehle(bef.befehle), A.leseDorfseiten(S.befehle, now), S.dorfseiten);
+  const alle = A.seitenZusammen(A.seitenAusBefehle(bef.befehle), A.leseDorfseiten(S.befehle, now), S.dorfseiten);
+  const seiten = alle.filter(imBereich).sort(SORT[S.sortierung] || SORT.x);
   z.ziele = A.zieleMitOffs(z.ziele, seiten, S.keinOff, S.cfg);
   const tr = S.truppen.trim() ? So.leseDorfTruppen(S.truppen, SPALTEN) : {villages: [], errors: [], warnings: []};
   const plan = z.ziele.some(x => x.ankunft != null) && tr.villages.length ? A.planen({ziele: z.ziele, villages: tr.villages, world: W, now, cfg: S.cfg}) : null;
-  ERG = {now, ank, z, seiten, bef, tr, plan, quellen: A.agDoerfer(tr.villages)};
+  ERG = {now, ank, z, seiten, alle, bef, tr, plan, quellen: A.agDoerfer(tr.villages)};
 }
 
 /* ---------- Anzeige ---------- */
@@ -95,9 +127,11 @@ function zeigen() {
     (S.ziele.trim() ? plural(e.z.ziele.length, "Ziel", "Ziele") + " gelesen" + (ohne ? ", " + ohne + " ohne Ankunft" : "") +
     (e.z.fehler.length ? "; nicht gelesen: " + e.z.fehler.join(", ") : "") + "." : "");
   const bn = $("bef-note");
-  bn.className = S.befehle.trim() && !e.seiten.length ? "ap-warn" : "ap-note";
-  bn.textContent = S.befehle.trim() ? plural(e.seiten.reduce((n, x) => n + x.befehle.length, 0), "laufender Angriff", "laufende Angriffe") + " gelesen, " + plural(e.seiten.length, "Ziel", "Ziele") +
+  bn.className = S.befehle.trim() && !e.alle.length ? "ap-warn" : "ap-note";
+  bn.textContent = S.befehle.trim() ? plural(e.alle.reduce((n, x) => n + x.befehle.length, 0), "laufender Angriff", "laufende Angriffe") + " gelesen, " + plural(e.alle.length, "Ziel", "Ziele") +
     " (Offs unten abwählbar)" + (e.bef.fehler.length && !A.leseDorfseiten(S.befehle, e.now).length ? ". " + plural(e.bef.fehler.length, "Zeile", "Zeilen") + " nicht gelesen (" + e.bef.fehler[0] + ")" : "") + "." : "";
+  const raus = e.alle.length - e.seiten.length;
+  $("bereich-note").textContent = e.alle.length ? e.seiten.length + " von " + plural(e.alle.length, "Ziel", "Zielen") + " im Bereich" + (raus ? ", " + raus + " ausgeblendet und nicht im Plan" : "") + "." : "";
   zeigenSeiten();
   const tn = $("tr-note");
   tn.className = e.tr.errors.length ? "ap-warn" : "ap-note";
@@ -183,7 +217,8 @@ function exportZeile(p) {
 let timer = null;
 function spaeter(f) { clearTimeout(timer); timer = setTimeout(f, 250); }
 function felder() {
-  $("bef").value = S.befehle; $("ziele").value = S.ziele; $("ankunft").value = S.ankunft; $("tr").value = S.truppen;
+  $("bef").value = S.befehle;
+  bereichFelder(); $("ziele").value = S.ziele; $("ankunft").value = S.ankunft; $("tr").value = S.truppen;
   $("modi").replaceChildren(...MODI.map(([m, t, s]) => {
     const b = el("button", "ag-modus"); b.type = "button"; b.dataset.m = m;
     b.append(el("b", null, t), el("small", null, s));
