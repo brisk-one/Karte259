@@ -191,7 +191,48 @@ function zeichneCfg() {
 /* ---------- Ergebnis ---------- */
 function rechnen() {
   ERG = D.length ? L.planen({doerfer: D, ziele: S.ziele, cfg: S.cfg, laufend: S.laufend, standMs: S.standMs, now: Date.now()}) : null;
-  senden(); zeichneZiele(); zeichneListe(); zeichneErgebnis(); zeichneLaufend();
+  senden(); zeichneZiele(); zeichneListe(); zeichneGruppe(); zeichneErgebnis(); zeichneLaufend();
+}
+
+/* ---------- Gruppe „No AG Bau“ (Wunsch Dennis 18.12.2026 16:59) ----------
+   Alle eigenen Dörfer außer den Zielen, sortiert nach Name (so stehen sie auch im Spiel). „Ist im Spiel so“ merkt sich den
+   Stand; ändern sich danach die Ziele, zeigt die Seite nur noch, was hinzu- oder herauszunehmen ist. */
+async function kopieren(text, btn) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+  const m = el("span", ok ? "ap-note" : "ap-warn", ok ? " kopiert" : " Kopieren nicht möglich");
+  btn.after(m); setTimeout(() => m.remove(), 2000);
+}
+function zeichneGruppe() {
+  const box = $("gruppe");
+  if (!box) return;
+  box.textContent = "";
+  if (!D.length) { box.append(el("p", "empty", "Erst die Produktionsübersicht einfügen.")); return; }
+  const soll = D.filter(d => !S.ziele[koord(d)]).sort((a, b) => a.name.localeCompare(b.name, "de", {numeric: true}));
+  const zeile = d => d.name + " (" + koord(d) + ")";
+  const ist = Array.isArray(S.gruppeIst) ? new Set(S.gruppeIst) : null;
+  const kopf = el("div", "ap-row");
+  kopf.append(el("b", null, soll.length + (soll.length === 1 ? " Dorf" : " Dörfer")));
+  const alle = el("button", "tw", "Liste kopieren"); alle.type = "button";
+  alle.addEventListener("click", () => kopieren(soll.map(zeile).join("\n"), alle));
+  const fertig = el("button", "tw", "Ist im Spiel so"); fertig.type = "button";
+  fertig.title = "Merkt sich diesen Stand; danach zeigt die Seite nur noch Änderungen";
+  fertig.addEventListener("click", () => { S.gruppeIst = soll.map(koord); speichern(); zeichneGruppe(); });
+  kopf.append(alle, fertig);
+  box.append(kopf);
+  if (ist) {
+    const sollK = new Set(soll.map(koord));
+    const dazu = soll.filter(d => !ist.has(koord(d))), weg = D.filter(d => ist.has(koord(d)) && !sollK.has(koord(d)));
+    if (!dazu.length && !weg.length) box.append(el("p", "ap-note", "Die Gruppe im Spiel ist aktuell, nichts zu ändern."));
+    else {
+      if (dazu.length) { box.append(el("p", "lf-plus", "Hinzufügen (" + dazu.length + "):")); box.append(el("pre", "lf-gr", dazu.map(zeile).join("\n"))); }
+      if (weg.length) { box.append(el("p", "lf-minus", "Herausnehmen, jetzt Ziel (" + weg.length + "):")); box.append(el("pre", "lf-gr", weg.map(zeile).join("\n"))); }
+      box.append(el("p", "ap-note", "Danach „Ist im Spiel so“ klicken."));
+    }
+  }
+  const d = el("details"); d.open = !ist;
+  d.append(el("summary", "ap-note", "Ganze Liste"), el("pre", "lf-gr", soll.map(zeile).join("\n")));
+  box.append(d);
 }
 function zeichneErgebnis() {
   const box = $("plan");

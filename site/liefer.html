@@ -38,6 +38,8 @@
   .lf-tab input[type="checkbox"]{accent-color:var(--accent); cursor:pointer}
   #karte-frame{display:block; width:100%; height:min(640px,75vh); border:1px solid var(--edge-line); border-radius:var(--radius); background:var(--map-bg)}
   .lf-breit{overflow-x:auto}
+  .lf-gr{max-height:220px; overflow:auto; margin:0; padding:6px 8px; font:12px/1.45 ui-monospace,Consolas,monospace; background:var(--field); border:1px solid var(--edge-line); border-radius:var(--radius); white-space:pre}
+  .lf-plus{color:var(--good); font-weight:700} .lf-minus{color:var(--bad); font-weight:700}
   .lf-hinweis{margin:0; font-size:12px; font-weight:700; border-left:4px solid var(--accent); padding:4px 10px; background:var(--accent-soft)}
   .lf-alle{margin-bottom:6px; font-size:12px} .lf-alle .df-in{width:4.5em}
   ul.lf-lauf{margin:0; padding-left:18px; font-size:12px}
@@ -69,6 +71,12 @@
         <div class="ap-scroll" id="liste"></div>
       </details>
     </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-gruppe">
+    <h2 id="h-gruppe">Gruppe „No AG Bau“
+      <span class="hint">Alle eigenen Dörfer, die kein Ziel sind. Im Spiel als manuelle Gruppe anlegen, dann auf „Anfordern“ nach dieser Gruppe filtern.</span></h2>
+    <div class="body" id="gruppe" style="display:grid; gap:6px"></div>
   </section>
 
   <section class="panel" aria-labelledby="h-cfg">
