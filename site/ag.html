@@ -35,6 +35,13 @@
   .ag-modus b{font-size:13.5px; white-space:nowrap} .ag-modus small{font-size:11px; color:var(--muted)}
   .ag-modus.an{border-color:var(--accent); background:var(--accent-soft); box-shadow:0 0 0 1px var(--accent) inset}
   .ag-zug{color:var(--muted)}
+  .ag-seite{border:1px solid var(--edge-soft); border-radius:var(--radius); padding:6px 10px; display:grid; gap:4px; font-size:12px}
+  .ag-seite .df-chip{white-space:nowrap}
+  .df-chips{display:flex; flex-wrap:wrap; gap:5px}
+  .df-chip{display:inline-flex; gap:5px; align-items:center; font-size:11.5px; padding:2px 8px 2px 5px; border:1px solid var(--edge-soft);
+  .df-chip.an{border-color:var(--accent); background:var(--accent-soft)}
+  .df-chip small{color:var(--muted)} .df-chip small.warn{color:var(--bad); font-weight:700}
+  .ag-seite input[type="checkbox"]{accent-color:var(--accent); cursor:pointer; margin:0}
 </style>
 </head>
 <body>
@@ -59,8 +66,18 @@
     </div>
   </section>
 
+  <section class="panel" aria-labelledby="h-seiten">
+    <h2 id="h-seiten">3 · Angriffsübersichten je Dorf (optional)
+      <span class="hint">Dorfseite des Ziels öffnen, Strg+A, kopieren, einfügen; mehrere Seiten hintereinander gehen. Laufende Angriffe gelten als volle Off, das AG kommt kurz nach der letzten Off an. Was keine Off ist, abhaken.</span></h2>
+    <div class="body" style="display:grid; gap:6px">
+      <textarea class="ap-ta" id="seiten" spellcheck="false" placeholder="Dorfseite eines Ziels: Strg+A, kopieren, hier einfügen"></textarea>
+      <span class="ap-note" id="seiten-note"></span>
+      <div id="seiten-liste" style="display:grid; gap:6px"></div>
+    </div>
+  </section>
+
   <section class="panel" aria-labelledby="h-tr">
-    <h2 id="h-tr">3 · Truppenübersicht
+    <h2 id="h-tr">4 · Truppenübersicht
       <span class="hint">Übersichten › Truppen, Ansicht „Alle“. AGs und Begleitschutz kommen aus der Zeile „eigene“.</span></h2>
     <div class="body" style="display:grid; gap:6px">
       <textarea class="ap-ta" id="tr" placeholder="Truppenübersicht, Ansicht „Alle“: Strg+A, kopieren, hier einfügen"></textarea>
@@ -69,7 +86,7 @@
   </section>
 
   <section class="panel" aria-labelledby="h-cfg">
-    <h2 id="h-cfg">4 · Einstellungen</h2>
+    <h2 id="h-cfg">5 · Einstellungen</h2>
     <div class="body" style="display:grid; gap:6px">
       <div class="ap-row" id="cfg"></div>
       <span class="ap-note" id="cfg-note"></span>
@@ -77,7 +94,7 @@
   </section>
 
   <section class="panel" aria-labelledby="h-plan">
-    <h2 id="h-plan">5 · AG-Plan <span class="hint" id="plan-hint"></span></h2>
+    <h2 id="h-plan">6 · AG-Plan <span class="hint" id="plan-hint"></span></h2>
     <div class="body" id="plan" style="display:grid; gap:10px"><p class="empty">Erst Ziele und Truppenübersicht einfügen.</p></div>
   </section>
 

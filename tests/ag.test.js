@@ -39,3 +39,16 @@ test("2er-Train: zwei Dörfer je Ziel; einzeln: AGs eines Dorfs auf verschiedene
   assert.equal(e.n, 8); assert.ok(its.every(i => i.type === 11 && i.snob === 1));
   assert.ok(p1.befehle.every((b, i) => !i || p1.befehle[i - 1].sendMs <= b.sendMs), "nach Abschick");
 });
+test("Dorfseiten: Befehle lesen, alle als Off, abgewählte zählen nicht, AG nach der letzten Off", () => {
+  const seite = "Koordinaten:\t596|506Koordinate direkt in den Filter übertragen\nSpieler:\tdeslow\nEigene Befehle (3)\tAnkunft\tAnkunft in\n" +
+    "  Sasha Grey: 261 * Sasha Grey AGmbH\theute um 10:49:18:478\t5:47:20\n  Dark Troja \theute um 11:35:48:581\t6:33:50\n" +
+    "  Dark Troja \tmorgen um 01:00:00:000\t1:00:00\nServerzeit: 05:01:58 18/12/2026 | x";
+  const s = A.leseDorfseiten(seite);
+  assert.equal(s.length, 1); assert.deepEqual(s[0].t, {x: 596, y: 506}); assert.equal(s[0].befehle.length, 3);
+  const b = s[0].befehle;
+  assert.equal(b[0].arrivalMs, Date.UTC(2026, 11, 18, 9, 49, 18, 478)); assert.equal(b[2].arrivalMs, Date.UTC(2026, 11, 19, 0));
+  let z = A.zieleMitOffs([], s, [], {});
+  assert.equal(z[0].ankunft, b[2].arrivalMs + 100);
+  z = A.zieleMitOffs([], s, [A.befehlKey(s[0].t, b[2])], {});
+  assert.equal(z[0].ankunft, b[1].arrivalMs + 100);
+});

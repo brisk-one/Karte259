@@ -22,8 +22,8 @@ const node = typeof module !== "undefined" && module.exports;
 const K = node ? require("./angriff-core.js") : root.Angriff;
 
 const MODI = {einzeln: 1, zug2: 2, zug4: 4};
-const STANDARD = {agsJeZiel: 4, begleitBH: 100, vorlaufMin: 5, abstandMs: 50};
-const GRENZEN = {agsJeZiel: [1, 20], begleitBH: [0, 20000], vorlaufMin: [0, 600], abstandMs: [0, 999]};
+const STANDARD = {agsJeZiel: 4, begleitBH: 100, vorlaufMin: 5, abstandMs: 50, nachOffMs: 100};
+const GRENZEN = {agsJeZiel: [1, 20], begleitBH: [0, 20000], vorlaufMin: [0, 600], abstandMs: [0, 999], nachOffMs: [0, 600000]};
 /** DS-Ultimate-Symbol AG (wie im Angriffsplaner, DSU_TYPE.ag). */
 const DSU_AG = 11;
 const koord = d => d.x + "|" + d.y;
@@ -66,6 +66,52 @@ function leseZiele(text, ankunft, now) {
 function agDoerfer(villages) {
   return (villages || []).filter(v => v.eigene && (v.eigene.snob || 0) > 0)
     .map(v => ({x: v.x, y: v.y, name: v.name, ags: v.eigene.snob, truppen: Object.assign({}, v.eigene)}));
+}
+
+/* Angriffsübersicht je Dorf (Dennis 18.12.2026 05:11): Dorfseite eines Ziels mit Strg+A kopiert, mehrere hintereinander möglich
+   (je Seite bis „Serverzeit“). Gelesen werden Koordinaten, Spieler und die Zeilen unter „Eigene Befehle“ (Herkunft, Ankunft).
+   Ob ein Befehl eine Off ist, steht dort nicht: standardmäßig gelten alle als volle Off, abwählbar je Befehl (Schlüssel befehlKey). */
+const SZ = /Serverzeit:\s*\d{1,2}:\d{2}:\d{2}\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/;
+const ANK = /(heute|morgen|am\s+(\d{1,2})\.(\d{1,2})\.(\d{2,4})?)\s+um\s+(\d{1,2}):(\d{2}):(\d{2})(?::(\d{1,3}))?/;
+function leseDorfseiten(text, now) {
+  const seiten = [];
+  let akt = [];
+  String(text || "").split(/\r?\n/).forEach(z => { akt.push(z); if (SZ.test(z)) { seiten.push(akt); akt = []; } });
+  if (akt.some(z => /Koordinaten:/.test(z))) seiten.push(akt);
+  const heute = K.berlinParts(now != null ? now : Date.now());
+  return seiten.map(zs => {
+    const km = zs.map(z => /Koordinaten:\s*(\d{1,3})\|(\d{1,3})/.exec(z)).find(Boolean);
+    if (!km) return null;
+    const sz = zs.map(z => SZ.exec(z)).find(Boolean);
+    const tag = sz ? {y: +sz[3], mo: +sz[2], d: +sz[1]} : heute;
+    const sp = zs.find(z => /^\s*Spieler:/.test(z));
+    const t = {x: +km[1], y: +km[2]}, befehle = [];
+    const ab = zs.findIndex(z => /Eigene Befehle/.test(z));
+    (ab >= 0 ? zs.slice(ab + 1) : []).forEach(z => {
+      const m = ANK.exec(z);
+      if (!m) return;
+      let ms;
+      if (m[2]) ms = K.berlinToUtc(m[4] ? (m[4].length === 2 ? 2000 + +m[4] : +m[4]) : tag.y, +m[3], +m[2], +m[5], +m[6], +m[7], 0);
+      else ms = K.berlinToUtc(tag.y, tag.mo, tag.d, +m[5], +m[6], +m[7], 0) + (m[1] === "morgen" ? 86400000 : 0);
+      ms += m[8] ? +m[8].padEnd(3, "0") : 0;
+      befehle.push({von: z.slice(0, m.index).trim(), arrivalMs: ms});
+    });
+    befehle.sort((a, b) => a.arrivalMs - b.arrivalMs);
+    return {t, spieler: sp ? sp.replace(/^\s*Spieler:\s*/, "").trim() : "", befehle};
+  }).filter(Boolean);
+}
+const befehlKey = (t, b) => koord(t) + "@" + b.arrivalMs;
+/** Ziele um die Dorfseiten ergänzen: hat ein Ziel markierte Offs, kommt das erste AG nachOffMs nach der letzten an (vor jeder
+    anderen Ankunftsangabe). keinOff: Schlüssel der Befehle, die keine Off sind. */
+function zieleMitOffs(ziele, seiten, keinOff, cfg) {
+  const c = einstellungen(cfg), aus = new Set(keinOff || []), m = new Map((ziele || []).map(z => [koord(z.t), Object.assign({}, z)]));
+  (seiten || []).forEach(s => {
+    const offs = s.befehle.filter(b => !aus.has(befehlKey(s.t, b)));
+    const z = m.get(koord(s.t)) || {t: s.t, ankunft: null};
+    if (offs.length) Object.assign(z, {ankunft: Math.max(...offs.map(b => b.arrivalMs)) + c.nachOffMs, ausOffs: offs.length});
+    m.set(koord(s.t), z);
+  });
+  return [...m.values()];
 }
 
 /**
@@ -131,7 +177,7 @@ function exportWB(befehle, idVon) {
   return {text: zeilen.join("\n"), n: zeilen.length, fehlt};
 }
 
-const api = {MODI, STANDARD, GRENZEN, DSU_AG, einstellungen, parseZeit, leseZiele, agDoerfer, planen, exportDSU, exportWB};
+const api = {MODI, STANDARD, GRENZEN, DSU_AG, einstellungen, parseZeit, leseZiele, leseDorfseiten, befehlKey, zieleMitOffs, agDoerfer, planen, exportDSU, exportWB};
 if (node) module.exports = api;
 else root.AG = api;
 })(typeof window !== "undefined" ? window : globalThis);
