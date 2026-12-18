@@ -100,6 +100,28 @@ function leseDorfseiten(text, now) {
     return {t, spieler: sp ? sp.replace(/^\s*Spieler:\s*/, "").trim() : "", befehle};
   }).filter(Boolean);
 }
+/** Laufende Angriffe aus der Befehlsübersicht (K.parseBefehle) je Ziel im Format der Dorfseiten. */
+function seitenAusBefehle(befehle) {
+  const m = new Map();
+  (befehle || []).filter(b => b && b.nach && b.arrivalMs).forEach(b => {
+    const k = koord(b.nach);
+    if (!m.has(k)) m.set(k, {t: {x: b.nach.x, y: b.nach.y}, spieler: "", befehle: []});
+    m.get(k).befehle.push({von: b.von ? (b.von.name ? b.von.name + " " : "") + koord(b.von) : "", arrivalMs: b.arrivalMs});
+  });
+  return [...m.values()].map(s => Object.assign(s, {befehle: s.befehle.sort((a, b) => a.arrivalMs - b.arrivalMs)}));
+}
+/** Dorfseiten und Befehlsübersicht zusammenführen; derselbe Befehl (Ziel und Ankunft auf die ms) zählt einmal. */
+function seitenZusammen(...listen) {
+  const m = new Map();
+  listen.flat().forEach(s => {
+    const k = koord(s.t);
+    if (!m.has(k)) { m.set(k, {t: s.t, spieler: s.spieler, befehle: s.befehle.slice()}); return; }
+    const z = m.get(k), da = new Set(z.befehle.map(b => b.arrivalMs));
+    s.befehle.forEach(b => { if (!da.has(b.arrivalMs)) z.befehle.push(b); });
+    z.befehle.sort((a, b) => a.arrivalMs - b.arrivalMs);
+  });
+  return [...m.values()];
+}
 const befehlKey = (t, b) => koord(t) + "@" + b.arrivalMs;
 /** Ziele um die Dorfseiten ergänzen: hat ein Ziel markierte Offs, kommt das erste AG nachOffMs nach der letzten an (vor jeder
     anderen Ankunftsangabe). keinOff: Schlüssel der Befehle, die keine Off sind. */
@@ -177,7 +199,7 @@ function exportWB(befehle, idVon) {
   return {text: zeilen.join("\n"), n: zeilen.length, fehlt};
 }
 
-const api = {MODI, STANDARD, GRENZEN, DSU_AG, einstellungen, parseZeit, leseZiele, leseDorfseiten, befehlKey, zieleMitOffs, agDoerfer, planen, exportDSU, exportWB};
+const api = {MODI, STANDARD, GRENZEN, DSU_AG, einstellungen, parseZeit, leseZiele, leseDorfseiten, seitenAusBefehle, seitenZusammen, befehlKey, zieleMitOffs, agDoerfer, planen, exportDSU, exportWB};
 if (node) module.exports = api;
 else root.AG = api;
 })(typeof window !== "undefined" ? window : globalThis);

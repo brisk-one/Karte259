@@ -52,3 +52,13 @@ test("Dorfseiten: Befehle lesen, alle als Off, abgewählte zählen nicht, AG nac
   z = A.zieleMitOffs([], s, [A.befehlKey(s[0].t, b[2])], {});
   assert.equal(z[0].ankunft, b[1].arrivalMs + 100);
 });
+test("Befehlsübersicht: Ziele aus laufenden Angriffen, doppelt mit Dorfseite zählt einmal", () => {
+  const t = Date.UTC(2026, 11, 18, 10);
+  const bef = [{von: {x: 592, y: 510, name: "Dark Troja"}, nach: {x: 596, y: 506}, arrivalMs: t},
+               {von: {x: 592, y: 510}, nach: {x: 596, y: 506}, arrivalMs: t + 5000}, {von: {x: 1, y: 1}, nach: {x: 600, y: 600}, arrivalMs: t}];
+  const s = A.seitenAusBefehle(bef);
+  assert.deepEqual(s.map(x => [x.t.x, x.befehle.length]), [[596, 2], [600, 1]]);
+  const z = A.seitenZusammen(s, [{t: {x: 596, y: 506}, befehle: [{von: "x", arrivalMs: t + 5000}, {von: "y", arrivalMs: t + 9000}]}]);
+  assert.equal(z[0].befehle.length, 3);
+  assert.equal(A.zieleMitOffs([], z, [], {})[0].ankunft, t + 9100);
+});

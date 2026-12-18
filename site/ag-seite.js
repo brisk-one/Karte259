@@ -8,7 +8,7 @@ const EINHEIT = {spear: "Speer", sword: "Schwert", axe: "Axt", archer: "Bogen", 
 const MODI = [["einzeln", "Einzeln", "jedes AG eines Dorfs auf ein anderes Ziel"], ["zug2", "2er-Train", "je 2 AGs eines Dorfs zusammen"],
               ["zug4", "4er-Train", "je 4 AGs eines Dorfs zusammen"]];
 const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitBH", "Begleitschutz je AG (BH)"], ["abstandMs", "Abstand der AGs (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Vorlauf (Minuten)"]];
-let S = {ziele: "", ankunft: "", seiten: "", keinOff: [], truppen: "", cfg: {modus: "zug4"}};
+let S = {befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], truppen: "", cfg: {modus: "zug4"}};
 let P = null, pIdx = {}, V = null, IDS = null, W = null, SPALTEN, WELT = "de259";
 const byXY = new Map();
 let ERG = null;
@@ -19,6 +19,7 @@ function laden() {
     if (d && typeof d === "object") S = Object.assign(S, d, {cfg: Object.assign({modus: "zug4"}, d.cfg)});
   } catch (e) { /* Speicher gesperrt oder kaputt: leer */ }
   if (typeof S.seiten !== "string") S.seiten = "";
+  if (typeof S.befehle !== "string") S.befehle = "";
   if (!Array.isArray(S.keinOff)) S.keinOff = [];
 }
 function speichern() { try { localStorage.setItem(SPEICHER, JSON.stringify(S)); } catch (e) { /* ohne Speicher */ } }
@@ -65,11 +66,12 @@ function tabelle(kopf, zeilen) {
 /* ---------- Rechnen ---------- */
 function rechnen() {
   const now = Date.now(), ank = A.parseZeit(S.ankunft, now);
-  const z = A.leseZiele(S.ziele, ank, now), seiten = A.leseDorfseiten(S.seiten, now);
+  const z = A.leseZiele(S.ziele, ank, now), bef = S.befehle.trim() ? K.parseBefehle(S.befehle, now, SPALTEN) : {befehle: [], fehler: []};
+  const seiten = A.seitenZusammen(A.seitenAusBefehle(bef.befehle), A.leseDorfseiten(S.seiten, now));
   z.ziele = A.zieleMitOffs(z.ziele, seiten, S.keinOff, S.cfg);
   const tr = S.truppen.trim() ? So.leseDorfTruppen(S.truppen, SPALTEN) : {villages: [], errors: [], warnings: []};
   const plan = z.ziele.some(x => x.ankunft != null) && tr.villages.length ? A.planen({ziele: z.ziele, villages: tr.villages, world: W, now, cfg: S.cfg}) : null;
-  ERG = {now, ank, z, seiten, tr, plan, quellen: A.agDoerfer(tr.villages)};
+  ERG = {now, ank, z, seiten, bef, tr, plan, quellen: A.agDoerfer(tr.villages)};
 }
 
 /* ---------- Anzeige ---------- */
@@ -81,6 +83,10 @@ function zeigen() {
   zn.textContent = (S.ankunft.trim() && e.ank == null ? "Ankunft nicht erkannt (Format 20.12.2026 20:00:00:000). " : "") +
     (S.ziele.trim() ? plural(e.z.ziele.length, "Ziel", "Ziele") + " gelesen" + (ohne ? ", " + ohne + " ohne Ankunft" : "") +
     (e.z.fehler.length ? "; nicht gelesen: " + e.z.fehler.join(", ") : "") + "." : "");
+  const bn = $("bef-note");
+  bn.className = e.bef.fehler.length ? "ap-warn" : "ap-note";
+  bn.textContent = S.befehle.trim() ? plural(e.bef.befehle.length, "Angriff", "Angriffe") + " gelesen, " + plural(A.seitenAusBefehle(e.bef.befehle).length, "Ziel", "Ziele") +
+    " (Offs abwählbar unter 4)" + (e.bef.fehler.length ? ". " + plural(e.bef.fehler.length, "Zeile", "Zeilen") + " nicht gelesen (" + e.bef.fehler[0] + ")" : "") + "." : "";
   zeigenSeiten();
   const tn = $("tr-note");
   tn.className = e.tr.errors.length ? "ap-warn" : "ap-note";
@@ -94,8 +100,8 @@ function zeigen() {
 /** Dorfseiten: je Ziel die laufenden Angriffe als Häkchen „Off“ (Standard an). */
 function zeigenSeiten() {
   const e = ERG, aus = new Set(S.keinOff), n = $("seiten-note");
-  n.className = S.seiten.trim() && !e.seiten.length ? "ap-warn" : "ap-note";
-  n.textContent = S.seiten.trim() ? (e.seiten.length ? plural(e.seiten.length, "Dorfseite", "Dorfseiten") + " gelesen, " +
+  n.className = S.seiten.trim() && !A.leseDorfseiten(S.seiten, e.now).length ? "ap-warn" : "ap-note";
+  n.textContent = S.seiten.trim() || e.seiten.length ? (e.seiten.length ? plural(e.seiten.length, "Ziel", "Ziele") + " mit laufenden Angriffen, " +
     plural(e.seiten.reduce((s, x) => s + x.befehle.length, 0), "laufender Angriff", "laufende Angriffe") + "." : "Keine Dorfseite erkannt (Zeile „Koordinaten:“ fehlt).") : "";
   $("seiten-liste").replaceChildren(...e.seiten.map(s => {
     const box = el("div", "ag-seite"), offs = s.befehle.filter(b => !aus.has(A.befehlKey(s.t, b)));
@@ -116,7 +122,7 @@ function zeigenSeiten() {
 function zeigenPlan() {
   const box = $("plan"), e = ERG, p = e.plan;
   if (!p) {
-    box.replaceChildren(el("p", "empty", !e.z.ziele.length ? "Erst Ziele und Ankunft eintragen (Abschnitt 2)." : e.ank == null && !e.z.ziele.some(x => x.eigen) ? "Erst eine Ankunft eintragen (Abschnitt 2)." : "Erst die Truppenübersicht einfügen (Abschnitt 3)."));
+    box.replaceChildren(el("p", "empty", !e.z.ziele.length ? "Erst laufende Befehle (Abschnitt 2) oder Ziele mit Ankunft (Abschnitt 3) eintragen." : e.ank == null && !e.z.ziele.some(x => x.eigen) ? "Erst eine Ankunft eintragen (Abschnitt 3)." : "Erst die Truppenübersicht einfügen (Abschnitt 5)."));
     $("plan-hint").textContent = "";
     return;
   }
@@ -163,7 +169,7 @@ function exportZeile(p) {
 let timer = null;
 function spaeter(f) { clearTimeout(timer); timer = setTimeout(f, 250); }
 function felder() {
-  $("seiten").value = S.seiten; $("ziele").value = S.ziele; $("ankunft").value = S.ankunft; $("tr").value = S.truppen;
+  $("bef").value = S.befehle; $("seiten").value = S.seiten; $("ziele").value = S.ziele; $("ankunft").value = S.ankunft; $("tr").value = S.truppen;
   $("modi").replaceChildren(...MODI.map(([m, t, s]) => {
     const b = el("button", "ag-modus"); b.type = "button"; b.dataset.m = m;
     b.append(el("b", null, t), el("small", null, s));
@@ -179,7 +185,7 @@ function felder() {
     return l;
   }));
 }
-[["ziele", "ziele"], ["seiten", "seiten"], ["ankunft", "ankunft"], ["tr", "truppen"]].forEach(([id, k]) => $(id).addEventListener("input", () => {
+[["bef", "befehle"], ["ziele", "ziele"], ["seiten", "seiten"], ["ankunft", "ankunft"], ["tr", "truppen"]].forEach(([id, k]) => $(id).addEventListener("input", () => {
   S[k] = $(id).value; speichern(); spaeter(() => { rechnen(); zeigen(); });
 }));
 $("zusatz-sperren").addEventListener("click", () => { zusatzSperren(); location.href = "./"; });

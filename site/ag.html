@@ -56,8 +56,17 @@
     <div class="body"><div class="ag-modi" id="modi"></div></div>
   </section>
 
+  <section class="panel" aria-labelledby="h-bef">
+    <h2 id="h-bef">2 · Laufende Befehle
+      <span class="hint">Übersichten › Befehle, Strg+A, kopieren, einfügen. Jedes angegriffene Dorf wird Ziel; laufende Angriffe gelten als volle Off, das AG kommt kurz nach der letzten Off an.</span></h2>
+    <div class="body" style="display:grid; gap:6px">
+      <textarea class="ap-ta" id="bef" spellcheck="false" placeholder="Befehlsübersicht: Übersichten › Befehle, Strg+A, kopieren, hier einfügen"></textarea>
+      <span class="ap-note" id="bef-note"></span>
+    </div>
+  </section>
+
   <section class="panel" aria-labelledby="h-ziele">
-    <h2 id="h-ziele">2 · Ziele
+    <h2 id="h-ziele">3 · Weitere Ziele (optional)
       <span class="hint">Je Zeile Koordinaten, optional mit eigener Ankunft (20.12.2026 20:00:00:000). Ohne gilt die allgemeine Ankunft.</span></h2>
     <div class="body" style="display:grid; gap:6px">
       <div class="ap-row"><label>Ankunft <input class="df-in" id="ankunft" style="width:15em" placeholder="20.12.2026 20:00:00:000"></label></div>
@@ -67,7 +76,7 @@
   </section>
 
   <section class="panel" aria-labelledby="h-seiten">
-    <h2 id="h-seiten">3 · Angriffsübersichten je Dorf (optional)
+    <h2 id="h-seiten">4 · Angriffsübersichten je Dorf (optional)
       <span class="hint">Dorfseite des Ziels öffnen, Strg+A, kopieren, einfügen; mehrere Seiten hintereinander gehen. Laufende Angriffe gelten als volle Off, das AG kommt kurz nach der letzten Off an. Was keine Off ist, abhaken.</span></h2>
     <div class="body" style="display:grid; gap:6px">
       <textarea class="ap-ta" id="seiten" spellcheck="false" placeholder="Dorfseite eines Ziels: Strg+A, kopieren, hier einfügen"></textarea>
@@ -77,7 +86,7 @@
   </section>
 
   <section class="panel" aria-labelledby="h-tr">
-    <h2 id="h-tr">4 · Truppenübersicht
+    <h2 id="h-tr">5 · Truppenübersicht
       <span class="hint">Übersichten › Truppen, Ansicht „Alle“. AGs und Begleitschutz kommen aus der Zeile „eigene“.</span></h2>
     <div class="body" style="display:grid; gap:6px">
       <textarea class="ap-ta" id="tr" placeholder="Truppenübersicht, Ansicht „Alle“: Strg+A, kopieren, hier einfügen"></textarea>
@@ -86,7 +95,7 @@
   </section>
 
   <section class="panel" aria-labelledby="h-cfg">
-    <h2 id="h-cfg">5 · Einstellungen</h2>
+    <h2 id="h-cfg">6 · Einstellungen</h2>
     <div class="body" style="display:grid; gap:6px">
       <div class="ap-row" id="cfg"></div>
       <span class="ap-note" id="cfg-note"></span>
@@ -94,8 +103,8 @@
   </section>
 
   <section class="panel" aria-labelledby="h-plan">
-    <h2 id="h-plan">6 · AG-Plan <span class="hint" id="plan-hint"></span></h2>
-    <div class="body" id="plan" style="display:grid; gap:10px"><p class="empty">Erst Ziele und Truppenübersicht einfügen.</p></div>
+    <h2 id="h-plan">7 · AG-Plan <span class="hint" id="plan-hint"></span></h2>
+    <div class="body" id="plan" style="display:grid; gap:10px"><p class="empty">Erst Befehle und Truppenübersicht einfügen.</p></div>
   </section>
 
   <footer>AG-Planer für Welt 259: AGs einzeln oder als 2er- oder 4er-Train auf die Ziele, mit Begleitschutz, Export für DS-Ultimate nach Abschickzeit.
