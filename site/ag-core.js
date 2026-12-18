@@ -11,8 +11,9 @@
      der Rest bleibt im Dorf und wird gemeldet.
    - Je Ziel agsJeZiel AGs, also ceil(agsJeZiel / n) Züge aus verschiedenen Dörfern. Ankunft der AGs eines Ziels nacheinander im
      Abstand abstandMs ab der Zielankunft; die Züge eines Ziels laufen in der Reihenfolge ihres Abschicks ein.
-   - Verteilung: Ziele mit den wenigsten erreichbaren Zügen zuerst, je Ziel die nächsten Dörfer (kürzeste Laufzeit). Erreichbar
-     heißt Abschick frühestens jetzt plus vorlaufMin.
+   - Verteilung (Dennis 18.12.2026 05:26): Ziele mit den meisten laufenden Offs zuerst, bei gleich vielen die mit den wenigsten
+     erreichbaren Zügen; je Ziel die nächsten Dörfer (kürzeste Laufzeit). Ein Ziel wird nur ganz belegt, sonst gar nicht, damit
+     keine AGs in halben Trains stecken. Erreichbar heißt Abschick frühestens jetzt plus vorlaufMin.
    - Begleitschutz je AG: begleitBH BH aus den Truppen des Dorfs (Zeile „eigene“), Äxte zuerst (wie im Angriffsplaner).
      Reicht er nicht für alle AGs, geht das AG mit dem, was da ist; gemeldet wird es in der Liste.
    Ohne DOM, im Browser window.AG (braucht window.Angriff), in Node module.exports. */
@@ -138,7 +139,7 @@ function zieleMitOffs(ziele, seiten, keinOff, cfg) {
 
 /**
  * Plan rechnen. eingabe {ziele (leseZiele), villages (leseDorfTruppen), world, now, cfg}.
- * Ergebnis {ziele: [{t, ankunft, zuege: [[cmd]], ags, soll, erreicht, kandidaten}], befehle (nach Abschick),
+ * Ergebnis {ziele: [{t, ankunft, offs, zuege: [[cmd]], ags, soll, erreicht, kandidaten, zuWenig}], befehle (nach Abschick),
  *           doerfer: [{…, zuege, frei, rest}], c}. cmd {von, nach, units, slow, sendMs, arrivalMs, nr, zug, begleitBH, knapp}.
  */
 function planen(eingabe) {
@@ -147,10 +148,12 @@ function planen(eingabe) {
   const laufMs = (v, t) => K.travelS(world, "snob", K.dist(v, t)) * 1000;
   const doerfer = agDoerfer(eingabe.villages).map(d => Object.assign(d, {zuege: Math.floor(d.ags / n), frei: Math.floor(d.ags / n), rest: d.ags % n, av: Object.assign({}, d.truppen)}));
   const zuegeJe = Math.ceil(c.agsJeZiel / n);
-  const ziele = (eingabe.ziele || []).filter(z => z.ankunft != null).map(z => ({t: z.t, ankunft: z.ankunft, zuege: [], ags: 0, soll: zuegeJe * n}));
+  const ziele = (eingabe.ziele || []).filter(z => z.ankunft != null).map(z => ({t: z.t, ankunft: z.ankunft, offs: z.ausOffs || 0, zuege: [], ags: 0, soll: zuegeJe * n}));
   ziele.forEach(z => { z.kandidaten = doerfer.filter(d => d.zuege > 0 && z.ankunft - laufMs(d, z.t) >= ab); });
-  ziele.slice().sort((a, b) => a.kandidaten.length - b.kandidaten.length || a.ankunft - b.ankunft).forEach(z => {
-    z.kandidaten.filter(d => d.frei > 0).sort((a, b) => K.dist(a, z.t) - K.dist(b, z.t)).slice(0, zuegeJe).forEach(d => {
+  ziele.slice().sort((a, b) => b.offs - a.offs || a.kandidaten.length - b.kandidaten.length || a.ankunft - b.ankunft).forEach(z => {
+    const frei = z.kandidaten.filter(d => d.frei > 0);
+    if (frei.length < zuegeJe) { z.zuWenig = true; z.erreicht = false; return; }   // nur ganz belegen, halbe Trains adeln nicht
+    frei.sort((a, b) => K.dist(a, z.t) - K.dist(b, z.t)).slice(0, zuegeJe).forEach(d => {
       d.frei--;
       const lauf = laufMs(d, z.t), zug = [];
       for (let i = 0; i < n; i++) {

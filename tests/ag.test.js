@@ -62,3 +62,10 @@ test("BefehlsÃ¼bersicht: Ziele aus laufenden Angriffen, doppelt mit Dorfseite zÃ
   assert.equal(z[0].befehle.length, 3);
   assert.equal(A.zieleMitOffs([], z, [], {})[0].ankunft, t + 9100);
 });
+test("Verteilung: Ziel mit mehr Offs zuerst, nur ganz belegen", () => {
+  const z = [{t: {x: 510, y: 500}, ankunft: T0, ausOffs: 1}, {t: {x: 511, y: 500}, ankunft: T0, ausOffs: 5}];
+  const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(4)}, {name: "B", x: 501, y: 500, eigene: OFF(2)}]);
+  const p = A.planen({ziele: z, villages: v, world: W, now: NOW, cfg: {modus: "zug2"}});
+  assert.deepEqual(p.ziele.map(x => x.ags), [0, 4]);
+  assert.ok(p.ziele[0].zuWenig, "Ziel mit 1 Off bekommt keinen halben Train");
+});

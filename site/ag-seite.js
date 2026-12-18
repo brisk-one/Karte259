@@ -148,8 +148,8 @@ function zeigenPlan() {
   const knapp = p.ziele.filter(z => !z.erreicht);
   if (knapp.length) {
     const f = el("div", "df-fehlt");
-    f.append(el("h3", null, plural(knapp.length, "Ziel bekommt", "Ziele bekommen") + " nicht genug AGs"));
-    knapp.forEach(z => f.append(el("p", null, zielText(z.t) + ": " + z.ags + " von " + p.c.agsJeZiel + " AGs" + (z.kandidaten.length ? "" : ", kein Dorf mit AGs erreicht es rechtzeitig") + " (Ankunft " + zeit(z.ankunft) + ")")));
+    f.append(el("h3", null, plural(knapp.length, "Ziel bleibt", "Ziele bleiben") + " ohne AGs (zu wenige erreichbar)"));
+    knapp.forEach(z => f.append(el("p", null, zielText(z.t) + " (" + plural(z.offs, "Off", "Offs") + "): " + (z.kandidaten.length ? "nicht belegt, " + (z.zuWenig ? "nur noch " + plural(z.kandidaten.filter(d => d.frei > 0).length, "Train", "Trains") + " frei erreichbar, gebraucht " + p.zuegeJe : z.ags + " von " + p.c.agsJeZiel + " AGs") : "kein Dorf mit AGs erreicht es rechtzeitig") + " (Ankunft " + zeit(z.ankunft) + ")")));
     teile.push(f);
   }
   teile.push(exportZeile(p), el("p", "ap-note", "In DS-Ultimate einen Angriffsplan für Welt 259 öffnen, „Import DS-Ultimate“ (JSON) oder „Import Workbench“ (Zeilen) wählen, einfügen. Symbol: AG. Abschickzeiten, die schon vorbei sind (durchgestrichen), kommen nicht mit."));
