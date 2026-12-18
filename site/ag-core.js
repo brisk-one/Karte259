@@ -21,6 +21,8 @@
      „eigene“) gehen gleichmäßig verteilt mit allen AGs, die das Dorf im Plan schickt, Rest auf die ersten AGs. Deff-Dörfer
      (Einordnung wie „Dörfer sortieren“) geben nur ihre SKav mit. Ersetzt den Begleitschutz; reicht es nicht für begleitAxt,
      steht das AG als knapp in der Liste.
+   - Option spam (AG-Spam, Dennis 18.12.2026 06:10): nach dem Vollbelegen alle übrigen AGs so früh wie möglich hinter die letzte
+     Off, bis spamMax AGs je Ziel, für möglichst viele Timing-Versuche.
    Ohne DOM, im Browser window.AG (braucht window.Angriff und window.Sortieren), in Node module.exports. */
 (function (root) {
 "use strict";
@@ -29,8 +31,8 @@ const K = node ? require("./angriff-core.js") : root.Angriff;
 const So = node ? require("./sortieren.js") : root.Sortieren;
 
 const MODI = {einzeln: 1, zug2: 2, zug4: 4};
-const STANDARD = {agsJeZiel: 4, begleitAxt: 100, vorlaufMin: 5, abstandMs: 50, nachOffMs: 100};
-const GRENZEN = {agsJeZiel: [1, 20], begleitAxt: [0, 5000], vorlaufMin: [0, 600], abstandMs: [0, 999], nachOffMs: [0, 600000]};
+const STANDARD = {spamMax: 6, agsJeZiel: 4, begleitAxt: 100, vorlaufMin: 5, abstandMs: 50, nachOffMs: 100};
+const GRENZEN = {spamMax: [1, 40], agsJeZiel: [1, 20], begleitAxt: [0, 5000], vorlaufMin: [0, 600], abstandMs: [0, 999], nachOffMs: [0, 600000]};
 /** DS-Ultimate-Symbol AG (wie im Angriffsplaner, DSU_TYPE.ag). */
 const DSU_AG = 11;
 /** Off-Einheiten, die mit offSplit auf die AGs verteilt werden. */
@@ -38,7 +40,7 @@ const OFF_SPLIT = ["axe", "light", "marcher", "heavy", "ram", "catapult"];
 const koord = d => d.x + "|" + d.y;
 
 function einstellungen(cfg) {
-  const c = Object.assign({}, STANDARD, {modus: cfg && MODI[cfg.modus] ? cfg.modus : "einzeln", offSplit: !!(cfg && cfg.offSplit)});
+  const c = Object.assign({}, STANDARD, {modus: cfg && MODI[cfg.modus] ? cfg.modus : "einzeln", offSplit: !!(cfg && cfg.offSplit), spam: !!(cfg && cfg.spam)});
   Object.keys(STANDARD).forEach(k => {
     const v = cfg && cfg[k] != null && cfg[k] !== "" ? +String(cfg[k]).replace(",", ".") : NaN;
     if (Number.isFinite(v)) c[k] = Math.min(GRENZEN[k][1], Math.max(GRENZEN[k][0], Math.round(v)));
@@ -167,21 +169,38 @@ function planen(eingabe) {
   const zuegeJe = Math.ceil(c.agsJeZiel / n);
   const ziele = (eingabe.ziele || []).filter(z => z.ankunft != null).map(z => ({t: z.t, ankunft: z.ankunft, offs: z.ausOffs || 0, zuege: [], ags: 0, soll: zuegeJe * n}));
   ziele.forEach(z => { z.kandidaten = doerfer.filter(d => d.zuege > 0 && z.ankunft - laufMs(d, z.t) >= ab); });
+  const zugDazu = (d, z) => {
+    d.frei--;
+    const lauf = laufMs(d, z.t), zug = [];
+    for (let i = 0; i < n; i++) {
+      const esc = begleit(d.av, c.begleitAxt), units = Object.fromEntries(K.UNITS.map(u => [u, esc[u] || 0]));
+      units.snob = 1;
+      const bh = K.UNITS.filter(u => u !== "snob").reduce((s, u) => s + units[u] * pop[u], 0);
+      zug.push({von: {x: d.x, y: d.y, name: d.name}, nach: z.t, units, slow: K.langsamste(units, world), laufMs: lauf, begleitBH: bh, knapp: esc.axe + 2 * esc.light + 2 * esc.heavy < c.begleitAxt});
+    }
+    z.zuege.push(zug); z.ags += n;
+  };
   ziele.slice().sort((a, b) => b.offs - a.offs || a.kandidaten.length - b.kandidaten.length || a.ankunft - b.ankunft).forEach(z => {
     const frei = z.kandidaten.filter(d => d.frei > 0);
     if (frei.length < zuegeJe) { z.zuWenig = true; z.erreicht = false; return; }   // nur ganz belegen, halbe Trains adeln nicht
-    frei.sort((a, b) => K.dist(a, z.t) - K.dist(b, z.t)).slice(0, zuegeJe).forEach(d => {
-      d.frei--;
-      const lauf = laufMs(d, z.t), zug = [];
-      for (let i = 0; i < n; i++) {
-        const esc = begleit(d.av, c.begleitAxt), units = Object.fromEntries(K.UNITS.map(u => [u, esc[u] || 0]));
-        units.snob = 1;
-        const bh = K.UNITS.filter(u => u !== "snob").reduce((s, u) => s + units[u] * pop[u], 0);
-        zug.push({von: {x: d.x, y: d.y, name: d.name}, nach: z.t, units, slow: K.langsamste(units, world), laufMs: lauf, begleitBH: bh, knapp: esc.axe + 2 * esc.light + 2 * esc.heavy < c.begleitAxt});
-      }
-      z.zuege.push(zug); z.ags += n;
-    });
-    // Ankunft: Züge in Abschick-Reihenfolge, innerhalb des Zugs nacheinander, je abstandMs
+    frei.sort((a, b) => K.dist(a, z.t) - K.dist(b, z.t)).slice(0, zuegeJe).forEach(d => zugDazu(d, z));
+  });
+  // AG-Spam (Dennis 18.12.2026 06:10): alle übrigen Trains so früh wie möglich hinter die letzte Off, auch über agsJeZiel hinaus
+  // bis spamMax je Ziel; je Ziel höchstens ein Train je Dorf. Belegte Ziele zuerst, sonst das früheste Abschicken.
+  if (c.spam) for (;;) {
+    let best = null;
+    doerfer.filter(d => d.frei > 0).forEach(d => ziele.forEach(z => {
+      if (z.ags + n > c.spamMax || z.zuege.some(zg => zg[0].von.x === d.x && zg[0].von.y === d.y)) return;
+      const send = z.ankunft - laufMs(d, z.t);
+      if (send < ab) return;
+      const key = [z.ags > 0 ? 0 : 1, send];
+      if (!best || key[0] < best.key[0] || (key[0] === best.key[0] && key[1] < best.key[1])) best = {d, z, key};
+    }));
+    if (!best) break;
+    zugDazu(best.d, best.z); best.z.spam = (best.z.spam || 0) + n;
+  }
+  // Ankunft: Züge in Abschick-Reihenfolge, innerhalb des Zugs nacheinander, je abstandMs
+  ziele.forEach(z => {
     let k = 0;
     z.zuege.sort((a, b) => b[0].laufMs - a[0].laufMs).forEach((zug, zi) => zug.forEach((b, i) => {
       b.arrivalMs = z.ankunft + k++ * c.abstandMs; b.sendMs = b.arrivalMs - b.laufMs; b.nr = i + 1; b.zug = zi + 1;

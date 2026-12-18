@@ -84,3 +84,9 @@ test("Off gleichmäßig auf die AGs, Deff-Dorf nur SKav", () => {
   assert.deepEqual(von("O").map(b => [b.units.axe, b.units.light, b.units.ram, b.units.spear]).sort(), [[1500, 625, 62, 0], [1500, 625, 62, 0], [1500, 625, 63, 0], [1501, 625, 63, 0]].sort());
   assert.ok(von("D").every(b => b.units.heavy === 100 && b.units.spear === 0 && b.units.sword === 0 && !b.knapp));
 });
+test("AG-Spam: übrige AGs auf belegte Ziele, über 4 hinaus bis spamMax", () => {
+  const v = lage([1, 2, 3, 4, 5, 6].map(i => ({name: "V" + i, x: 500 + i, y: 500, eigene: {axe: 1000, snob: 1}})));
+  const p = A.planen({ziele: [ZIELE[0]], villages: v, world: W, now: NOW, cfg: {modus: "einzeln", spam: true, spamMax: 5}});
+  assert.equal(p.ziele[0].ags, 5); assert.equal(p.ziele[0].spam, 1);
+  assert.ok(p.ziele[0].zuege.flat().every((b, i, a) => !i || a[i - 1].arrivalMs < b.arrivalMs));
+});

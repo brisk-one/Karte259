@@ -198,7 +198,7 @@ function zeigenPlan() {
   teile.push(exportZeile(p), el("p", "ap-note", "In DS-Ultimate einen Angriffsplan für Welt 259 öffnen, „Import DS-Ultimate“ (JSON) oder „Import Workbench“ (Zeilen) wählen, einfügen. Symbol: AG. Abschickzeiten, die schon vorbei sind (durchgestrichen), kommen nicht mit."));
   teile.push(el("h3", null, "Je Ziel"));
   teile.push(tabelle(["Ziel", "Ankunft", "AGs", "Herkunft"], p.ziele.map(z => ({cls: z.erreicht ? null : "warn", zellen: [
-    zielText(z.t), zeit(z.ankunft) + (z.ausOffs ? " (nach " + plural(z.ausOffs, "Off", "Offs") + ")" : ""), z.ags + " von " + p.c.agsJeZiel, z.zuege.map(zg => koord(zg[0].von) + " " + (zg[0].von.name || "") + (zg.length > 1 ? " (" + zg.length + "er)" : "")).join("; ") || "–"]}))));
+    zielText(z.t), zeit(z.ankunft) + (z.offs ? " (nach " + plural(z.offs, "Off", "Offs") + ")" : ""), z.ags + (z.spam ? " (" + z.spam + " Spam)" : "") + " von " + p.c.agsJeZiel, z.zuege.map(zg => koord(zg[0].von) + " " + (zg[0].von.name || "") + (zg.length > 1 ? " (" + zg.length + "er)" : "")).join("; ") || "–"]}))));
   teile.push(el("h3", null, "Alle AGs nach Abschickzeit"), exportZeile(p));
   teile.push(tabelle(["Abschick", "Herkunft", "Ziel", "Train", "Begleitschutz", "Ankunft"], p.befehle.map(b => ({cls: b.sendMs < Date.now() ? "vorbei" : null, zellen: [
     zeit(b.sendMs), koord(b.von) + " " + (b.von.name || ""), zielText(b.nach), p.n > 1 ? "AG " + b.nr + " von " + p.n : "einzeln",
@@ -245,6 +245,13 @@ function felder() {
     const l = el("label", null), i = el("input"); i.type = "checkbox"; i.checked = !!S.cfg.offSplit;
     i.addEventListener("change", () => { S.cfg.offSplit = i.checked; speichern(); rechnen(); zeigen(); });
     l.append(i, " Off-Truppen gleichmäßig auf die AGs verteilen (Deff-Dörfer: nur SKav)");
+    return l;
+  })(), (() => {        // AG-Spam (Dennis 18.12.2026 06:10)
+    const l = el("label", null), i = el("input"), m = el("input", "df-in"); i.type = "checkbox"; i.checked = !!S.cfg.spam;
+    m.type = "number"; m.min = A.GRENZEN.spamMax[0]; m.max = A.GRENZEN.spamMax[1]; m.value = c.spamMax; m.style.width = "4em";
+    i.addEventListener("change", () => { S.cfg.spam = i.checked; speichern(); rechnen(); zeigen(); });
+    m.addEventListener("change", () => { S.cfg.spamMax = m.value; speichern(); rechnen(); zeigen(); });
+    l.append(i, " AG-Spam: alle übrigen AGs so früh wie möglich hinter die letzte Off, bis ", m, " AGs je Ziel");
     return l;
   })());
 }
