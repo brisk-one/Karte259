@@ -38,6 +38,7 @@
   .lf-tab input[type="checkbox"]{accent-color:var(--accent); cursor:pointer}
   #karte-frame{display:block; width:100%; height:min(640px,75vh); border:1px solid var(--edge-line); border-radius:var(--radius); background:var(--map-bg)}
   .lf-breit{overflow-x:auto}
+  .lf-hinweis{margin:0; font-size:12px; font-weight:700; border-left:4px solid var(--accent); padding:4px 10px; background:var(--accent-soft)}
   .lf-alle{margin-bottom:6px; font-size:12px} .lf-alle .df-in{width:4.5em}
   ul.lf-lauf{margin:0; padding-left:18px; font-size:12px}
 </style>
@@ -83,7 +84,7 @@
     <h2 id="h-plan">4 · Lieferungen <span class="hint" id="plan-hint"></span></h2>
     <div class="body" style="display:grid; gap:10px">
       <div class="ap-row"><button class="tw" type="button" id="neu">Neu rechnen</button>
-        <span class="ap-note">Je Ziel: „Anfordern öffnen“ öffnet im Spiel den Marktplatz des Zieldorfs, dort die genannten Dörfer anhaken und die Mengen eintragen (Zahl anklicken kopiert sie), danach „Angefordert“ abhaken.</span></div>
+        <span class="ap-note">Je Ziel: „Anfordern öffnen“, im Spiel bei den genannten Dörfern den Haken setzen (das Spiel trägt die volle Händlerladung ein), „Rohstoffe anfordern“, hier „Angefordert“ abhaken. Gewählt werden Dörfer, deren Ladung in den Speicher passt (bis 10 % Überlauf).</span></div>
       <div id="plan" style="display:grid; gap:10px"></div>
     </div>
   </section>

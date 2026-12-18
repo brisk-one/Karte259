@@ -30,6 +30,8 @@ const WELT = {speed: 1.6, minJeFeld: 6, traeger: 1000, bonus: 1.5};
 const STANDARD = {restPct: 20, maxMin: 120, pufferPct: 5, minMenge: 10000};
 /** Mengen auf volle 10.000 abgerundet (Dennis 2a, 18.12.2026 16:52: schneller einzutragen, genau muss es nicht sein). */
 const RUNDEN = 10000;
+/** Erlaubter Überlauf im Ziel je Rohstoff in Anteilen des Speichers (Dennis 18.12.2026 16:56). */
+const UEBERLAUF = 0.1;
 const GRENZEN = {restPct: [0, 95], maxMin: [1, 2880], pufferPct: [0, 50], minMenge: [0, 100000]};
 
 /* ---------- Produktionsübersicht ----------
@@ -133,7 +135,7 @@ function planen(E) {
       // freie Händler: ohne Angabe aus der Übersicht so viele, wie das Lager tragen würde
       // laufende Lieferungen, die nach dem Stand abgehakt wurden, belegen noch Händler
       const haendler = Math.max(0, (d.frei != null ? d.frei : Math.ceil((frei.wood + frei.stone + frei.iron) / traeger)) - (ab.haendler || 0));
-      quellen.push({d, frei, haendler, start: {frei: Object.assign({}, frei), haendler}});
+      quellen.push({d, ab, frei, haendler, start: {frei: Object.assign({}, frei), haendler}});
     }
   });
 
@@ -144,28 +146,40 @@ function planen(E) {
   }));
   paare.sort((a, b) => a.f - b.f || a.q.d.x - b.q.d.x || a.q.d.y - b.q.d.y);
 
+  /* Anhaken auf „Rohstoffe anfordern“ (Dennis 18.12.2026 16:55): ein Haken fordert die volle Händlerladung an, das Spiel trägt sie
+     selbst ein (Screenshots: 206 × 1.500 = 309.000, 258 × 1.500 = 387.000). Aufteilung auf Holz, Lehm, Eisen im Verhältnis
+     zum Lager (Annahme, ungeprüft); hat das Dorf weniger als die Ladung, alles. Ein Dorf wird nur genommen, wenn seine
+     Ladung je Rohstoff in den freien Speicher des Ziels passt, bis 10 % des Speichers Überlauf erlaubt; mehr als nötig ist erlaubt.
+     Aufteilung im Verhältnis zum Lager von Dennis bestätigt (16:56). Lieferdörfer
+     müssen danach noch den Rest behalten. Nächste Paare zuerst, jedes Lieferdorf genau einmal. */
+  ziele.forEach(z => {
+    z.platz = Object.assign({}, z.bed.platz); z.rest = Object.assign({}, z.bed.gesamt);
+    // Rohstoffe, die das Ziel nicht braucht, werden im Spiel in der Kopfzeile abgewählt; die Ladung verteilt sich dann auf die übrigen (Annahme)
+    z.res = RES.filter(r => z.rest[r] > 0);
+  });
   const lieferungen = [];
   for (const p of paare) {
     const {z, q} = p;
     if (q.haendler <= 0 || q.vergeben) continue;
-    const menge = {};
-    RES.forEach(r => { menge[r] = Math.floor(Math.min(z.offen[r], q.frei[r]) / RUNDEN) * RUNDEN; });
-    let summe = menge.wood + menge.stone + menge.iron;
-    if (summe <= 0) continue;
-    const kap = q.haendler * traeger;
-    if (summe > kap) {
-      // anteilig kürzen, auf volle Zehntausender abrunden
-      const f = kap / summe;
-      RES.forEach(r => { menge[r] = Math.floor(menge[r] * f / RUNDEN) * RUNDEN; });
-      summe = menge.wood + menge.stone + menge.iron;
-    }
-    if (summe < cfg.minMenge || summe <= 0) continue;
-    const h = Math.ceil(summe / traeger);
-    RES.forEach(r => { z.offen[r] -= menge[r]; q.frei[r] -= menge[r]; z.geliefert[r] += menge[r]; });
+    if (RES.every(r => z.rest[r] <= 0)) continue;
+    const lager = {}, menge = {wood: 0, stone: 0, iron: 0};
+    RES.forEach(r => { lager[r] = Math.max(0, q.d[r] - (q.ab[r] || 0)); });
+    const sumL = z.res.reduce((a, r) => a + lager[r], 0), kap = q.haendler * traeger;
+    if (sumL <= 0) continue;
+    const f = Math.min(1, kap / sumL);
+    z.res.forEach(r => { menge[r] = Math.floor(lager[r] * f); });
+    const rest = q.d.storage * cfg.restPct / 100;
+    if (RES.some(r => lager[r] - menge[r] < rest)) continue;          // Lieferdorf würde unter den Rest fallen
+    // etwas Überlauf ist in Ordnung (Dennis 18.12.2026 16:56: schnell anfordern zählt mehr als die genaue Menge)
+    if (RES.some(r => menge[r] > z.platz[r] + UEBERLAUF * z.d.storage)) continue;
+    const nutzen = RES.reduce((a, r) => a + Math.min(menge[r], z.rest[r]), 0);
+    if (nutzen < cfg.minMenge) continue;
+    const summe = menge.wood + menge.stone + menge.iron, h = Math.min(q.haendler, Math.ceil(summe / traeger));
+    RES.forEach(r => { z.platz[r] -= menge[r]; z.rest[r] = Math.max(0, z.rest[r] - menge[r]); z.geliefert[r] += menge[r]; q.frei[r] -= menge[r]; });
     q.haendler -= h;
-    q.vergeben = true;          // jedes Lieferdorf beliefert genau ein Ziel (Dennis 1a, 16:52)
+    q.vergeben = true;
     z.n++;
-    lieferungen.push({von: q.d, nach: z.d, wood: menge.wood, stone: menge.stone, iron: menge.iron, summe, haendler: h,
+    lieferungen.push({von: q.d, nach: z.d, wood: menge.wood, stone: menge.stone, iron: menge.iron, summe, haendler: h, voll: f < 1,
                       min: p.min, felder: p.f, sendMs: now, arrMs: now + Math.round(p.min * 60000)});
   }
   ziele.forEach(z => {

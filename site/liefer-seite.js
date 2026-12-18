@@ -5,7 +5,7 @@ const L = window.Liefer;
 const SPEICHER = "k259-liefer";
 const RES_NAME = {wood: "Holz", stone: "Lehm", iron: "Eisen"};
 const CFG = [["restPct", "Rest im Lieferdorf (% Speicher)"], ["maxMin", "Höchstlaufzeit (Minuten)"],
-             ["pufferPct", "Puffer im Ziel (% Speicher)"], ["minMenge", "Mindestmenge je Lieferung"]];
+             ["pufferPct", "Puffer im Ziel (% Speicher)"], ["minMenge", "Mindestmenge je Haken"]];
 let S = {prod: "", standMs: null, ziele: {}, cfg: {}, laufend: [], filter: "", gegner: "Nice, Nice?!, CB, LYRAN, Schade, KI"};
 let D = [], ERG = null, IDS = null, WELT = "de259";
 
@@ -189,17 +189,6 @@ function zeichneCfg() {
 }
 
 /* ---------- Ergebnis ---------- */
-async function kopieren(text, btn) {
-  let ok = false;
-  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
-  btn.classList.add(ok ? "lf-ok" : "lf-nein");
-  setTimeout(() => btn.classList.remove("lf-ok", "lf-nein"), 900);
-}
-function zahl(n) {
-  const b = el("button", "lf-zahl", nf.format(n)); b.type = "button"; b.title = "Klick kopiert die Zahl";
-  b.addEventListener("click", () => kopieren(String(n), b));
-  return b;
-}
 function rechnen() {
   ERG = D.length ? L.planen({doerfer: D, ziele: S.ziele, cfg: S.cfg, laufend: S.laufend, standMs: S.standMs, now: Date.now()}) : null;
   senden(); zeichneZiele(); zeichneListe(); zeichneErgebnis(); zeichneLaufend();
@@ -214,7 +203,7 @@ function zeichneErgebnis() {
     const kopf = el("div", "lf-kopf");
     kopf.append(el("b", null, z.d.name + " (" + koord(z.d) + ")"));
     const was = z.ziel.modus === "voll" ? "bis Speicher voll" : z.ziel.ags + (z.ziel.ags === 1 ? " AG" : " AGs");
-    kopf.append(el("span", "ap-note", was + ", von " + z.n + (z.n === 1 ? " Dorf" : " Dörfern") + " anfordern" +
+    kopf.append(el("span", "ap-note", was + ", " + z.n + (z.n === 1 ? " Haken" : " Haken") +
       (z.ziel.modus !== "voll" ? ", danach Rohstoffe für " + z.agsDanach + (z.agsDanach === 1 ? " AG" : " AGs") : "")));
     sek.append(kopf);
     const info = el("div", "df-sum");
@@ -246,16 +235,19 @@ function zeichneErgebnis() {
     });
     lab.prepend(cb); zeile.append(lab);
     sek.append(zeile);
+    if (ls.length && z.res.length < 3)
+      sek.append(el("p", "lf-hinweis", "Im Spiel in der Kopfzeile nur " + z.res.map(r => RES_NAME[r]).join(" und ") + " angehakt lassen, " +
+        L.RES.filter(r => !z.res.includes(r)).map(r => RES_NAME[r]).join(" und ") + " abwählen."));
     if (!ls.length) { sek.append(el("p", "ap-note", "Angefordert, die Rohstoffe sind unterwegs.")); box.append(sek); return; }
     const tab = el("table", "lf-tab"), k = el("tr");
-    ["Von", "Holz", "Lehm", "Eisen", "Händler", "Laufzeit"].forEach(t => k.append(el("th", null, t)));
+    ["Haken setzen bei", "Laufzeit", "Holz", "Lehm", "Eisen", "Händler"].forEach(t => k.append(el("th", null, t)));
     const th = el("thead"); th.append(k); tab.append(th);
     const tb = el("tbody");
     ls.slice().sort((a, b) => a.min - b.min).forEach(l => {
       const tr = el("tr");
-      tr.append(el("td", "lf-name", l.von.name + " (" + koord(l.von) + ")"));
-      L.RES.forEach(r => zelle(tr, "r", l[r] ? zahl(l[r]) : el("span", "ap-note", "0")));
-      tr.append(el("td", "r", String(l.haendler)), el("td", "r", dauer(l.min)));
+      tr.append(el("td", "lf-name", l.von.name + " (" + koord(l.von) + ")"), el("td", "r", dauer(l.min)));
+      L.RES.forEach(r => tr.append(el("td", "r", "≈ " + nf.format(l[r]))));
+      tr.append(el("td", "r", String(l.haendler)));
       tb.append(tr);
     });
     tab.append(tb);
