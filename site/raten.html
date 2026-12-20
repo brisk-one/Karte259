@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="de" data-theme="classic">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kartenrätsel · Welt 259</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23416729'/%3E%3Crect x='5' y='5' width='6' height='6' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<style>
+/* Kartenrätsel (Arbeitstitel). Nur was das Spiel zusätzlich braucht, Farben und Knöpfe kommen aus style.css.
+   Bild der Seite: ein Kartentisch. Der Ausschnitt liegt als gerahmtes Stück Land links, rechts die Weltkarte auf
+   Pergament. Für den PC gebaut (Maus), auf schmalen Schirmen stehen die beiden Tafeln untereinander. */
+.kr{--holz-1:#9a6a1c; --holz-2:#6b3a06; --holz-3:#3f2100; --gold:#c9a227; --siegel-1:#c8402c; --siegel-2:#8e1f12;
+  --serif:Georgia,"Palatino Linotype","Book Antiqua",serif; --kr-titel:#f4e4bc; --kr-titel-2:#e2caa0;
+  padding-block:14px 30px}
+[data-theme="futuristic"] .kr{--holz-1:rgba(72,214,246,.6); --holz-2:rgba(72,214,246,.34); --holz-3:rgba(72,214,246,.2);
+  --gold:#ff9f1c; --siegel-1:#22d3ee; --siegel-2:#0b6f86; --serif:inherit; --kr-titel:#eafcff; --kr-titel-2:#7fb6cf}
+.kr-lade{margin:40px 0; text-align:center; color:var(--kr-titel-2); font:italic 15px var(--serif)}
+
+/* ---------- Start ---------- */
+.kr-banner{text-align:center; margin:4px auto 16px; max-width:820px}
+.kr-banner h2{margin:0; display:flex; align-items:center; justify-content:center; gap:16px; font:700 32px/1.15 var(--serif);
+  letter-spacing:.08em; font-variant:small-caps; color:var(--kr-titel); text-shadow:0 2px 0 rgba(0,0,0,.45)}
+.kr-banner h2::before,.kr-banner h2::after{content:""; flex:1 1 40px; max-width:150px; height:2px;
+  background:linear-gradient(90deg,transparent,var(--gold))}
+.kr-banner h2::after{background:linear-gradient(270deg,transparent,var(--gold))}
+.kr-banner p{margin:6px 0 0; font:italic 14.5px/1.5 var(--serif); color:var(--kr-titel-2)}
+.kr-modi{display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin-bottom:12px}
+.kr-modus{display:grid; grid-template-columns:46px minmax(0,1fr); grid-template-rows:auto auto; column-gap:11px; row-gap:1px; align-items:center;
+  flex:0 1 334px; min-width:0; text-align:left; padding:11px 13px 12px; cursor:pointer; color:var(--ink); font:inherit; background:var(--panel);
+  border:1px solid var(--edge); border-radius:var(--radius); box-shadow:var(--shine), 0 2px 6px rgba(0,0,0,.28)}
+.kr-modus svg{grid-row:1 / span 2; width:46px; height:46px; padding:9px; border-radius:50%; color:var(--accent);
+  background:var(--accent-soft); border:1px solid var(--edge-soft)}
+.kr-modus b{font:700 16px/1.2 var(--serif); letter-spacing:.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.kr-modus span{font-size:11.5px; line-height:1.4; color:var(--ink-2); align-self:start}
+.kr-modus:hover{background:var(--btn-hover)}
+.kr-modus[aria-checked="true"]{background:var(--btn-on); color:var(--accent-ink); border-color:var(--gold);
+  box-shadow:inset 0 0 0 2px var(--gold), 0 2px 8px rgba(0,0,0,.4)}
+.kr-modus[aria-checked="true"] span{color:var(--accent-ink); opacity:.92}
+.kr-modus[aria-checked="true"] svg{color:var(--accent-ink); background:rgba(0,0,0,.2); border-color:var(--gold)}
+.kr-einst .body{display:flex; flex-wrap:wrap; gap:10px 26px; align-items:center}
+.kr-feld{display:flex; flex-wrap:wrap; align-items:center; gap:5px 6px; min-width:0}
+.kr-feld>b{font-size:10px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-right:3px; white-space:nowrap}
+.kr-feld select{max-width:220px}
+.kr-feld input[type="text"]{width:190px}
+.kr-hinweis{margin:0; font-size:12px; line-height:1.5; color:var(--ink-2)}
+.kr-startzeile{display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin-top:12px}
+.kr-startzeile .kr-hinweis{color:var(--kr-titel-2)}
+button.tw.kr-haupt{font-size:13.5px; padding:8px 20px; background:var(--btn-on); color:var(--accent-ink); border-color:var(--accent);
+  letter-spacing:.03em; white-space:nowrap}
+button.tw.kr-haupt:hover:not(:disabled){filter:brightness(1.12); background:var(--btn-on)}
+button.tw.kr-gross{font-size:12.5px; padding:6px 14px; white-space:nowrap}
+.kr-box{margin-bottom:12px}
+.kr-box .body{display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center}
+.kr-linkfeld{flex:1 1 260px; min-width:0; font:12px/1.3 ui-monospace,Consolas,monospace; padding:5px 8px; color:var(--ink);
+  background:var(--field); border:1px solid var(--edge); border-radius:var(--radius); max-width:none !important}
+
+/* ---------- Spiel ---------- */
+.kr-kopf{display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin:0 0 10px; padding:7px 13px; color:var(--ink);
+  background:var(--panel); border:1px solid var(--edge); border-radius:var(--radius); box-shadow:var(--shine), var(--glow)}
+.kr-kopf .name{font:700 17px/1.2 var(--serif); letter-spacing:.04em; font-variant:small-caps; white-space:nowrap}
+.kr-kopf .wert{display:inline-flex; align-items:baseline; gap:6px; white-space:nowrap; font-size:12px; color:var(--ink-2)}
+.kr-kopf .wert b{font-size:15px; color:var(--ink); font-variant-numeric:tabular-nums}
+.kr-kopf .zeit b{min-width:3.2ch; display:inline-block}
+.kr-kopf .zeit.knapp b{color:var(--bad)}
+.kr-kopf .rechts{margin-left:auto; display:flex; gap:8px; align-items:center}
+.kr-leben{display:flex; align-items:center; gap:7px; font-size:12px; white-space:nowrap; min-width:0}
+.kr-leben .wer{max-width:14ch; overflow:hidden; text-overflow:ellipsis; font-weight:700}
+.kr-leben .balken{width:110px; height:11px; background:var(--panel-2); border:1px solid var(--edge); border-radius:6px; overflow:hidden}
+.kr-leben .balken i{display:block; height:100%; background:linear-gradient(var(--siegel-1),var(--siegel-2)); transition:width .5s}
+.kr-leben .zahl{font-variant-numeric:tabular-nums; min-width:4.6ch; text-align:right}
+.kr-buehne{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; align-items:start}
+@media (max-width:860px){ .kr-buehne{grid-template-columns:minmax(0,1fr)} }
+.kr-tafel>h2 .right button.tw{min-width:28px}
+.kr-rahmen{position:relative; width:var(--kr-seite,420px); height:var(--kr-seite,420px); margin:11px auto 0; box-sizing:content-box;
+  border:6px solid; border-color:var(--holz-1) var(--holz-2) var(--holz-3) var(--holz-1); border-radius:4px; background:var(--holz-3);
+  box-shadow:0 0 0 1px var(--holz-3), inset 0 0 0 1px rgba(0,0,0,.55), 0 4px 12px rgba(0,0,0,.4); line-height:0}
+.kr-rahmen canvas{display:block; width:100%; height:100%; touch-action:none}
+#cv-welt{cursor:crosshair}
+#cv-aus.zieh{cursor:grab} #cv-aus.zieh.aktiv{cursor:grabbing}
+.kr-tip{position:absolute; z-index:3; pointer-events:none; padding:6px 10px; font-size:11.5px; line-height:1.5; white-space:nowrap;
+  color:var(--ink); background:var(--panel-solid); border:1px solid var(--edge); border-radius:var(--radius);
+  box-shadow:0 3px 10px rgba(0,0,0,.45)}
+.kr-tip b{display:block; font-size:12px}
+.kr-tip span{color:var(--ink-2)}
+.kr-koord{position:absolute; left:8px; top:8px; z-index:2; padding:3px 9px; font:700 12.5px/1.5 var(--serif); letter-spacing:.03em; white-space:nowrap;
+  color:var(--ink); background:var(--panel-solid); border:1px solid var(--edge); border-radius:var(--radius); box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.kr-legende{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:3px 14px; padding:9px 12px 0; min-height:62px; align-content:start}
+.kr-leg{display:flex; align-items:center; gap:7px; min-width:0; font-size:12px; line-height:1.5; white-space:nowrap}
+.kr-leg i{flex:none; width:13px; height:13px; border:1px solid rgba(0,0,0,.62); border-radius:2px}
+.kr-leg b{overflow:hidden; text-overflow:ellipsis; min-width:0}
+.kr-leg span{color:var(--ink-2)}
+.kr-leg em{margin-left:auto; padding-left:6px; font-style:normal; color:var(--muted); font-variant-numeric:tabular-nums}
+.kr-legende .kr-hinweis{grid-column:1 / -1}
+#stammlegende{grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); min-height:0}
+.kr-aktion{display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:9px 12px 12px; min-height:52px}
+.kr-aktion .kr-hinweis{flex:1 1 200px; min-width:0}
+.kr-ergebnis{flex:1 1 220px; min-width:0; font-size:12.5px; line-height:1.55}
+.kr-ergebnis b{font:700 17px/1.3 var(--serif); display:block}
+.kr-ergebnis .gut{color:var(--good)} .kr-ergebnis .schlecht{color:var(--bad)}
+.kr-antworten{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; flex:1 1 100%}
+.kr-antworten button.tw{font-size:13px; padding:9px 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.kr-antworten button.richtig{background:var(--good-bg); color:var(--good); border-color:var(--good); opacity:1}
+.kr-antworten button.falsch{background:var(--bad-bg); color:var(--bad); border-color:var(--bad); opacity:1}
+
+/* ---------- Auswertung ---------- */
+.kr-urkunde{max-width:860px; margin:0 auto}
+.kr-urkunde .body{display:grid; gap:14px; padding:16px 18px 18px}
+.kr-urkopf{display:flex; flex-wrap:wrap; align-items:center; gap:14px 22px}
+.kr-siegel{flex:none; width:112px; height:112px; border-radius:50%; display:grid; place-content:center; text-align:center; color:#fbe9d0;
+  background:radial-gradient(circle at 35% 30%,var(--siegel-1),var(--siegel-2) 72%);
+  box-shadow:inset 0 0 0 4px rgba(255,255,255,.13), inset 0 0 0 5px rgba(0,0,0,.25), 0 3px 8px rgba(0,0,0,.45)}
+.kr-siegel b{font:700 23px/1.1 var(--serif); font-variant-numeric:tabular-nums}
+.kr-siegel span{font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; opacity:.9}
+.kr-urtext{flex:1 1 260px; min-width:0}
+.kr-urtext h3{margin:0 0 3px; font:700 24px/1.2 var(--serif); letter-spacing:.03em}
+.kr-urtext p{margin:0; font-size:12.5px; line-height:1.55; color:var(--ink-2)}
+.kr-urkunde table{width:100%; border-collapse:collapse; font-size:12.5px}
+.kr-urkunde th,.kr-urkunde td{padding:5px 9px; border-bottom:1px solid var(--edge-line); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums}
+.kr-urkunde th{font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted)}
+.kr-urkunde th:first-child,.kr-urkunde td:first-child,.kr-urkunde th.l,.kr-urkunde td.l{text-align:left}
+.kr-urkunde tfoot td{font-weight:700; border-bottom:0}
+.kr-knoepfe{display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center}
+.kr-meldung{font-size:12px; color:var(--ink-2)}
+.kr-vergleich{display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; padding-top:12px; border-top:1px solid var(--edge-line)}
+.kr-vergleich>b{flex:1 1 100%; font:700 15px/1.3 var(--serif)}
+.kr-duellbild{display:grid; gap:8px; flex:1 1 100%}
+.kr-duellbild .kr-leben .balken{flex:1; width:auto}
+.kr-duellbild .kr-leben .wer{width:11ch}
+.kr-lobby .body{display:grid; gap:12px}
+.kr-lobby .zeile{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center}
+.kr-lobby .spieler{display:flex; flex-wrap:wrap; gap:8px 22px; font-size:13px}
+.kr-lobby .spieler b{font-family:var(--serif); font-size:15px}
+</style>
+</head>
+<body>
+<header class="appbar" id="appbar"></header>
+
+<main class="wrap kr" id="kr">
+  <p class="kr-lade" id="lade">Die Karte wird entrollt …</p>
+
+  <section id="start" hidden>
+    <div class="kr-banner"><h2>Kartenrätsel</h2><p>Ein Stück der Welt, keine Koordinaten. Erkennst du, wo es liegt?</p></div>
+    <section class="panel kr-box" id="einladung" hidden><h2>Herausforderung</h2><div class="body" id="einladung-body"></div></section>
+    <div class="kr-modi" id="modi" role="radiogroup" aria-label="Modus"></div>
+    <section class="panel kr-einst" id="einst"><h2>Einstellungen</h2><div class="body">
+      <div class="kr-feld" id="f-zeit"><b>Zeitlimit</b></div>
+      <div class="kr-feld" id="f-gebiet"><b>Gebiet</b></div>
+      <div class="kr-feld" id="f-karte"><b>Weltkarte</b></div>
+    </div></section>
+    <div class="kr-startzeile" id="startzeile"></div>
+  </section>
+
+  <section id="lobby" hidden></section>
+
+  <section id="spiel" hidden>
+    <div class="kr-kopf" id="kopf"></div>
+    <div class="kr-buehne" id="buehne">
+      <section class="panel kr-tafel" id="tafel-aus">
+        <h2><span id="aus-titel">Wo liegt dieses Gebiet?</span></h2>
+        <div class="kr-rahmen" id="rahmen-aus"><canvas id="cv-aus"></canvas><div class="kr-tip" id="tip" hidden></div><div class="kr-koord" id="koord" hidden></div></div>
+        <div class="kr-legende" id="legende"></div>
+        <div class="kr-aktion" id="aktion-aus"></div>
+      </section>
+      <section class="panel kr-tafel" id="tafel-welt">
+        <h2><span id="welt-titel">Weltkarte</span><span class="right"><button type="button" class="tw" id="zoom-raus" title="Kleiner">−</button><button type="button" class="tw" id="zoom-rein" title="Größer">+</button><button type="button" class="tw" id="zoom-0">Ganze Karte</button></span></h2>
+        <div class="kr-rahmen" id="rahmen-welt"><canvas id="cv-welt"></canvas></div>
+        <div class="kr-legende" id="stammlegende"></div>
+        <div class="kr-aktion" id="aktion-welt"></div>
+      </section>
+    </div>
+  </section>
+
+  <section id="ende" hidden></section>
+</main>
+
+<script src="app.js"></script>
+<script src="raten-core.js"></script>
+<script src="raten-live.js"></script>
+<script src="raten-seite.js"></script>
+</body>
+</html>
