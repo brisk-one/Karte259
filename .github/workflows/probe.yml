@@ -1,0 +1,38 @@
+# Einmaliger Probeabruf (Dennis 20.12.2026 04:33, Antwort 2b): Liefert die Gastansicht der Karte die Landschaft mit?
+# Läuft nur auf dem Zweig probe-landschaft, genau ein Abruf, der Zweig wird danach entfernt.
+name: Probe Landschaft
+on:
+  push:
+    branches: [probe-landschaft]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ein Abruf der Gastansicht
+        run: |
+          python3 - <<'PY'
+          import re
+          from collector import net, config
+          url = config.BASE_URL + "/guest.php?screen=map&x=570&y=470"
+          try:
+              status, body, kopf = net.fetch(url, kind="guest", retries=1)
+          except Exception as e:
+              print("FEHLER", e); open("antwort.html", "wb").write(b""); raise SystemExit(0)
+          body = net.maybe_gunzip(body)
+          open("antwort.html", "wb").write(body)
+          t = body.decode("utf-8", "replace")
+          print("Status", status, "Länge", len(t), "Typ", kopf.get("Content-Type"))
+          print("Titel", re.findall(r"<title>(.*?)</title>", t)[:1])
+          for wort in ["TWMap", "sectorPrefech", "tiles", "decoration", "forest", "berg", "see", "gras", "map.php", "sitter", "login", "Gastzugang"]:
+              stellen = [m.start() for m in re.finditer(re.escape(wort), t)]
+              print(wort, len(stellen), [t[max(0, s - 60):s + 100].replace("\n", " ") for s in stellen[:2]])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: antwort
+          path: antwort.html
+          retention-days: 1
