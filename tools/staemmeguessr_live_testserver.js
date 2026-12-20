@@ -1,7 +1,7 @@
-/* Nachbau der REST-Schnittstelle einer Firebase Realtime Database für lokale Tests des Live-Duells im Kartenrätsel
-   (Wunsch Dennis 20.12.2026). Kann nur, was raten-live.js braucht: GET, PUT, PATCH auf <pfad>.json und Mitlesen
+/* Nachbau der REST-Schnittstelle einer Firebase Realtime Database für lokale Tests des Live-Duells im Staemmeguessr
+   (Wunsch Dennis 20.12.2026). Kann nur, was staemmeguessr-live.js braucht: GET, PUT, PATCH auf <pfad>.json und Mitlesen
    per text/event-stream mit den Ereignissen put und patch. Kein Ersatz für die echten Regeln der Datenbank.
-   Aufruf: node tools/raten_live_testserver.js [Port, Standard 8766] */
+   Aufruf: node tools/staemmeguessr_live_testserver.js [Port, Standard 8766] */
 const http = require("node:http");
 let baum = null;
 const hoerer = new Set();

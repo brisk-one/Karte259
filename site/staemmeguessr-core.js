@@ -1,4 +1,4 @@
-/* Kartenrätsel (Arbeitstitel, Wunsch Dennis 20.12.2026): Rechenkern ohne Oberfläche, im Browser und in Node nutzbar.
+/* Staemmeguessr (Name Dennis 20.12.2026 03:00): Rechenkern ohne Oberfläche, im Browser und in Node nutzbar.
 
    Spielidee: Der Spieler sieht einen Kartenausschnitt der Welt ohne Koordinaten und tippt auf der Weltkarte,
    wo er liegt. Gewertet wird die Entfernung, wie beim Vorbild: 5000 · e^(−10 · d / D), d = Abstand des Tipps
@@ -238,12 +238,12 @@ function linkLesen(hash) {
 }
 function codeErzeugen(c, punkteListe) {
   const e = einstellungen(c);
-  const kern = ["KR1", e.modus, e.startwert, punkteListe.map(p => Math.max(0, Math.round(p)).toString(36)).join(".")].join(":");
+  const kern = ["SG1", e.modus, e.startwert, punkteListe.map(p => Math.max(0, Math.round(p)).toString(36)).join(".")].join(":");
   return kern + ":" + (hashText(kern) % 1296).toString(36).padStart(2, "0");
 }
 function codeLesen(text) {
   const t = String(text || "").trim(), teile = t.split(":");
-  if (teile.length !== 5 || teile[0] !== "KR1") return null;
+  if (teile.length !== 5 || teile[0] !== "SG1") return null;
   const kern = teile.slice(0, 4).join(":");
   if ((hashText(kern) % 1296).toString(36).padStart(2, "0") !== teile[4]) return null;
   const pl = teile[3].split(".").map(s => parseInt(s, 36));
@@ -275,5 +275,5 @@ const api = {MODI, GEBIETE, KARTEN, ZEITEN, MAX_PUNKTE, AUFDECK_STUFEN, LEBEN, h
              rangTitel, laufzeit, faktor, duell, tagBerlin, tagesStartwert, teilenText, zahl, einstellungen, linkBauen,
              linkLesen, codeErzeugen, codeLesen, ziffernVerdecken, werFrage};
 if (typeof module !== "undefined" && module.exports) module.exports = api;
-else root.RatenCore = api;
+else root.StaemmeguessrCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

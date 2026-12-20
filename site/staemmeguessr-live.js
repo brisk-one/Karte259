@@ -1,9 +1,9 @@
-/* Kartenrätsel, Live-Duell (Wunsch Dennis 20.12.2026 02:23): zwei Browser teilen sich einen Raum in einer
+/* Staemmeguessr, Live-Duell (Wunsch Dennis 20.12.2026 02:23): zwei Browser teilen sich einen Raum in einer
    Firebase Realtime Database. Die Seite spricht nur die offene REST-Schnittstelle: Schreiben per fetch (PUT und
    PATCH), Mitlesen per EventSource. Es wird kein fremdes Skript geladen, und die Verbindung entsteht erst, wenn
    jemand ein Live-Duell eröffnet oder einem beitritt.
 
-   Die Adresse der Datenbank steht in raten-live.json ({"db": "https://…"}). Ohne Adresse gibt es kein Live-Duell,
+   Die Adresse der Datenbank steht in staemmeguessr-live.json ({"db": "https://…"}). Ohne Adresse gibt es kein Live-Duell,
    das Duell per Link funktioniert trotzdem.
 
    Aufbau eines Raums unter duelle/<id> (id: 12 Zeichen a bis z und 0 bis 9, wirkt als Schlüssel zum Raum):
@@ -78,5 +78,5 @@ class Raum {
 
 const api = {setzeDb, verfuegbar, neueId, setzen, flicken, Raum};
 if (typeof module !== "undefined" && module.exports) module.exports = api;
-else root.RatenLive = api;
+else root.StaemmeguessrLive = api;
 })(typeof window !== "undefined" ? window : globalThis);

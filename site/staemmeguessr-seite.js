@@ -1,9 +1,9 @@
-/* Kartenrätsel (Arbeitstitel, Wunsch Dennis 20.12.2026): Oberfläche. Rechenkern raten-core.js, Live-Duell raten-live.js.
+/* Staemmeguessr (Name Dennis 20.12.2026 03:00): Oberfläche. Rechenkern staemmeguessr-core.js, Live-Duell staemmeguessr-live.js.
    Für den PC gebaut: Tipp per Mausklick auf die Weltkarte, Mausrad vergrößert, Ziehen verschiebt (Dennis 20.12.2026 02:04).
    Die Dörfer sind eigene Zeichnungen, keine Grafiken des Spiels. */
 (function () {
 "use strict";
-const K = window.RatenCore, L = window.RatenLive;
+const K = window.StaemmeguessrCore, L = window.StaemmeguessrLive;
 
 const MODI = {
   klassik: {name: "Klassik", text: "Fünf Gebiete, alle Namen sichtbar.", runden: 5},
@@ -119,7 +119,7 @@ function startBauen() {
   seg("f-karte", K.KARTEN.map(k => [k, KARTENNAME[k]]), () => S.karte, v => { S.karte = v; });
 }
 function startAktualisieren() {
-  merken("k259-raten-einst", {modus: S.modus, zeit: S.zeit, gebiet: S.gebiet, stamm: S.stamm, karte: S.karte});
+  merken("k259-staemmeguessr-einst", {modus: S.modus, zeit: S.zeit, gebiet: S.gebiet, stamm: S.stamm, karte: S.karte});
   document.querySelectorAll(".kr-modus").forEach(b => b.setAttribute("aria-checked", String(b.dataset.modus === S.modus)));
   const fest = S.modus === "tag", e = effektiv();
   SEGS.forEach(([box, holen]) => box.querySelectorAll("button").forEach(b => {
@@ -133,7 +133,7 @@ function startAktualisieren() {
   zeile.replaceChildren();
   const fehltStamm = !fest && S.gebiet === "stamm" && !S.stamm;
   if (S.modus === "tag") {
-    const heute = K.tagBerlin(), alt = lesen("k259-raten-tag");
+    const heute = K.tagBerlin(), alt = lesen("k259-staemmeguessr-tag");
     if (alt && alt.tag === heute) {
       zeile.append(knopf("Ergebnis von heute ansehen", "kr-haupt", () => tagZeigen(alt)),
                    hinweis("Die Tagesrunde vom " + datumDe(heute) + " hast du schon gespielt. Morgen wartet eine neue."));
@@ -143,8 +143,8 @@ function startAktualisieren() {
     }
   } else if (S.modus === "duell") {
     const name = el("input"); name.type = "text"; name.id = "duellname"; name.maxLength = 20; name.placeholder = "Dein Name im Duell";
-    name.setAttribute("aria-label", "Dein Name im Duell"); name.value = lesen("k259-raten-name") || "";
-    name.addEventListener("input", () => merken("k259-raten-name", name.value.trim().slice(0, 20)));
+    name.setAttribute("aria-label", "Dein Name im Duell"); name.value = lesen("k259-staemmeguessr-name") || "";
+    name.addEventListener("input", () => merken("k259-staemmeguessr-name", name.value.trim().slice(0, 20)));
     if (L.verfuegbar()) {
       const live = knopf("Live-Duell eröffnen", "kr-haupt", liveEroeffnen);
       live.disabled = fehltStamm;
@@ -728,8 +728,8 @@ function ende() {
   S.phase = "ende";
   const wer = G.modus === "wer", pl = S.erg.map(e => e.p), summe = pl.reduce((s, p) => s + p, 0), n = S.erg.length;
   const max = wer ? n : n * K.MAX_PUNKTE, e = {modus: G.modus, startwert: G.startwert, zeit: G.zeit, gebiet: G.gebiet, stamm: G.stamm, karte: G.karte};
-  if (S.tag && (lesen("k259-raten-tag") || {}).tag !== S.tag)
-    merken("k259-raten-tag", {tag: S.tag, erg: S.erg.map(x => ({x0: x.f.x0, y0: x.f.y0, d: x.d, p: x.p}))});
+  if (S.tag && (lesen("k259-staemmeguessr-tag") || {}).tag !== S.tag)
+    merken("k259-staemmeguessr-tag", {tag: S.tag, erg: S.erg.map(x => ({x0: x.f.x0, y0: x.f.y0, d: x.d, p: x.p}))});
   const b = urkunde("Auswertung · " + MODI[G.modus].name + (S.tag ? " vom " + datumDe(S.tag) : ""),
                     wer ? summe + " / " + n : K.zahl(summe), wer ? "richtig" : "Punkte", K.rangTitel(summe, max),
                     wer ? "Du hast " + summe + " von " + n + " Spielern erkannt." : K.zahl(summe) + " von " + K.zahl(max) + " Punkten. " + einstText(e) + ".");
@@ -738,7 +738,7 @@ function ende() {
     : tabelle(["Runde", "Gebiet", "Daneben", "Punkte"], S.erg.map((x, i) => [String(i + 1), ort(x.f), x.d == null ? "kein Tipp" : K.zahl(Math.round(x.d)) + " Felder", K.zahl(x.p)]),
               ["", "Summe", "", K.zahl(summe)]));
   const kn = el("div", "kr-knoepfe"), meld = el("span", "kr-meldung");
-  const titel = "Kartenrätsel Welt 259 · " + MODI[G.modus].name + (S.tag ? " vom " + datumDe(S.tag) : "");
+  const titel = "Staemmeguessr Welt 259 · " + MODI[G.modus].name + (S.tag ? " vom " + datumDe(S.tag) : "");
   const text = wer ? titel + "\n" + S.erg.map(x => x.p ? "🟩" : "🟥").join("") + " " + summe + " von " + n + " richtig" : K.teilenText(titel, pl, K.MAX_PUNKTE);
   kn.append(knopf(S.tag ? "Zum Start" : "Noch eine Runde", "kr-haupt", () => { if (S.tag) zumStart(); else { S.modus = G.modus; spielBeginnen(); } }),
             knopf("Ergebnis kopieren", "kr-gross", () => kopieren(text, meld)));
@@ -778,7 +778,7 @@ function tagZeigen(alt) {
 }
 
 /* ---------- Live-Duell ---------- */
-function meinName() { return (lesen("k259-raten-name") || "").trim().slice(0, 20) || (LV.rolle === "gast" ? "Gast" : "Gastgeber"); }
+function meinName() { return (lesen("k259-staemmeguessr-name") || "").trim().slice(0, 20) || (LV.rolle === "gast" ? "Gast" : "Gastgeber"); }
 function liveSchliessen() {
   if (LV.herz) clearInterval(LV.herz);
   if (LV.weiter) clearTimeout(LV.weiter);
@@ -813,9 +813,9 @@ async function liveLobbyGast(id) {
   if (!d || d.v !== 1 || d.ende) { raum.schliessen(); liveFehler("Dieses Duell gibt es nicht mehr."); return; }
   if (d.gast || d.runde) { raum.schliessen(); liveFehler("Dieses Duell hat schon begonnen."); return; }
   const p = el("section", "panel kr-lobby"), b = el("div", "body"), z = el("div", "zeile"), name = el("input");
-  name.type = "text"; name.maxLength = 20; name.placeholder = "Dein Name im Duell"; name.setAttribute("aria-label", "Dein Name im Duell"); name.value = lesen("k259-raten-name") || "";
+  name.type = "text"; name.maxLength = 20; name.placeholder = "Dein Name im Duell"; name.setAttribute("aria-label", "Dein Name im Duell"); name.value = lesen("k259-staemmeguessr-name") || "";
   z.append(name, knopf("Beitreten", "kr-haupt", async () => {
-    merken("k259-raten-name", name.value.trim().slice(0, 20));
+    merken("k259-staemmeguessr-name", name.value.trim().slice(0, 20));
     try { await raum.ergaenzen("gast", {name: meinName(), seen: Date.now()}); } catch (f) { liveFehler("Der Beitritt hat nicht geklappt."); return; }
     liveStarten(raum, "gast");
   }), knopf("Ablehnen", "kr-gross", () => { raum.schliessen(); zumStart(); }));
@@ -924,11 +924,11 @@ function liveEnde() {
 }
 
 /* ---------- Start der Seite ---------- */
-buildAppbar("raten", "Kartenrätsel");
+buildAppbar("staemmeguessr", "Staemmeguessr");
 AUS.cv = $("cv-aus"); AUS.g = AUS.cv.getContext("2d");
 WELT.cv = $("cv-welt"); WELT.g = WELT.cv.getContext("2d");
 Promise.all([loadData("villages"), loadData("players"), loadData("allies"), loadData("units").catch(() => null),
-             fetch("raten-live.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : {}).catch(() => ({}))])
+             fetch("staemmeguessr-live.json", {cache: "no-cache"}).then(r => r.ok ? r.json() : {}).catch(() => ({}))])
   .then(([v, p, a, u, live]) => {
     W = K.welt(v, p, a);
     let seite = Math.ceil(Math.max(W.box.x1 - W.box.x0, W.box.y1 - W.box.y0)) + 26;
@@ -937,7 +937,7 @@ Promise.all([loadData("villages"), loadData("players"), loadData("allies"), load
     const snob = u && (u.units || []).find(x => x.id === "snob");
     if (snob && snob.min_per_field > 0) AG_MIN = snob.min_per_field;
     L.setzeDb(live && live.db);
-    const alt = lesen("k259-raten-einst") || {};
+    const alt = lesen("k259-staemmeguessr-einst") || {};
     if (MODI[alt.modus]) S.modus = alt.modus;
     const e = K.einstellungen({modus: S.modus, startwert: "xxxx", zeit: alt.zeit, gebiet: alt.gebiet, stamm: alt.stamm, karte: alt.karte});
     S.zeit = e.zeit; S.gebiet = e.gebiet; S.karte = e.karte; S.stamm = W.stamm.has(e.stamm) ? e.stamm : 0;

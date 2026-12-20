@@ -1,7 +1,7 @@
-// Kartenrätsel (Arbeitstitel, Wunsch Dennis 20.12.2026): Rechenkern
+// Staemmeguessr (Name Dennis 20.12.2026 03:00): Rechenkern
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const K = require("../site/raten-core.js");
+const K = require("../site/staemmeguessr-core.js");
 
 // Kunstwelt: 200 x 200 Felder ab 400|400, jedes dritte Feld ein Dorf. Linke Hälfte Stamm 1, rechte Stamm 2,
 // je Stamm 40 Spieler in Streifen. Dazu ein Stamm 3 mit einem Spieler ganz im Nordwesten.
@@ -126,7 +126,7 @@ test("Wer wohnt hier: genau eine richtige unter vier Antworten", () => {
 /* Die echte Datenbank liefert Zahlenschlüssel als Liste zurück: tipps {1: …} kommt als [null, …] an
    (gemessen 20.12.2026 gegen die Datenbank des Live-Duells). Der Stand muss damit weiterrechnen. */
 test("Live-Duell: Stand mit Tipps als Liste, wie die Datenbank sie liefert", () => {
-  const L = require("../site/raten-live.js");
+  const L = require("../site/staemmeguessr-live.js");
   let s = L.setzen(null, "/", {v: 1, host: {name: "A", seen: 1}, tipps: [null, {host: {x: 400, y: 500, p: 3000}}]});
   s = L.setzen(s, "/tipps/1/gast", {x: -1, y: -1, p: 0});
   s = L.flicken(s, "/host", {seen: 2});
