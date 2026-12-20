@@ -928,8 +928,10 @@ function weltBedienen() {
 }
 function groesse() {
   if ($("spiel").hidden) return;
-  const spalte = $("tafel-aus").clientWidth;
-  const seite = Math.max(300, Math.min(spalte - 36, Math.max(380, window.innerHeight - 346), 780));
+  /* So groß, dass Karte und eine kurze Legende ohne Scrollen ins Fenster passen: gemessen wird, wo der Rahmen wirklich beginnt
+     (die Kopfleiste der Seite ist je nach Fensterbreite ein- bis dreizeilig). */
+  const spalte = $("tafel-aus").clientWidth, oben = $("rahmen-welt").getBoundingClientRect().top + window.scrollY;
+  const seite = Math.max(300, Math.min(spalte - 36, window.innerHeight - oben - 96, 780));
   $("buehne").style.setProperty("--kr-seite", seite + "px");
   [AUS, WELT].forEach(c => {
     c.dpr = Math.min(window.devicePixelRatio || 1, 2); c.css = seite; c.px = Math.round(seite * c.dpr);

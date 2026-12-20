@@ -57,10 +57,13 @@ button.tw.kr-gross{font-size:12.5px; padding:6px 14px; white-space:nowrap}
 .kr-kopf .wert{display:inline-flex; align-items:baseline; gap:6px; white-space:nowrap; font-size:12px; color:var(--ink-2)}
 .kr-kopf .wert b{font-size:15px; color:var(--ink); font-variant-numeric:tabular-nums}
 .kr-kopf .rechts{margin-left:auto; display:flex; gap:8px; align-items:center}
-.kr-buehne{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; align-items:start}
-@media (max-width:860px){ .kr-buehne{grid-template-columns:minmax(0,1fr)} }
+/* Beide Tafeln teilen sich die Zeilen (Überschrift, Aktion, Karte, Legende), damit die Karten auf gleicher Höhe liegen. Die Aktion
+   steht über der Karte, damit „Tipp abgeben“ ohne Scrollen erreichbar ist (Dennis 20.12.2026 04:50). */
+.kr-buehne{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 12px; align-items:start}
+.kr-buehne>.kr-tafel{display:grid; grid-template-rows:subgrid; grid-row:span 4; align-self:stretch; align-content:start; min-width:0}
+@media (max-width:860px){ .kr-buehne{grid-template-columns:minmax(0,1fr); gap:12px} }
 .kr-tafel>h2 .right button.tw{min-width:28px}
-.kr-rahmen{position:relative; width:var(--kr-seite,420px); height:var(--kr-seite,420px); margin:11px auto 0; box-sizing:content-box;
+.kr-rahmen{position:relative; width:var(--kr-seite,420px); height:var(--kr-seite,420px); margin:0 auto; justify-self:center; box-sizing:content-box;
   border:6px solid; border-color:var(--holz-1) var(--holz-2) var(--holz-3) var(--holz-1); border-radius:4px; background:var(--holz-3);
   box-shadow:0 0 0 1px var(--holz-3), inset 0 0 0 1px rgba(0,0,0,.55), 0 4px 12px rgba(0,0,0,.4); line-height:0}
 .kr-rahmen canvas{display:block; width:100%; height:100%; touch-action:none}
@@ -73,7 +76,7 @@ button.tw.kr-gross{font-size:12.5px; padding:6px 14px; white-space:nowrap}
 .kr-tip span{color:var(--ink-2)}
 .kr-koord{position:absolute; left:8px; top:8px; z-index:2; padding:3px 9px; font:700 12.5px/1.5 var(--serif); letter-spacing:.03em; white-space:nowrap;
   color:var(--ink); background:var(--panel-solid); border:1px solid var(--edge); border-radius:var(--radius); box-shadow:0 2px 6px rgba(0,0,0,.4)}
-.kr-legende{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:3px 14px; padding:9px 12px 0; min-height:62px; align-content:start}
+.kr-legende{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:3px 14px; padding:9px 12px 12px; min-height:62px; align-content:start}
 .kr-leg{display:flex; align-items:center; gap:7px; min-width:0; font-size:12px; line-height:1.5; white-space:nowrap}
 .kr-leg i{flex:none; width:13px; height:13px; border:1px solid rgba(0,0,0,.62); border-radius:2px}
 .kr-leg b{overflow:hidden; text-overflow:ellipsis; min-width:0}
@@ -81,7 +84,7 @@ button.tw.kr-gross{font-size:12.5px; padding:6px 14px; white-space:nowrap}
 .kr-leg em{margin-left:auto; padding-left:6px; font-style:normal; color:var(--muted); font-variant-numeric:tabular-nums}
 .kr-legende .kr-hinweis{grid-column:1 / -1}
 #stammlegende{grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); min-height:0}
-.kr-aktion{display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:9px 12px 12px; min-height:52px}
+.kr-aktion{display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:9px 12px 10px; min-height:56px; box-sizing:border-box}
 .kr-aktion .kr-hinweis{flex:1 1 200px; min-width:0}
 .kr-ergebnis{flex:1 1 220px; min-width:0; font-size:12.5px; line-height:1.55}
 .kr-ergebnis b{font:700 17px/1.3 var(--serif); display:block}
@@ -314,15 +317,15 @@ button.tw .kr-zeichen{margin-right:.45em}
     <div class="kr-buehne" id="buehne">
       <section class="panel kr-tafel" id="tafel-aus">
         <h2><span id="aus-titel">Wo liegt dieses Gebiet?</span></h2>
+        <div class="kr-aktion" id="aktion-aus"></div>
         <div class="kr-rahmen" id="rahmen-aus"><canvas id="cv-aus"></canvas><div class="kr-blende" id="blende"></div><div class="kr-tip" id="tip" hidden></div><div class="kr-koord" id="koord" hidden></div></div>
         <div class="kr-legende" id="legende"></div>
-        <div class="kr-aktion" id="aktion-aus"></div>
       </section>
       <section class="panel kr-tafel" id="tafel-welt">
         <h2><span id="welt-titel">Weltkarte</span><span class="right"><button type="button" class="tw" id="zoom-raus" title="Kleiner">−</button><button type="button" class="tw" id="zoom-rein" title="Größer">+</button><button type="button" class="tw" id="zoom-0">Ganze Karte</button></span></h2>
+        <div class="kr-aktion" id="aktion-welt"></div>
         <div class="kr-rahmen" id="rahmen-welt"><canvas id="cv-welt"></canvas></div>
         <div class="kr-legende" id="stammlegende"></div>
-        <div class="kr-aktion" id="aktion-welt"></div>
       </section>
     </div>
     <section class="panel kr-rangtafel" id="rangliste" hidden></section>
