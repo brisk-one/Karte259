@@ -70,16 +70,22 @@ test("Abstand zum Ausschnitt und Punkte", () => {
   assert.equal(K.punkte(null, 684.5), 0);                                      // kein Tipp
 });
 
-test("Duell: Lebenspunkte und wachsender Schaden", () => {
-  const d = K.duell([5000, 1000, 3000, 3000, 2000], [4000, 3000, 3000, 1000, 4000]);
-  assert.deepEqual(d.verlauf.map(v => v.schaden), [1000, 2000, 0, 2000, 3000]);  // Runde 5 zählt anderthalbfach
-  assert.equal(d.ha, 6000 - 2000 - 3000);
-  assert.equal(d.hb, 6000 - 1000 - 2000);
-  assert.equal(d.sieger, "b");
-  const ko = K.duell([5000, 5000, 5000], [0, 0, 0]);
-  assert.equal(ko.verlauf.length, 2);                                          // nach zwei Runden ist Schluss
-  assert.equal(ko.hb, 0); assert.equal(ko.sieger, "a");
-  assert.equal(K.duell([100], [100]).sieger, null);
+test("Lobby: Rangliste nach Punkten, gleiche Summe gleicher Platz", () => {
+  const spieler = {pb: {name: "Bert"}, pa: {name: "Anna"}, pc: {name: "Cleo"}, pd: {name: "Dora"}};
+  const tipps = [null, {pa: {x: 1, y: 1, p: 3000}, pb: {x: 1, y: 1, p: 1000}, pc: {x: -1, y: -1, p: 0}},
+                 {pa: {x: 1, y: 1, p: 500}, pb: {x: 1, y: 1, p: 2500}, pc: {x: 1, y: 1, p: 4000}, pd: {x: 1, y: 1, p: 99999}}];
+  const r = K.rangliste(spieler, tipps, 2);
+  assert.deepEqual(r.map(z => z.name), ["Dora", "Cleo", "Anna", "Bert"]);
+  assert.deepEqual(r.map(z => z.summe), [5000, 4000, 3500, 3500]);             // Punkte über 5.000 werden gekappt
+  assert.deepEqual(r.map(z => z.platz), [1, 2, 3, 3]);
+  assert.deepEqual(r[2].runden, [3000, 500]);
+  assert.equal(K.rangliste(spieler, tipps, 1)[0].name, "Anna");
+  assert.deepEqual(K.rangliste({}, null, 3), []);
+  assert.equal(K.rang(12193, 25000).name, "Wanderer");
+  assert.equal(K.rang(12193, 25000).naechster, "Späher");
+  assert.equal(K.rang(12193, 25000).fehlt, 307);
+  assert.equal(K.rang(25000, 25000).fehlt, 0);
+  assert.deepEqual([5000, 4500, 3000, 1500, 1499].map(p => K.medaille(p, 5000)), [3, 3, 2, 1, 0]);
 });
 
 test("Link und Ergebniscode", () => {
@@ -88,8 +94,8 @@ test("Link und Ergebniscode", () => {
   assert.equal(K.linkLesen("#m=klassik"), null);                               // ohne Startwert kein Spiel
   assert.equal(K.linkLesen("#m=unsinn&s=abcd1234&z=7&g=mond").modus, "klassik");
   assert.equal(K.linkLesen("#m=unsinn&s=abcd1234&z=7&g=mond").zeit, 0);
-  assert.deepEqual(K.linkLesen("#duell=abc123def456"), {live: "abc123def456"});
-  assert.equal(K.linkLesen("#duell=<script>"), null);
+  assert.deepEqual(K.linkLesen("#lobby=abc123def456"), {live: "abc123def456"});
+  assert.equal(K.linkLesen("#lobby=<script>"), null);
   const code = K.codeErzeugen(c, [5000, 0, 1234, 4999, 87]);
   const gelesen = K.codeLesen("  " + code + " ");
   assert.deepEqual(gelesen.punkte, [5000, 0, 1234, 4999, 87]);
@@ -125,7 +131,7 @@ test("Wer wohnt hier: genau eine richtige unter vier Antworten", () => {
 
 /* Die echte Datenbank liefert Zahlenschlüssel als Liste zurück: tipps {1: …} kommt als [null, …] an
    (gemessen 20.12.2026 gegen die Datenbank des Live-Duells). Der Stand muss damit weiterrechnen. */
-test("Live-Duell: Stand mit Tipps als Liste, wie die Datenbank sie liefert", () => {
+test("Lobby: Stand mit Tipps als Liste, wie die Datenbank sie liefert", () => {
   const L = require("../site/staemmeguessr-live.js");
   let s = L.setzen(null, "/", {v: 1, host: {name: "A", seen: 1}, tipps: [null, {host: {x: 400, y: 500, p: 3000}}]});
   s = L.setzen(s, "/tipps/1/gast", {x: -1, y: -1, p: 0});
@@ -137,9 +143,9 @@ test("Live-Duell: Stand mit Tipps als Liste, wie die Datenbank sie liefert", () 
   assert.deepEqual(s.host, {name: "A", seen: 2});
   assert.equal(L.setzen(s, "/", null), null);
   L.setzeDb("https://beispiel.invalid/");
-  assert.equal(new L.Raum("abcdefghijkl").url("tipps/1/host"), "https://beispiel.invalid/duelle/abcdefghijkl/tipps/1/host.json");
+  assert.equal(new L.Raum("abcdefghijkl").url("tipps/1/host"), "https://beispiel.invalid/lobbys/abcdefghijkl/tipps/1/host.json");
   L.setzeDb("kein link");
-  assert.equal(new L.Raum("abcdefghijkl").url(), "/duelle/abcdefghijkl.json");
+  assert.equal(new L.Raum("abcdefghijkl").url(), "/lobbys/abcdefghijkl.json");
 });
 
 test("Wer wohnt hier: Stufen nach Punkten, nie unter 100.000", () => {

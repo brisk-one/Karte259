@@ -13,7 +13,7 @@
 (function (root) {
 "use strict";
 
-const MODI = ["klassik", "aufdecken", "erkunden", "staemme", "wer", "tag", "duell"];
+const MODI = ["klassik", "aufdecken", "erkunden", "staemme", "wer", "tag", "lobby"];
 const GEBIETE = ["welt", "front", "rand", "stamm"];
 const KARTEN = ["mono", "staemme"];
 const ZEITEN = [0, 20, 40, 60, 90];
@@ -28,7 +28,6 @@ function werGrenze(w, stufe) {
   const pk = w.spieler.map(s => (s && s[4]) || 0).sort((a, b) => b - a);
   return Math.max(WER_MIN, pk[Math.min(n, pk.length) - 1] || 0);
 }
-const LEBEN = 6000;
 
 /* ---------- Zufall mit Startwert ---------- */
 function hashText(s) {
@@ -174,32 +173,38 @@ function punkte(d, D, max) {
   if (!(D > 0) || d == null || !isFinite(d)) return 0;
   return Math.round((max == null ? MAX_PUNKTE : max) * Math.exp(-10 * d / D));
 }
-function rangTitel(summe, max) {
+const RAENGE = [{ab: 0, name: "Ortsfremder"}, {ab: 0.25, name: "Wanderer"}, {ab: 0.5, name: "Späher"},
+                {ab: 0.75, name: "Erfahrener Kundschafter"}, {ab: 0.9, name: "Kartograf des Königs"}];
+/* Rang zur Summe: Stufe 0 bis 4, Name, und was bis zum nächsten Rang fehlt (0 auf der höchsten Stufe). */
+function rang(summe, max) {
   const q = max > 0 ? summe / max : 0;
-  if (q >= 0.9) return "Kartograf des Königs";
-  if (q >= 0.75) return "Erfahrener Kundschafter";
-  if (q >= 0.5) return "Späher";
-  if (q >= 0.25) return "Wanderer";
-  return "Ortsfremder";
+  let i = 0;
+  RAENGE.forEach((r, k) => { if (q >= r.ab) i = k; });
+  const naechster = RAENGE[i + 1] || null;
+  return {stufe: i, name: RAENGE[i].name, naechster: naechster ? naechster.name : "", fehlt: naechster ? Math.max(1, Math.ceil(naechster.ab * max - summe)) : 0};
 }
+function rangTitel(summe, max) { return rang(summe, max).name; }
+/* Medaille einer Runde: 3 Gold, 2 Silber, 1 Bronze, 0 keine. */
+function medaille(p, max) { const q = max > 0 ? p / max : 0; return q >= 0.9 ? 3 : q >= 0.6 ? 2 : q >= 0.3 ? 1 : 0; }
 function laufzeit(felder, minJeFeld) {
   const min = Math.round(felder * minJeFeld), h = Math.floor(min / 60), m = min % 60;
   return h + ":" + String(m).padStart(2, "0");
 }
 
-/* ---------- Duell: Lebenspunkte ----------
-   Wer in einer Runde weniger Punkte holt, verliert die Differenz als Lebenspunkte. Ab Runde 5 wächst der Schaden. */
-function faktor(i) { return i < 4 ? 1 : 1 + (i - 3) * 0.5; }
-function duell(a, b, leben) {
-  const start = leben || LEBEN, verlauf = [];
-  let ha = start, hb = start;
-  const n = Math.max(a.length, b.length);
-  for (let i = 0; i < n && ha > 0 && hb > 0; i++) {
-    const pa = a[i] || 0, pb = b[i] || 0, f = faktor(i), schaden = Math.round(Math.abs(pa - pb) * f);
-    if (pa > pb) hb = Math.max(0, hb - schaden); else if (pb > pa) ha = Math.max(0, ha - schaden);
-    verlauf.push({runde: i + 1, a: pa, b: pb, faktor: f, schaden, an: pa > pb ? "b" : pb > pa ? "a" : null, ha, hb});
-  }
-  return {ha, hb, verlauf, sieger: ha === hb ? null : ha > hb ? "a" : "b"};
+/* ---------- Lobby: Rangliste ----------
+   Viele Spieler, dieselben Gebiete, gewertet wird die Summe der Punkte (Dennis 20.12.2026 03:53). spieler: {kennung: {name}},
+   tipps: je Runde {kennung: {x, y, p}}; die Datenbank liefert die Runden als Liste ab Stelle 1. Gleiche Summe, gleicher Platz. */
+const LOBBY_MAX = 20, LOBBY_RUNDEN = 5;
+function rangliste(spieler, tipps, bisRunde) {
+  const zeilen = Object.keys(spieler || {}).sort().map(k => {
+    const runden = [];
+    for (let n = 1; n <= bisRunde; n++) { const t = tipps && tipps[n] && tipps[n][k]; runden.push(t ? Math.max(0, Math.min(MAX_PUNKTE, Math.round(+t.p || 0))) : 0); }
+    return {k, name: String((spieler[k] && spieler[k].name) || "Spieler").slice(0, 20), runden, letzte: runden.length ? runden[runden.length - 1] : 0,
+            summe: runden.reduce((s, p) => s + p, 0)};
+  });
+  zeilen.sort((a, b) => b.summe - a.summe || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.k < b.k ? -1 : 1));
+  zeilen.forEach((z, i) => { z.platz = i > 0 && zeilen[i - 1].summe === z.summe ? zeilen[i - 1].platz : i + 1; });
+  return zeilen;
 }
 
 /* ---------- Tagesrunde ---------- */
@@ -242,7 +247,7 @@ function linkLesen(hash) {
     const i = t.indexOf("=");
     if (i > 0) q[t.slice(0, i)] = decodeURIComponent(t.slice(i + 1));
   });
-  if (q.duell) return /^[a-z0-9]{12}$/.test(q.duell) ? {live: q.duell} : null;
+  if (q.lobby) return /^[a-z0-9]{12}$/.test(q.lobby) ? {live: q.lobby} : null;
   if (!q.m || !q.s) return null;
   const e = einstellungen({modus: q.m, startwert: q.s, zeit: q.z, gebiet: q.g, stamm: q.a, karte: q.k, stufe: q.w});
   return e.startwert ? e : null;
@@ -284,9 +289,9 @@ function werFrage(rand, w, f, minPunkte) {
   return {ziel, optionen: mischen(rand, [ziel].concat(falsch))};
 }
 
-const api = {MODI, GEBIETE, KARTEN, ZEITEN, WER_STUFEN, WER_MIN, werGrenze, MAX_PUNKTE, AUFDECK_STUFEN, LEBEN, hashText, zufall, mischen, neuerStartwert,
+const api = {MODI, GEBIETE, KARTEN, ZEITEN, WER_STUFEN, WER_MIN, werGrenze, MAX_PUNKTE, AUFDECK_STUFEN, LOBBY_MAX, LOBBY_RUNDEN, RAENGE, rang, medaille, rangliste, hashText, zufall, mischen, neuerStartwert,
              welt, dorf, fenster, kontinent, passt, wahlOptionen, waehleFenster, runden, rundeNr, abstand, punkte,
-             rangTitel, laufzeit, faktor, duell, tagBerlin, tagesStartwert, teilenText, zahl, einstellungen, linkBauen,
+             rangTitel, laufzeit, tagBerlin, tagesStartwert, teilenText, zahl, einstellungen, linkBauen,
              linkLesen, codeErzeugen, codeLesen, ziffernVerdecken, werFrage};
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else root.StaemmeguessrCore = api;

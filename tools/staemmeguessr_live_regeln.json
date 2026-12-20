@@ -2,13 +2,13 @@
   "rules": {
     ".read": false,
     ".write": false,
-    "duelle": {
+    "lobbys": {
       "$id": {
         ".read": "$id.length === 12",
         ".write": "$id.length === 12",
-        ".validate": "newData.hasChildren(['v', 'erstellt', 'cfg', 'host'])",
+        ".validate": "newData.hasChildren(['v', 'erstellt', 'cfg', 'host', 'spieler'])",
         "v": {
-          ".validate": "newData.val() === 1"
+          ".validate": "newData.val() === 2"
         },
         "erstellt": {
           ".validate": "newData.isNumber()"
@@ -18,6 +18,9 @@
         },
         "ende": {
           ".validate": "newData.isBoolean()"
+        },
+        "host": {
+          ".validate": "newData.isString() && newData.val().length <= 10"
         },
         "cfg": {
           "z": {
@@ -36,26 +39,18 @@
             ".validate": false
           }
         },
-        "host": {
-          "name": {
-            ".validate": "newData.isString() && newData.val().length <= 20"
-          },
-          "seen": {
-            ".validate": "newData.isNumber()"
-          },
-          "$sonst": {
-            ".validate": false
-          }
-        },
-        "gast": {
-          "name": {
-            ".validate": "newData.isString() && newData.val().length <= 20"
-          },
-          "seen": {
-            ".validate": "newData.isNumber()"
-          },
-          "$sonst": {
-            ".validate": false
+        "spieler": {
+          "$kennung": {
+            ".validate": "$kennung.length <= 10 && newData.hasChildren(['name', 'seen'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 20"
+            },
+            "seen": {
+              ".validate": "newData.isNumber()"
+            },
+            "$sonst": {
+              ".validate": false
+            }
           }
         },
         "runde": {
@@ -74,8 +69,8 @@
         },
         "tipps": {
           "$n": {
-            "$rolle": {
-              ".validate": "$n.length <= 2 && ($rolle === 'host' || $rolle === 'gast')",
+            "$kennung": {
+              ".validate": "$n.length <= 2 && $kennung.length <= 10 && newData.parent().parent().parent().child('spieler').child($kennung).exists()",
               "x": {
                 ".validate": "newData.isNumber()"
               },

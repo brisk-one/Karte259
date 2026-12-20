@@ -19,13 +19,6 @@
 .kr-lade{margin:40px 0; text-align:center; color:var(--kr-titel-2); font:italic 15px var(--serif)}
 
 /* ---------- Start ---------- */
-.kr-banner{text-align:center; margin:4px auto 16px; max-width:820px}
-.kr-banner h2{margin:0; display:flex; align-items:center; justify-content:center; gap:16px; font:700 32px/1.15 var(--serif);
-  letter-spacing:.08em; font-variant:small-caps; color:var(--kr-titel); text-shadow:0 2px 0 rgba(0,0,0,.45)}
-.kr-banner h2::before,.kr-banner h2::after{content:""; flex:1 1 40px; max-width:150px; height:2px;
-  background:linear-gradient(90deg,transparent,var(--gold))}
-.kr-banner h2::after{background:linear-gradient(270deg,transparent,var(--gold))}
-.kr-banner p{margin:6px 0 0; font:italic 14.5px/1.5 var(--serif); color:var(--kr-titel-2)}
 .kr-modi{display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin-bottom:12px}
 .kr-modus{display:grid; grid-template-columns:46px minmax(0,1fr); grid-template-rows:auto auto; column-gap:11px; row-gap:1px; align-items:center;
   flex:0 1 334px; min-width:0; text-align:left; padding:11px 13px 12px; cursor:pointer; color:var(--ink); font:inherit; background:var(--panel);
@@ -63,14 +56,7 @@ button.tw.kr-gross{font-size:12.5px; padding:6px 14px; white-space:nowrap}
 .kr-kopf .name{font:700 17px/1.2 var(--serif); letter-spacing:.04em; font-variant:small-caps; white-space:nowrap}
 .kr-kopf .wert{display:inline-flex; align-items:baseline; gap:6px; white-space:nowrap; font-size:12px; color:var(--ink-2)}
 .kr-kopf .wert b{font-size:15px; color:var(--ink); font-variant-numeric:tabular-nums}
-.kr-kopf .zeit b{min-width:3.2ch; display:inline-block}
-.kr-kopf .zeit.knapp b{color:var(--bad)}
 .kr-kopf .rechts{margin-left:auto; display:flex; gap:8px; align-items:center}
-.kr-leben{display:flex; align-items:center; gap:7px; font-size:12px; white-space:nowrap; min-width:0}
-.kr-leben .wer{max-width:14ch; overflow:hidden; text-overflow:ellipsis; font-weight:700}
-.kr-leben .balken{width:110px; height:11px; background:var(--panel-2); border:1px solid var(--edge); border-radius:6px; overflow:hidden}
-.kr-leben .balken i{display:block; height:100%; background:linear-gradient(var(--siegel-1),var(--siegel-2)); transition:width .5s}
-.kr-leben .zahl{font-variant-numeric:tabular-nums; min-width:4.6ch; text-align:right}
 .kr-buehne{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; align-items:start}
 @media (max-width:860px){ .kr-buehne{grid-template-columns:minmax(0,1fr)} }
 .kr-tafel>h2 .right button.tw{min-width:28px}
@@ -105,34 +91,179 @@ button.tw.kr-gross{font-size:12.5px; padding:6px 14px; white-space:nowrap}
 .kr-antworten button.richtig{background:var(--good-bg); color:var(--good); border-color:var(--good); opacity:1}
 .kr-antworten button.falsch{background:var(--bad-bg); color:var(--bad); border-color:var(--bad); opacity:1}
 
-/* ---------- Auswertung ---------- */
-.kr-urkunde{max-width:860px; margin:0 auto}
-.kr-urkunde .body{display:grid; gap:14px; padding:16px 18px 18px}
-.kr-urkopf{display:flex; flex-wrap:wrap; align-items:center; gap:14px 22px}
-.kr-siegel{flex:none; width:112px; height:112px; border-radius:50%; display:grid; place-content:center; text-align:center; color:#fbe9d0;
-  background:radial-gradient(circle at 35% 30%,var(--siegel-1),var(--siegel-2) 72%);
-  box-shadow:inset 0 0 0 4px rgba(255,255,255,.13), inset 0 0 0 5px rgba(0,0,0,.25), 0 3px 8px rgba(0,0,0,.45)}
-.kr-siegel b{font:700 23px/1.1 var(--serif); font-variant-numeric:tabular-nums}
-.kr-siegel span{font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; opacity:.9}
-.kr-urtext{flex:1 1 260px; min-width:0}
-.kr-urtext h3{margin:0 0 3px; font:700 24px/1.2 var(--serif); letter-spacing:.03em}
-.kr-urtext p{margin:0; font-size:12.5px; line-height:1.55; color:var(--ink-2)}
-.kr-urkunde table{width:100%; border-collapse:collapse; font-size:12.5px}
-.kr-urkunde th,.kr-urkunde td{padding:5px 9px; border-bottom:1px solid var(--edge-line); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums}
-.kr-urkunde th{font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted)}
-.kr-urkunde th:first-child,.kr-urkunde td:first-child,.kr-urkunde th.l,.kr-urkunde td.l{text-align:left}
-.kr-urkunde tfoot td{font-weight:700; border-bottom:0}
-.kr-knoepfe{display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center}
+/* ---------- Auswertung und Lobby: Grundmaße, Schmuck folgt unten ---------- */
 .kr-meldung{font-size:12px; color:var(--ink-2)}
 .kr-vergleich{display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; padding-top:12px; border-top:1px solid var(--edge-line)}
 .kr-vergleich>b{flex:1 1 100%; font:700 15px/1.3 var(--serif)}
-.kr-duellbild{display:grid; gap:8px; flex:1 1 100%}
-.kr-duellbild .kr-leben .balken{flex:1; width:auto}
-.kr-duellbild .kr-leben .wer{width:11ch}
-.kr-lobby .body{display:grid; gap:12px}
+
+/* ---------- Schmuck und Bewegung (Wunsch Dennis 20.12.2026 03:53) ---------- */
+.kr-zeichen{display:inline-block; width:1.15em; height:1.15em; vertical-align:-.2em; flex:none}
+.kr-zeichen svg{display:block; width:100%; height:100%}
+.kr-zeichen.gross{width:34px; height:34px; padding:6px; border-radius:50%; color:var(--accent-ink); background:var(--btn-on); border:1px solid var(--gold);
+  box-shadow:inset 0 0 0 2px rgba(0,0,0,.18), 0 2px 5px rgba(0,0,0,.35); box-sizing:border-box}
+button.tw .kr-zeichen{margin-right:.45em}
+.kr-med{display:inline-block; width:22px; height:22px; vertical-align:-5px; flex:none}
+.kr-med svg{display:block; width:100%; height:100%; filter:drop-shadow(0 1px 1px rgba(0,0,0,.4))}
+.kr-med.neu{animation:kr-plopp .5s .75s both}
+.kr-med.ja{color:var(--good)} .kr-med.nein{color:var(--bad)}
+.kr-schild{display:inline-block; width:24px; height:26px; flex:none; vertical-align:middle}
+.kr-schild.gross{width:44px; height:48px}
+.kr-schild svg{display:block; width:100%; height:100%; filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
+.kr-wartet::after{content:" …"; display:inline-block; width:1.6em; text-align:left; animation:kr-punkte 1.4s steps(4,end) infinite; overflow:hidden; vertical-align:bottom; white-space:nowrap}
+@keyframes kr-punkte{0%{width:0} 100%{width:1.6em}}
+@keyframes kr-plopp{0%{transform:scale(0) rotate(-40deg); opacity:0} 70%{transform:scale(1.35) rotate(8deg); opacity:1} 100%{transform:none; opacity:1}}
+@keyframes kr-hoch{from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:none}}
+
+/* Banner auf dem Start: Schriftrolle mit Windrose und Dorf */
+.kr-banner{position:relative; display:grid; grid-template-columns:96px minmax(0,1fr) 96px; align-items:center; gap:6px; max-width:860px; margin:4px auto 18px; padding:14px 26px 15px;
+  text-align:center; color:#3a2508; background:radial-gradient(120% 140% at 50% 0%,#f6e9c6,#e6cf98 62%,#d3b676);
+  border:1px solid #7d510f; border-radius:5px; box-shadow:inset 0 0 0 3px rgba(255,255,255,.28), inset 0 0 26px rgba(125,81,15,.3), 0 5px 14px rgba(0,0,0,.45)}
+.kr-banner::before,.kr-banner::after{content:""; position:absolute; top:-5px; bottom:-5px; width:15px; border-radius:8px;
+  background:linear-gradient(90deg,#6b3a06,#c99a4a 45%,#8a5a12); box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.kr-banner::before{left:-8px} .kr-banner::after{right:-8px}
+.kr-banner h2{margin:0; display:block; font:700 34px/1.1 var(--serif); letter-spacing:.07em; font-variant:small-caps; color:#3a2508; text-shadow:0 1px 0 rgba(255,255,255,.5)}
+.kr-banner h2::before,.kr-banner h2::after{content:none}
+.kr-banner p{margin:5px 0 0; font:italic 14.5px/1.5 var(--serif); color:#5b3f14}
+.kr-banner .zier{display:block; width:190px; max-width:70%; height:12px; margin:6px auto 0; color:#8a5a12}
+.kr-banner svg.bild{width:88px; height:88px; color:#5b3f14}
+.kr-banner .nadel{transform-origin:50% 50%; transform-box:fill-box; animation:kr-nadel 5s ease-in-out infinite}
+@keyframes kr-nadel{0%,100%{transform:rotate(-9deg)} 50%{transform:rotate(11deg)}}
+@media (max-width:620px){ .kr-banner{grid-template-columns:minmax(0,1fr)} .kr-banner svg.bild{display:none} }
+.kr-modus{transition:transform .15s, box-shadow .15s}
+.kr-modus:hover{transform:translateY(-2px); box-shadow:var(--shine), 0 6px 12px rgba(0,0,0,.36)}
+
+/* Kopfzeile: Rundenpunkte und Uhr */
+.kr-pips{display:inline-flex; gap:5px; align-items:center}
+.kr-pips i{width:11px; height:11px; border-radius:50%; background:var(--panel-2); border:1px solid var(--edge); box-sizing:border-box}
+.kr-pips i.jetzt{border-color:var(--gold); box-shadow:0 0 0 2px var(--gold); animation:kr-puls 1.4s ease-in-out infinite}
+.kr-pips i.m3{background:#e0b021} .kr-pips i.m2{background:#b9bec6} .kr-pips i.m1{background:#b87333} .kr-pips i.m0{background:#8e1f12}
+@keyframes kr-puls{0%,100%{opacity:1} 50%{opacity:.45}}
+.kr-uhr{position:relative; display:inline-grid; place-items:center; width:42px; height:42px; flex:none}
+.kr-uhr svg{position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg)}
+.kr-uhr .bahn{fill:var(--panel-2); stroke:var(--edge); stroke-width:3.5}
+.kr-uhr .ring{fill:none; stroke:var(--gold); stroke-width:3.5; stroke-linecap:round; stroke-dasharray:100; stroke-dashoffset:0}
+.kr-uhr b{position:relative; font:700 14px/1 var(--serif); font-variant-numeric:tabular-nums; color:var(--ink)}
+.kr-uhr.knapp .ring{stroke:var(--siegel-1)}
+.kr-uhr.knapp{animation:kr-pochen .5s ease-in-out infinite alternate}
+.kr-uhr.knapp b{color:var(--bad)}
+@keyframes kr-pochen{from{transform:scale(1)} to{transform:scale(1.14)}}
+/* Die Lunte: brennt von rechts nach links ab, links wartet das Pulverfass */
+.kr-lunte{display:flex; align-items:center; gap:0; height:22px; margin:-2px 2px 8px}
+.kr-lunte[hidden]{display:none}
+.kr-lunte svg.fass{width:22px; height:22px; flex:none; margin-right:-2px; position:relative; z-index:1}
+.kr-lunte .seil{position:relative; flex:1; height:6px; border-radius:3px; background:repeating-linear-gradient(90deg,rgba(0,0,0,.4) 0 3px,transparent 3px 7px)}
+.kr-lunte #lunte-rest{position:absolute; left:0; top:0; height:100%; width:100%; border-radius:3px;
+  background:repeating-linear-gradient(115deg,#d8b872 0 4px,#a57a34 4px 8px); box-shadow:0 1px 2px rgba(0,0,0,.5)}
+.kr-lunte #lunte-rest::after{content:""; position:absolute; right:-7px; top:50%; width:14px; height:14px; margin-top:-7px; border-radius:50%;
+  background:radial-gradient(circle,#fffbe0 0 22%,#ffd24a 40%,#ff7a1a 62%,rgba(255,90,20,0) 72%);
+  box-shadow:0 0 8px 2px rgba(255,160,40,.8), 5px -5px 0 -5px #ffd24a, -3px -7px 0 -5.5px #ff9a3a, 6px 4px 0 -5.5px #ffb347; animation:kr-funke .18s linear infinite alternate}
+.kr-lunte.knapp #lunte-rest::after{width:18px; height:18px; margin-top:-9px; right:-9px}
+@keyframes kr-funke{from{transform:scale(.85) rotate(0); filter:brightness(1)} to{transform:scale(1.2) rotate(40deg); filter:brightness(1.3)}}
+.kr-buehne.knapp .kr-rahmen{animation:kr-eile 1s ease-in-out infinite}
+@keyframes kr-eile{0%,100%{box-shadow:0 0 0 1px var(--holz-3), inset 0 0 0 1px rgba(0,0,0,.55), 0 4px 12px rgba(0,0,0,.4)}
+  50%{box-shadow:0 0 0 1px var(--holz-3), inset 0 0 0 1px rgba(0,0,0,.55), 0 0 0 3px rgba(200,64,44,.9), 0 0 18px 4px rgba(200,64,44,.6)}}
+/* Rundenansage über dem Ausschnitt */
+.kr-blende{position:absolute; left:50%; top:50%; z-index:4; pointer-events:none; padding:10px 30px; white-space:nowrap; opacity:0; transform:translate(-50%,-50%);
+  font:700 30px/1.2 var(--serif); letter-spacing:.08em; font-variant:small-caps; color:#3a2508;
+  background:radial-gradient(120% 160% at 50% 0%,#f6e9c6,#e0c68c); border:1px solid #7d510f; border-radius:4px; box-shadow:inset 0 0 0 2px rgba(255,255,255,.3), 0 6px 18px rgba(0,0,0,.55)}
+.kr-blende.an{animation:kr-ansage 1.25s ease-out both}
+@keyframes kr-ansage{0%{opacity:0; transform:translate(-50%,-50%) scale(.6)} 18%{opacity:1; transform:translate(-50%,-50%) scale(1.06)} 28%{transform:translate(-50%,-50%) scale(1)}
+  72%{opacity:1; transform:translate(-50%,-50%) scale(1)} 100%{opacity:0; transform:translate(-50%,-60%) scale(1)}}
+.kr-ergebnis b .kr-med{margin-left:8px}
+.kr-antworten button.richtig{animation:kr-plopp .4s both}
+.kr-antworten button.falsch{animation:kr-wackeln .4s both}
+@keyframes kr-wackeln{0%,100%{transform:none} 20%{transform:translateX(-6px)} 40%{transform:translateX(6px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(4px)}}
+
+/* ---------- Auswertung: Urkunde ---------- */
+.kr-urkunde{position:relative; max-width:920px; margin:0 auto; overflow:hidden}
+.kr-urkunde .body{position:relative; display:grid; gap:16px; padding:20px 24px 22px;
+  background:radial-gradient(90% 60% at 50% 0%,rgba(255,255,255,.28),transparent 70%), radial-gradient(60% 50% at 100% 100%,rgba(125,81,15,.14),transparent 70%), radial-gradient(50% 40% at 0% 100%,rgba(125,81,15,.12),transparent 70%)}
+.kr-urkunde .body::before{content:""; position:absolute; inset:8px; pointer-events:none; border:1px solid var(--gold); border-radius:3px; opacity:.55;
+  box-shadow:inset 0 0 0 3px transparent, inset 0 0 0 4px rgba(201,162,39,.35)}
+.kr-urkopf{position:relative; display:flex; flex-wrap:wrap; align-items:center; gap:16px 26px; padding:4px 6px 26px}
+.kr-siegel{position:relative; flex:none; width:128px; height:128px; border-radius:50%; display:grid; place-content:center; text-align:center; color:#fbe9d0; transform:rotate(-6deg);
+  background:radial-gradient(circle at 35% 30%,var(--siegel-1),var(--siegel-2) 72%);
+  box-shadow:inset 0 0 0 5px rgba(255,255,255,.13), inset 0 0 0 6px rgba(0,0,0,.25), inset 0 0 0 11px rgba(0,0,0,.08), 0 4px 10px rgba(0,0,0,.5); animation:kr-stempel .7s cubic-bezier(.2,1.4,.4,1) both}
+.kr-siegel::before,.kr-siegel::after{content:""; position:absolute; top:78%; width:26px; height:58px; z-index:-1; background:linear-gradient(var(--siegel-2),var(--siegel-1));
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%); box-shadow:0 2px 4px rgba(0,0,0,.4)}
+.kr-siegel::before{left:26px; transform:rotate(14deg)} .kr-siegel::after{right:26px; transform:rotate(-14deg)}
+.kr-siegel b{font:700 27px/1.1 var(--serif); font-variant-numeric:tabular-nums; text-shadow:0 1px 0 rgba(0,0,0,.35)}
+.kr-siegel span{font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; opacity:.9}
+@keyframes kr-stempel{0%{opacity:0; transform:scale(2.6) rotate(-24deg)} 60%{opacity:1; transform:scale(.94) rotate(-6deg)} 100%{opacity:1; transform:scale(1) rotate(-6deg)}}
+.kr-urtext{flex:1 1 300px; min-width:0; display:grid; gap:7px; padding-bottom:18px}
+.kr-rangzeile{display:flex; align-items:center; gap:12px; min-width:0}
+.kr-rangzeile h3{margin:0; font:700 27px/1.15 var(--serif); letter-spacing:.03em; min-width:0}
+.kr-urtext p{margin:0; font-size:12.5px; line-height:1.55; color:var(--ink-2)}
+.kr-leiter{display:flex; align-items:center; gap:0; margin-top:3px}
+.kr-leiter .sprosse{position:relative; display:grid; place-items:center; width:32px; height:32px; margin-right:26px; border-radius:50%; color:var(--muted); background:var(--panel-2); border:1px solid var(--edge); flex:none}
+.kr-leiter .sprosse:last-child{margin-right:0}
+.kr-leiter .sprosse:not(:last-child)::after{content:""; position:absolute; left:100%; top:50%; width:26px; height:3px; margin-top:-1.5px; background:var(--edge)}
+.kr-leiter .sprosse .kr-zeichen{width:17px; height:17px}
+.kr-leiter .sprosse.war{color:var(--accent-ink); background:var(--btn-on); border-color:var(--gold)}
+.kr-leiter .sprosse.war::after{background:var(--gold)}
+.kr-leiter .sprosse.ist{color:var(--accent-ink); background:var(--btn-on); border-color:var(--gold); box-shadow:0 0 0 3px var(--gold), 0 2px 6px rgba(0,0,0,.4); transform:scale(1.12)}
+.kr-urtext p.kr-fehlt{font-style:italic}
+.kr-rundenblock{position:relative; display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px 22px; align-items:start}
+@media (max-width:820px){ .kr-rundenblock{grid-template-columns:minmax(0,1fr)} .kr-mini{justify-self:center} }
+.kr-runden{display:grid; gap:7px; min-width:0}
+.kr-rz,.kr-rang{display:grid; align-items:center; gap:10px; padding:7px 12px; min-width:0; background:var(--panel-2); border:1px solid var(--edge-line); border-radius:var(--radius);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25); animation:kr-hoch .45s both; font-size:12.5px; white-space:nowrap}
+.kr-rz{grid-template-columns:28px minmax(96px,1.1fr) minmax(74px,.8fr) minmax(60px,1.4fr) 22px 52px}
+.kr-rz .nr,.kr-rang .platz{display:grid; place-items:center; width:26px; height:26px; border-radius:50%; font:700 13px/1 var(--serif); color:var(--accent-ink); background:var(--btn-on); border:1px solid var(--gold)}
+.kr-rz .ort{font-weight:700; overflow:hidden; text-overflow:ellipsis}
+.kr-rz .dist,.kr-rang .dist{color:var(--ink-2); overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums}
+.kr-rz .pkt,.kr-rang .summe{text-align:right; font:700 15px/1.2 var(--serif); font-variant-numeric:tabular-nums}
+.balken{display:block; height:11px; min-width:0; background:rgba(0,0,0,.16); border:1px solid var(--edge); border-radius:6px; overflow:hidden}
+.balken i{display:block; height:100%; width:0; border-radius:5px; background:linear-gradient(90deg,#8e1f12,#c8402c 30%,#e0b021 75%,#f3d768); transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.balken i.gut{background:var(--good)} .balken i.schlecht{background:var(--bad)}
+.kr-mini{margin:0; display:grid; gap:6px; justify-items:center}
+.kr-mini canvas{display:block; width:300px; height:300px; max-width:100%; border:5px solid; border-color:var(--holz-1) var(--holz-2) var(--holz-3) var(--holz-1); border-radius:4px; box-shadow:0 3px 10px rgba(0,0,0,.4)}
+.kr-mini figcaption{font-size:11.5px; color:var(--ink-2); text-align:center}
+.kr-knoepfe{position:relative; display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center}
+.kr-vergleich{position:relative}
+.kr-vergleich>b{display:flex; align-items:center; gap:8px}
+.kr-vergleichbild{display:grid; gap:7px; flex:1 1 100%}
+.kr-vz{display:grid; grid-template-columns:24px 12ch minmax(0,1fr) 7ch; gap:10px; align-items:center; font-size:12.5px; white-space:nowrap}
+.kr-vz b{text-align:right; font:700 15px/1.2 var(--serif); font-variant-numeric:tabular-nums}
+.kr-vz .wer{font-weight:700; overflow:hidden; text-overflow:ellipsis}
+
+/* ---------- Lobby ---------- */
+.kr-lobby{max-width:920px; margin:0 auto}
+.kr-lobby .body{display:grid; gap:14px; padding:16px 18px 18px}
 .kr-lobby .zeile{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center}
-.kr-lobby .spieler{display:flex; flex-wrap:wrap; gap:8px 22px; font-size:13px}
-.kr-lobby .spieler b{font-family:var(--serif); font-size:15px}
+.kr-lobbykopf{display:flex; align-items:center; gap:14px; min-width:0}
+.kr-lobbykopf .kr-zeichen.gross{width:48px; height:48px; padding:9px}
+.kr-lobbykopf b{display:block; font:700 21px/1.2 var(--serif); letter-spacing:.03em}
+.kr-schilde{display:grid; grid-template-columns:repeat(auto-fill,minmax(178px,1fr)); gap:8px; align-items:center}
+.kr-mitspieler{display:flex; align-items:center; gap:9px; min-width:0; padding:7px 11px; background:var(--panel-2); border:1px solid var(--edge-line); border-radius:var(--radius); animation:kr-hoch .35s both; white-space:nowrap}
+.kr-mitspieler b{font:700 14.5px/1.2 var(--serif); overflow:hidden; text-overflow:ellipsis; min-width:0}
+.kr-mitspieler.ich{border-color:var(--gold); box-shadow:inset 0 0 0 1px var(--gold)}
+.kr-mitspieler .krone{margin-left:auto; color:#b8860b; width:18px; height:18px}
+.kr-anzahl{grid-column:1 / -1; font-size:12px; color:var(--ink-2)}
+.kr-rangtafel{margin-top:12px}
+.kr-rangbody{display:grid; gap:6px; padding:12px 14px 14px}
+.kr-rang{grid-template-columns:28px 24px minmax(90px,1.2fr) minmax(74px,.8fr) 60px minmax(60px,1.6fr) 62px}
+.kr-endliste .kr-rang{grid-template-columns:28px 24px minmax(90px,1fr) minmax(150px,1.5fr) minmax(60px,1.2fr) 62px}
+.kr-rang .wer{font:700 14px/1.2 var(--serif); overflow:hidden; text-overflow:ellipsis}
+.kr-rang .plus{text-align:right; color:var(--good); font-weight:700; font-variant-numeric:tabular-nums}
+.kr-rang.ich{border-color:var(--gold); box-shadow:inset 0 0 0 1px var(--gold)}
+.kr-rang .platz.p1{background:#e0b021; color:#3a2508} .kr-rang .platz.p2{background:#b9bec6; color:#2b2b2b} .kr-rang .platz.p3{background:#b87333; color:#fff}
+.kr-rang .platz.p4{background:var(--panel-2); color:var(--ink); border-color:var(--edge)}
+.kr-treppchen{position:relative; display:grid; grid-template-columns:repeat(3,minmax(0,150px)); justify-content:center; align-items:end; gap:8px; margin-top:4px}
+.kr-treppchen .stufe{display:grid; gap:6px; min-width:0; animation:kr-hoch .6s both}
+.kr-treppchen .s1{animation-delay:.9s} .kr-treppchen .s2{animation-delay:.5s} .kr-treppchen .s3{animation-delay:.2s}
+.kr-treppchen .wer{display:grid; justify-items:center; gap:3px; min-width:0; text-align:center; white-space:nowrap}
+.kr-treppchen .wer b{max-width:100%; font:700 15px/1.2 var(--serif); overflow:hidden; text-overflow:ellipsis}
+.kr-treppchen .wer span:last-child{font-size:12px; color:var(--ink-2); font-variant-numeric:tabular-nums}
+.kr-treppchen .sockel{display:grid; place-items:center; align-content:center; gap:2px; border:1px solid var(--edge); border-bottom:0; border-radius:4px 4px 0 0; color:#3a2508; font:700 22px/1 var(--serif);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.4), inset 0 -14px 18px rgba(0,0,0,.12)}
+.kr-treppchen .s1 .sockel{height:104px; background:linear-gradient(#f3d768,#d1a21a)} .kr-treppchen .s2 .sockel{height:74px; background:linear-gradient(#e3e6ea,#a9aeb6)}
+.kr-treppchen .s3 .sockel{height:52px; background:linear-gradient(#d9a273,#a5652c)}
+.kr-treppchen .sockel .kr-zeichen{width:26px; height:26px}
+.kr-regen{position:absolute; inset:0; pointer-events:none; overflow:hidden}
+.kr-regen i{position:absolute; top:-14px; width:7px; height:12px; border-radius:1px; opacity:.9; animation:kr-fallen 3.2s linear 2 both}
+@keyframes kr-fallen{0%{transform:translateY(0) rotate(0)} 100%{transform:translateY(760px) rotate(540deg); opacity:0}}
+@media (prefers-reduced-motion:reduce){ .kr *{animation:none !important; transition:none !important} .balken i{transition:none} }
 </style>
 </head>
 <body>
@@ -142,7 +273,24 @@ button.tw.kr-gross{font-size:12.5px; padding:6px 14px; white-space:nowrap}
   <p class="kr-lade" id="lade">Die Karte wird entrollt …</p>
 
   <section id="start" hidden>
-    <div class="kr-banner"><h2>Stämmeguessr</h2><p>Ein Stück der Welt, keine Koordinaten. Erkennst du, wo es liegt?</p></div>
+    <div class="kr-banner">
+      <svg class="bild" viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="44" cy="44" r="34"/><circle cx="44" cy="44" r="27" stroke-width="1" stroke-dasharray="2 5"/>
+        <path d="M44 6v8M44 74v8M6 44h8M74 44h8" stroke-width="2.4"/><path d="M17 17l5 5M66 66l5 5M71 17l-5 5M22 66l-5 5" stroke-width="1.4"/>
+        <g class="nadel"><path d="M44 16l7 28-7 28-7-28z" fill="#f3e6c4"/><path d="M44 16l7 28H37z" fill="#b3261e"/><circle cx="44" cy="44" r="3" fill="currentColor"/></g>
+      </svg>
+      <div>
+        <h2>Stämmeguessr</h2>
+        <svg class="zier" viewBox="0 0 190 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h70M116 6h70"/><path d="M95 1l6 5-6 5-6-5z" fill="currentColor"/><circle cx="80" cy="6" r="1.6" fill="currentColor"/><circle cx="110" cy="6" r="1.6" fill="currentColor"/></svg>
+        <p>Ein Stück der Welt, keine Koordinaten. Erkennst du, wo es liegt?</p>
+      </div>
+      <svg class="bild" viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M44 12l28 9v8H16v-8z" fill="#b9b3a2" opacity=".0"/>
+        <path d="M44 10l30 16v34L44 78 14 60V26z" fill="#c8ab72"/><path d="M44 10l30 16v34L44 78 14 60V26z" stroke="#7d5a2a" stroke-width="5"/><path d="M44 10l30 16v34L44 78 14 60V26z" stroke-width="1.4"/>
+        <g fill="#f3e6c4" stroke-width="1.6"><rect x="12" y="23" width="6" height="6"/><rect x="70" y="23" width="6" height="6"/><rect x="12" y="57" width="6" height="6"/><rect x="70" y="57" width="6" height="6"/><rect x="41" y="7" width="6" height="6"/><rect x="41" y="75" width="6" height="6"/></g>
+        <g stroke-width="1.5"><rect x="27" y="29" width="11" height="8" fill="#9c6b3c"/><rect x="50" y="29" width="11" height="8" fill="#9c6b3c"/><rect x="25" y="50" width="11" height="8" fill="#9c6b3c"/><rect x="52" y="50" width="11" height="8" fill="#9c6b3c"/><rect x="37" y="38" width="14" height="11" fill="#f3e6c4"/><rect x="41" y="41" width="6" height="5" fill="#b3261e"/></g>
+      </svg>
+    </div>
     <section class="panel kr-box" id="einladung" hidden><h2>Herausforderung</h2><div class="body" id="einladung-body"></div></section>
     <div class="kr-modi" id="modi" role="radiogroup" aria-label="Modus"></div>
     <section class="panel kr-einst" id="einst"><h2>Einstellungen</h2><div class="body">
@@ -159,10 +307,14 @@ button.tw.kr-gross{font-size:12.5px; padding:6px 14px; white-space:nowrap}
 
   <section id="spiel" hidden>
     <div class="kr-kopf" id="kopf"></div>
+    <div class="kr-lunte" id="lunte" hidden>
+      <svg class="fass" viewBox="0 0 22 22" aria-hidden="true"><path d="M5 4h12c1.6 3 2 5 2 7s-.4 4-2 7H5c-1.6-3-2-5-2-7s.4-4 2-7z" fill="#7a4a1e" stroke="#2b1d06" stroke-width="1.3"/><path d="M4 8h14M4 14h14" stroke="#2b1d06" stroke-width="1.6"/><path d="M11 4v14" stroke="#2b1d06" stroke-width=".8" opacity=".6"/></svg>
+      <div class="seil"><i id="lunte-rest"></i></div>
+    </div>
     <div class="kr-buehne" id="buehne">
       <section class="panel kr-tafel" id="tafel-aus">
         <h2><span id="aus-titel">Wo liegt dieses Gebiet?</span></h2>
-        <div class="kr-rahmen" id="rahmen-aus"><canvas id="cv-aus"></canvas><div class="kr-tip" id="tip" hidden></div><div class="kr-koord" id="koord" hidden></div></div>
+        <div class="kr-rahmen" id="rahmen-aus"><canvas id="cv-aus"></canvas><div class="kr-blende" id="blende"></div><div class="kr-tip" id="tip" hidden></div><div class="kr-koord" id="koord" hidden></div></div>
         <div class="kr-legende" id="legende"></div>
         <div class="kr-aktion" id="aktion-aus"></div>
       </section>
@@ -173,6 +325,7 @@ button.tw.kr-gross{font-size:12.5px; padding:6px 14px; white-space:nowrap}
         <div class="kr-aktion" id="aktion-welt"></div>
       </section>
     </div>
+    <section class="panel kr-rangtafel" id="rangliste" hidden></section>
   </section>
 
   <section id="ende" hidden></section>
