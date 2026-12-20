@@ -9,12 +9,12 @@
  },
  "counts": {
   "allies": 313,
-  "conquers_total": 91183,
-  "players": 2329,
-  "villages": 51991
+  "conquers_total": 91187,
+  "players": 2330,
+  "villages": 51993
  },
- "data_last_modified": "Sun, 20 Dec 2026 05:04:42 GMT",
- "duration_s": 162.1,
+ "data_last_modified": "Sun, 20 Dec 2026 06:23:26 GMT",
+ "duration_s": 138.1,
  "errors": [],
  "history_since_utc": "2026-09-11T18:49:35+00:00",
  "inaday": {
@@ -45,7 +45,7 @@
   "fehler": null,
   "neu": 25,
   "noetig": 574,
-  "vorhanden": 75
+  "vorhanden": 100
  },
  "last_deep_scrape_utc": "2026-12-19T23:56:06+00:00",
  "last_full_scrape_utc": "2026-12-19T23:56:06+00:00",
@@ -54,8 +54,8 @@
   "world": 8
  },
  "result": "neu",
- "run_local": "2026-12-20T06:55:41+01:00",
- "run_utc": "2026-12-20T05:55:41+00:00",
+ "run_local": "2026-12-20T07:55:42+01:00",
+ "run_utc": "2026-12-20T06:55:42+00:00",
  "tribe_ids": [
   456
  ],
@@ -64,62 +64,62 @@
   "changed": true,
   "counts": {
    "allies": 313,
-   "conquers_total": 91183,
-   "players": 2329,
-   "villages": 51991
+   "conquers_total": 91187,
+   "players": 2330,
+   "villages": 51993
   },
-  "dorfverluste": 85,
+  "dorfverluste": 16,
   "downloads": [
    {
-    "bytes": 41763,
+    "bytes": 41859,
     "file": "player",
-    "last_modified": "Sun, 20 Dec 2026 05:04:42 GMT",
+    "last_modified": "Sun, 20 Dec 2026 06:23:26 GMT",
     "status": 200
    },
    {
-    "bytes": 7220,
+    "bytes": 7224,
     "file": "ally",
-    "last_modified": "Sun, 20 Dec 2026 05:23:27 GMT",
+    "last_modified": "Sun, 20 Dec 2026 06:47:59 GMT",
     "status": 200
    },
    {
-    "bytes": 705340,
+    "bytes": 705350,
     "file": "village",
-    "last_modified": "Sun, 20 Dec 2026 05:47:58 GMT",
+    "last_modified": "Sun, 20 Dec 2026 06:04:42 GMT",
     "status": 200
    },
    {
-    "bytes": 14577,
+    "bytes": 14582,
     "file": "kill_att",
-    "last_modified": "Sun, 20 Dec 2026 05:04:43 GMT",
+    "last_modified": "Sun, 20 Dec 2026 06:47:59 GMT",
     "status": 200
    },
    {
-    "bytes": 19302,
+    "bytes": 19316,
     "file": "kill_def",
-    "last_modified": "Sun, 20 Dec 2026 05:23:27 GMT",
+    "last_modified": "Sun, 20 Dec 2026 06:04:43 GMT",
     "status": 200
    },
    {
     "bytes": 9469,
     "file": "kill_sup",
-    "last_modified": "Sun, 20 Dec 2026 05:47:59 GMT",
+    "last_modified": "Sun, 20 Dec 2026 06:23:27 GMT",
     "status": 200
    },
    {
-    "bytes": 19844,
+    "bytes": 19853,
     "file": "kill_all",
-    "last_modified": "Sun, 20 Dec 2026 05:23:27 GMT",
+    "last_modified": "Sun, 20 Dec 2026 06:47:59 GMT",
     "status": 200
    },
    {
-    "bytes": 915607,
+    "bytes": 915648,
     "file": "conquer",
-    "last_modified": "Sun, 20 Dec 2026 05:47:58 GMT",
+    "last_modified": "Sun, 20 Dec 2026 06:04:42 GMT",
     "status": 200
    }
   ],
-  "new_conquers": 18,
+  "new_conquers": 4,
   "note": null
  }
 }
