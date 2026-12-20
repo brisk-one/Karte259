@@ -738,7 +738,7 @@ function ende() {
     : tabelle(["Runde", "Gebiet", "Daneben", "Punkte"], S.erg.map((x, i) => [String(i + 1), ort(x.f), x.d == null ? "kein Tipp" : K.zahl(Math.round(x.d)) + " Felder", K.zahl(x.p)]),
               ["", "Summe", "", K.zahl(summe)]));
   const kn = el("div", "kr-knoepfe"), meld = el("span", "kr-meldung");
-  const titel = "Staemmeguessr Welt 259 · " + MODI[G.modus].name + (S.tag ? " vom " + datumDe(S.tag) : "");
+  const titel = "Stämmeguessr Welt 259 · " + MODI[G.modus].name + (S.tag ? " vom " + datumDe(S.tag) : "");
   const text = wer ? titel + "\n" + S.erg.map(x => x.p ? "🟩" : "🟥").join("") + " " + summe + " von " + n + " richtig" : K.teilenText(titel, pl, K.MAX_PUNKTE);
   kn.append(knopf(S.tag ? "Zum Start" : "Noch eine Runde", "kr-haupt", () => { if (S.tag) zumStart(); else { S.modus = G.modus; spielBeginnen(); } }),
             knopf("Ergebnis kopieren", "kr-gross", () => kopieren(text, meld)));
@@ -924,7 +924,7 @@ function liveEnde() {
 }
 
 /* ---------- Start der Seite ---------- */
-buildAppbar("staemmeguessr", "Staemmeguessr");
+buildAppbar("staemmeguessr", "Stämmeguessr");
 AUS.cv = $("cv-aus"); AUS.g = AUS.cv.getContext("2d");
 WELT.cv = $("cv-welt"); WELT.g = WELT.cv.getContext("2d");
 Promise.all([loadData("villages"), loadData("players"), loadData("allies"), loadData("units").catch(() => null),
