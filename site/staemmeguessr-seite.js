@@ -26,6 +26,8 @@ const BILD = {
 const ZEITNAME = {0: "Ohne", 20: "20 s", 40: "40 s", 60: "60 s", 90: "90 s"};
 const GEBIETNAME = {welt: "Ganze Welt", front: "Fronten", rand: "Weltrand", stamm: "Ein Stamm"};
 const KARTENNAME = {mono: "Nur Dörfer", staemme: "Stammesfarben"};
+/* Darstellung der Dörfer im Ausschnitt (Wunsch Dennis 20.12.2026 03:11): reine Ansichtssache, deshalb nicht im Link und nicht im Duell-Raum. */
+const DORFNAME = {bild: "Dorfbilder", kachel: "Kacheln"};
 const SPIELERFARBEN = ["#f6f1df", "#1f3f99", "#f0c02a", "#b3261e", "#6a1b9a", "#1b1b1b", "#ef7d1a", "#19a39c",
                        "#e06aa8", "#7a4a1e", "#8fd3ff", "#b9b9b9"];
 const STAMMFARBEN = ["#c62828", "#1e4fa8", "#e6a100", "#d81b7a", "#111111", "#6a1b9a", "#00838f", "#e65100", "#5d4037", "#455a64"];
@@ -44,7 +46,7 @@ const PAL = () => PALETTEN[document.documentElement.dataset.theme] || PALETTEN.c
 const MAX_ZOOM = 3.2, UMSEHEN = 15;
 
 let W = null, MB = null, AG_MIN = 35, G = null, EBENEN = {};
-const S = {modus: "klassik", zeit: 0, gebiet: "welt", stamm: 0, karte: "mono", phase: "start", fenster: [], erg: [], r: 0,
+const S = {modus: "klassik", zeit: 0, gebiet: "welt", stamm: 0, karte: "mono", dorf: "bild", phase: "start", fenster: [], erg: [], r: 0,
            stufe: 0, sicht: null, pin: null, gegnerPin: null, hover: -1, farben: new Map(), wer: null, antwort: null,
            timer: null, ende: 0, rest: null, einladung: null, tag: null};
 const AUS = {cv: null, g: null, px: 0, css: 0, dpr: 1};
@@ -117,12 +119,14 @@ function startBauen() {
   sel.addEventListener("change", () => { S.stamm = +sel.value; startAktualisieren(); });
   $("f-gebiet").appendChild(sel);
   seg("f-karte", K.KARTEN.map(k => [k, KARTENNAME[k]]), () => S.karte, v => { S.karte = v; });
+  seg("f-dorf", Object.keys(DORFNAME).map(k => [k, DORFNAME[k]]), () => S.dorf, v => { S.dorf = v; });
 }
 function startAktualisieren() {
-  merken("k259-staemmeguessr-einst", {modus: S.modus, zeit: S.zeit, gebiet: S.gebiet, stamm: S.stamm, karte: S.karte});
+  merken("k259-staemmeguessr-einst", {modus: S.modus, zeit: S.zeit, gebiet: S.gebiet, stamm: S.stamm, karte: S.karte, dorf: S.dorf});
   document.querySelectorAll(".kr-modus").forEach(b => b.setAttribute("aria-checked", String(b.dataset.modus === S.modus)));
   const fest = S.modus === "tag", e = effektiv();
   SEGS.forEach(([box, holen]) => box.querySelectorAll("button").forEach(b => {
+    if (box.id === "f-dorf") { b.setAttribute("aria-pressed", String(S.dorf === b.dataset.wert)); b.disabled = false; return; }
     const wert = box.id === "f-zeit" ? e.zeit : box.id === "f-gebiet" ? e.gebiet : e.karte;
     b.setAttribute("aria-pressed", String(String(wert) === b.dataset.wert));
     b.disabled = fest || (box.id === "f-karte" && S.modus === "wer") || (box.id === "f-zeit" && S.modus === "duell" && b.dataset.wert === "0");
@@ -454,6 +458,16 @@ function dorfZeichnen(g, sx, sy, c, farbe, d, pal, stark) {
   orte.forEach(o => haus(g, mx + o[0] * c, my + o[1] * c + s * 0.3, s, farbe, pal, lw));
   if (d.bonus) stern(g, sx + c * 0.84, sy + c * 0.17, c * 0.12, pal, lw);
 }
+/* Schlichte Kachel in der Farbe des Besitzers, Bonusdorf mit Punkt in der Ecke. */
+function kachelZeichnen(g, sx, sy, c, farbe, d, pal, stark) {
+  const r = c * 0.13, a = c - 2 * r, lw = Math.max(1, c * 0.03);
+  const form = (x, y, w, rad) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, w, rad); else g.rect(x, y, w, w); };
+  g.fillStyle = "rgba(0,0,0,.22)"; form(sx + r + c * 0.03, sy + r + c * 0.05, a, c * 0.09); g.fill();
+  g.fillStyle = farbe; form(sx + r, sy + r, a, c * 0.09); g.fill();
+  g.lineWidth = lw; g.strokeStyle = pal.umriss; g.stroke();
+  if (stark) { g.lineWidth = Math.max(2, c * 0.06); g.strokeStyle = pal.hell; form(sx + r - c * 0.05, sy + r - c * 0.05, a + c * 0.1, c * 0.12); g.stroke(); }
+  if (d.bonus) { g.beginPath(); g.arc(sx + c - r, sy + r, c * 0.09, 0, Math.PI * 2); g.fillStyle = pal.gold; g.fill(); g.lineWidth = lw; g.strokeStyle = pal.umriss; g.stroke(); }
+}
 function dorfFarbe(d, art) {
   if (d.p < 0) return PAL().barbar;
   if (art === "neutral") return PAL().neutral;
@@ -488,7 +502,7 @@ function ausZeichnen() {
   g.stroke();
   K.fenster(W, fx0, fy0, v.gr + 1).forEach(i => {
     const d = K.dorf(W, i);
-    dorfZeichnen(g, (d.x - v.x0) * c, (d.y - v.y0) * c, c, dorfFarbe(d, art), d, pal, i === S.hover);
+    (S.dorf === "kachel" ? kachelZeichnen : dorfZeichnen)(g, (d.x - v.x0) * c, (d.y - v.y0) * c, c, dorfFarbe(d, art), d, pal, i === S.hover);
   });
   const f = S.fenster[S.r];
   if (f && (v.gr !== f.gr || G.modus === "erkunden") && S.phase === "runde") {      // der gesuchte Ausgangspunkt
@@ -940,7 +954,7 @@ Promise.all([loadData("villages"), loadData("players"), loadData("allies"), load
     const alt = lesen("k259-staemmeguessr-einst") || {};
     if (MODI[alt.modus]) S.modus = alt.modus;
     const e = K.einstellungen({modus: S.modus, startwert: "xxxx", zeit: alt.zeit, gebiet: alt.gebiet, stamm: alt.stamm, karte: alt.karte});
-    S.zeit = e.zeit; S.gebiet = e.gebiet; S.karte = e.karte; S.stamm = W.stamm.has(e.stamm) ? e.stamm : 0;
+    S.zeit = e.zeit; S.gebiet = e.gebiet; S.karte = e.karte; if (DORFNAME[alt.dorf]) S.dorf = alt.dorf; S.stamm = W.stamm.has(e.stamm) ? e.stamm : 0;
     startBauen(); ausZiehen(); weltBedienen();
     const l = K.linkLesen(location.hash);
     if (l) einladungZeigen(l);
