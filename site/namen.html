@@ -105,7 +105,7 @@
 
   <footer>Namensvorrat für die eigenen Dörfer, mit der nächsten freien Nummer davor.
     Die eingefügte Dorfliste und die vergebenen Namen bleiben in diesem Browser.
-    <button class="tw" type="button" id="zusatz-sperren" title="Entfernt den gespeicherten Schlüssel, die Reiter verschwinden">Zusatzfunktionen in diesem Browser sperren</button></footer>
+    <button class="tw" type="button" id="zusatz-sperren" title="Entfernt den gespeicherten Schlüssel, der Reiter verschwindet">Dorfnamen in diesem Browser sperren</button></footer>
 </main>
 
 <script src="app.js"></script>
@@ -114,15 +114,44 @@
    Namensvorrat und die eigene Dorfliste nicht öffentlich auf der Seite stehen. */
 buildAppbar("namen", "Dorfnamen");
 (async function () {
-  const msg = $("zusatz-msg"), z = zusatzSchluessel();
-  let ok = false;
-  if (z) {
-    try { const d = await zusatzDatei(); ok = d.salt === z.salt && await zusatzEntschluesseln(z.k, d.pruef) === ZUSATZ_PRUEF; }
-    catch (e) { ok = false; }
-  }
-  if (!ok) {
-    if (z) { zusatzSperren(); buildAppbar("namen", "Dorfnamen"); }
-    msg.textContent = z ? "Das Passwort hat sich geändert. Bitte oben neu freischalten." : "Gesperrt. Oben „Zusatzfunktionen freischalten“ und das Passwort eingeben.";
+  // Eigenes Passwort nur für Dorfnamen (Dennis 20.12.2026 04:07); das Zusatz-Passwort reicht hier nicht.
+  const msg = $("zusatz-msg"), box = msg.parentNode, vorher = !!privatSchluessel();
+  if (!(await privatGueltig())) {
+    if (vorher) { privatSperren(); buildAppbar("namen", "Dorfnamen"); }
+    const datei = await privatDatei().catch(() => null);
+    const form = el("form", "ap-row"), inp = el("input", "df-in"), ok = el("button", "tw"), aus = el("span", "ap-note", "");
+    inp.type = "password"; inp.autocomplete = datei ? "current-password" : "new-password"; inp.placeholder = "Passwort"; ok.type = "submit";
+    if (datei) {
+      msg.textContent = vorher ? "Das Passwort hat sich geändert. Bitte neu freischalten." : "Gesperrt. Eigenes Passwort für Dorfnamen eingeben.";
+      ok.textContent = "Freischalten";
+      form.addEventListener("submit", async e => {
+        e.preventDefault(); ok.disabled = true; aus.textContent = "prüfe …";
+        try { if (await privatFreischalten(inp.value)) { location.reload(); return; } aus.textContent = "Passwort falsch."; }
+        catch (err) { aus.textContent = "Freischalten nicht möglich (" + err.message + ")."; }
+        ok.disabled = false; inp.select();
+      });
+      form.append(inp, ok, aus);
+    } else {
+      // Noch kein Passwort: hier festlegen; heraus kommt nur der Prüfwert für privat.json, den Claude ins Repo legt.
+      msg.textContent = "Noch kein Passwort für Dorfnamen festgelegt. Passwort zweimal eingeben, „Prüfwert erzeugen“, den Prüfwert in den Chat kopieren. Das Passwort selbst nie weitergeben.";
+      const inp2 = el("input", "df-in"); inp2.type = "password"; inp2.autocomplete = "new-password"; inp2.placeholder = "Passwort wiederholen";
+      ok.textContent = "Prüfwert erzeugen";
+      const ta = el("textarea", "ap-ta"); ta.readOnly = true; ta.hidden = true; ta.style.minHeight = "60px";
+      form.addEventListener("submit", async e => {
+        e.preventDefault();
+        if (inp.value.length < 8) { aus.textContent = "Mindestens 8 Zeichen."; return; }
+        if (inp.value !== inp2.value) { aus.textContent = "Die beiden Eingaben stimmen nicht überein."; return; }
+        ok.disabled = true; aus.textContent = "erzeuge …";
+        ta.value = await privatEinrichten(inp.value); ta.hidden = false; inp.value = inp2.value = "";
+        try { await navigator.clipboard.writeText(ta.value); aus.textContent = "Prüfwert kopiert. Jetzt in den Chat einfügen."; }
+        catch (err) { aus.textContent = "Prüfwert unten markieren und kopieren."; }
+        ok.disabled = false;
+      });
+      form.append(inp, inp2, ok, aus);
+      box.append(form, ta);
+      return;
+    }
+    box.append(form);
     return;
   }
   $("zusatz-sperre").remove();

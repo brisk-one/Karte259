@@ -94,6 +94,52 @@ async function zusatzFreischalten(pw) {
   try { localStorage.setItem(ZUSATZ_SPEICHER, JSON.stringify({k, salt: z.salt})); } catch (e) { throw new Error("Browser-Speicher gesperrt"); }
   return true;
 }
+/* ---------- Eigenes Passwort nur für Dorfnamen (Dennis 20.12.2026 04:07, Option 1b) ----------
+   Wie die Zusatzfunktionen, aber mit eigener Datei privat.json, eigenem Prüfwert und eigenem Speicherplatz: das
+   Zusatz-Passwort schaltet Dorfnamen nicht frei. Nur eine Sperre im Browser, die Namensliste bleibt im Repo lesbar. */
+const PRIVAT_SPEICHER = "k259-privat", PRIVAT_PRUEF = "Karte259-privat", PRIVAT_ITER = 600000;
+function privatSchluessel() {
+  try { const z = JSON.parse(localStorage.getItem(PRIVAT_SPEICHER) || "null"); return z && z.k && z.salt ? z : null; }
+  catch (e) { return null; }
+}
+const privatFrei = () => !!privatSchluessel();
+function privatSperren() { try { localStorage.removeItem(PRIVAT_SPEICHER); } catch (e) { /* nichts gespeichert */ } }
+/** privat.json oder null, wenn noch kein Passwort festgelegt ist. */
+async function privatDatei() {
+  const r = await fetch("privat.json", {cache: "no-cache"});
+  return r.ok ? r.json() : null;
+}
+async function privatAbleiten(pw, salt, iter) {
+  const basis = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+  return bytesZuB64(await crypto.subtle.deriveBits({name: "PBKDF2", hash: "SHA-256", salt: b64zuBytes(salt), iterations: iter}, basis, 256));
+}
+/** true, wenn das Passwort passt; dann ist der abgeleitete Schlüssel gespeichert (nie das Passwort). */
+async function privatFreischalten(pw) {
+  const z = await privatDatei();
+  if (!z) return false;
+  const k = await privatAbleiten(pw, z.salt, z.iter);
+  let t = null;
+  try { t = await zusatzEntschluesseln(k, z.pruef); } catch (e) { t = null; }
+  if (t !== PRIVAT_PRUEF) return false;
+  try { localStorage.setItem(PRIVAT_SPEICHER, JSON.stringify({k, salt: z.salt})); } catch (e) { throw new Error("Browser-Speicher gesperrt"); }
+  return true;
+}
+/** Gilt der gespeicherte Schlüssel noch für das aktuelle privat.json? */
+async function privatGueltig() {
+  const z = privatSchluessel();
+  if (!z) return false;
+  try { const d = await privatDatei(); return !!d && d.salt === z.salt && await zusatzEntschluesseln(z.k, d.pruef) === PRIVAT_PRUEF; }
+  catch (e) { return false; }
+}
+/** Inhalt für privat.json aus einem neuen Passwort (enthält nur Salz, Runden und Prüfwert, nie das Passwort). */
+async function privatEinrichten(pw) {
+  const salt = bytesZuB64(crypto.getRandomValues(new Uint8Array(16)));
+  const k = await privatAbleiten(pw, salt, PRIVAT_ITER), iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await crypto.subtle.importKey("raw", b64zuBytes(k), "AES-GCM", false, ["encrypt"]);
+  const ct = await crypto.subtle.encrypt({name: "AES-GCM", iv}, key, new TextEncoder().encode(PRIVAT_PRUEF));
+  return JSON.stringify({v: 1, salt, iter: PRIVAT_ITER, pruef: {iv: bytesZuB64(iv), ct: bytesZuB64(ct)}});
+}
+
 /** Kleines Feld unter der Kopfzeile: Passwort eingeben, freischalten, danach zum Angriffsplaner. */
 function zusatzDialog(bar) {
   let box = $("zusatz-box");
@@ -121,7 +167,7 @@ function zusatzDialog(bar) {
 /* ---------- Kopfzeile ---------- */
 const PAGES = [["./", "Punkteübersicht", "index"], ["praegen.html", "Prägerechner", "praegen"],
                ["dashboard.html", "Dashboard", "dashboard"], ["karte.html", "Karte", "karte"], ["moral.html", "Moral", "moral"],
-               ["sortieren.html", "Dörfer sortieren", "sortieren"], ["namen.html", "Dorfnamen", "namen", true],
+               ["sortieren.html", "Dörfer sortieren", "sortieren"], ["namen.html", "Dorfnamen", "namen", "privat"],
                ["angriff.html", "Angriffsplaner", "angriff", true],
                ["aufstocken.html", "DS Ultimate Config", "aufstocken", true],
                ["booster.html", "DS Ultimate Boosteranpasser", "booster", true], ["deff.html", "Deffplaner", "deff", true], ["ag.html", "AG-Planer", "ag", true],
@@ -135,7 +181,7 @@ function buildAppbar(current, title) {
   const nav = el("nav");
   const frei = zusatzFrei();
   PAGES.forEach(([href, label, id, zusatz]) => {
-    if (zusatz && !frei && id !== current) return;          // Zusatzfunktionen erst nach dem Freischalten
+    if (zusatz === "privat" ? !privatFrei() && id !== current : zusatz && !frei && id !== current) return;   // Dorfnamen nur mit eigenem Passwort
     const a = el("a", id === current ? "on" : null, label);
     a.href = href;
     if (id === current) a.setAttribute("aria-current", "page");

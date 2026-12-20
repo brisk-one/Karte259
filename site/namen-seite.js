@@ -294,5 +294,5 @@ $("vergessen").addEventListener("click", () => {
   zeichnen();
   sichern();
 });
-$("zusatz-sperren").addEventListener("click", () => { zusatzSperren(); location.href = "./"; });
+$("zusatz-sperren").addEventListener("click", () => { privatSperren(); location.href = "./"; });   // sperrt Dorfnamen (eigenes Passwort)
 })();
