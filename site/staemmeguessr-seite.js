@@ -28,6 +28,7 @@ const GEBIETNAME = {welt: "Ganze Welt", front: "Fronten", rand: "Weltrand", stam
 const KARTENNAME = {mono: "Nur Dörfer", staemme: "Stammesfarben"};
 /* Darstellung der Dörfer im Ausschnitt (Wunsch Dennis 20.12.2026 03:11): reine Ansichtssache, deshalb nicht im Link und nicht im Duell-Raum. */
 const DORFNAME = {bild: "Dorfbilder", kachel: "Kacheln"};
+const STUFENNAME = {leicht: "Leicht", mittel: "Mittel", schwer: "Schwer"};
 const SPIELERFARBEN = ["#f6f1df", "#1f3f99", "#f0c02a", "#b3261e", "#6a1b9a", "#1b1b1b", "#ef7d1a", "#19a39c",
                        "#e06aa8", "#7a4a1e", "#8fd3ff", "#b9b9b9"];
 const STAMMFARBEN = ["#c62828", "#1e4fa8", "#e6a100", "#d81b7a", "#111111", "#6a1b9a", "#00838f", "#e65100", "#5d4037", "#455a64"];
@@ -46,7 +47,7 @@ const PAL = () => PALETTEN[document.documentElement.dataset.theme] || PALETTEN.c
 const MAX_ZOOM = 3.2, UMSEHEN = 15;
 
 let W = null, MB = null, AG_MIN = 35, G = null, EBENEN = {};
-const S = {modus: "klassik", zeit: 0, gebiet: "welt", stamm: 0, karte: "mono", dorf: "bild", phase: "start", fenster: [], erg: [], r: 0,
+const S = {modus: "klassik", zeit: 0, gebiet: "welt", stamm: 0, karte: "mono", dorf: "bild", stufe: "mittel", phase: "start", fenster: [], erg: [], r: 0,
            stufe: 0, sicht: null, pin: null, gegnerPin: null, hover: -1, farben: new Map(), wer: null, antwort: null,
            timer: null, ende: 0, rest: null, einladung: null, tag: null};
 const AUS = {cv: null, g: null, px: 0, css: 0, dpr: 1};
@@ -82,12 +83,12 @@ function spielerFarbe(p) {
   return SPIELERFARBEN[S.farben.get(p)];
 }
 function effektiv() {
-  if (S.modus === "tag") return {zeit: 0, gebiet: "welt", stamm: 0, karte: "mono"};
-  return {zeit: S.modus === "duell" && !S.zeit ? 40 : S.zeit, gebiet: S.gebiet, stamm: S.gebiet === "stamm" ? S.stamm : 0, karte: S.karte};
+  if (S.modus === "tag") return {zeit: 0, gebiet: "welt", stamm: 0, karte: "mono", stufe: "mittel"};
+  return {zeit: S.modus === "duell" && !S.zeit ? 40 : S.zeit, gebiet: S.gebiet, stamm: S.gebiet === "stamm" ? S.stamm : 0, karte: S.karte, stufe: S.stufe};
 }
 function einstText(e) {
   return "Zeitlimit: " + ZEITNAME[e.zeit] + " · Gebiet: " + (e.gebiet === "stamm" && W.stamm.get(e.stamm) ? W.stamm.get(e.stamm).tag : GEBIETNAME[e.gebiet]) +
-         " · Weltkarte: " + KARTENNAME[e.karte];
+         (e.modus === "wer" ? " · Schwierigkeit: " + STUFENNAME[e.stufe] : " · Weltkarte: " + KARTENNAME[e.karte]);
 }
 
 /* ---------- Start ---------- */
@@ -119,13 +120,15 @@ function startBauen() {
   sel.addEventListener("change", () => { S.stamm = +sel.value; startAktualisieren(); });
   $("f-gebiet").appendChild(sel);
   seg("f-karte", K.KARTEN.map(k => [k, KARTENNAME[k]]), () => S.karte, v => { S.karte = v; });
+  seg("f-stufe", K.WER_STUFEN.map(k => [k, STUFENNAME[k]]), () => S.stufe, v => { S.stufe = v; });
   seg("f-dorf", Object.keys(DORFNAME).map(k => [k, DORFNAME[k]]), () => S.dorf, v => { S.dorf = v; });
 }
 function startAktualisieren() {
-  merken("k259-staemmeguessr-einst", {modus: S.modus, zeit: S.zeit, gebiet: S.gebiet, stamm: S.stamm, karte: S.karte, dorf: S.dorf});
+  merken("k259-staemmeguessr-einst", {modus: S.modus, zeit: S.zeit, gebiet: S.gebiet, stamm: S.stamm, karte: S.karte, dorf: S.dorf, stufe: S.stufe});
   document.querySelectorAll(".kr-modus").forEach(b => b.setAttribute("aria-checked", String(b.dataset.modus === S.modus)));
   const fest = S.modus === "tag", e = effektiv();
   SEGS.forEach(([box, holen]) => box.querySelectorAll("button").forEach(b => {
+    if (box.id === "f-stufe") { box.hidden = S.modus !== "wer"; b.setAttribute("aria-pressed", String(S.stufe === b.dataset.wert)); b.disabled = false; return; }
     if (box.id === "f-dorf") { b.setAttribute("aria-pressed", String(S.dorf === b.dataset.wert)); b.disabled = false; return; }
     const wert = box.id === "f-zeit" ? e.zeit : box.id === "f-gebiet" ? e.gebiet : e.karte;
     b.setAttribute("aria-pressed", String(String(wert) === b.dataset.wert));
@@ -177,7 +180,7 @@ function einladungZeigen(l) {
   }
   box.append(hinweis("Jemand fordert dich heraus: " + MODI[l.modus].name + ", " + MODI[l.modus].runden + " Runden. " + einstText(l) + "."),
              knopf("Herausforderung annehmen", "kr-haupt", () => {
-               S.modus = l.modus; S.zeit = l.zeit; S.gebiet = l.gebiet; S.stamm = l.stamm; S.karte = l.karte;
+               S.modus = l.modus; S.zeit = l.zeit; S.gebiet = l.gebiet; S.stamm = l.stamm; S.karte = l.karte; S.stufe = l.stufe;
                spielBeginnen(l.startwert);
              }));
 }
@@ -188,8 +191,9 @@ function spielBeginnen(startwert) {
   S.tag = S.modus === "tag" ? K.tagBerlin() : null;
   if (S.tag) startwert = null;                                    // die Tagesrunde kommt immer aus dem Datum
   G = {modus: S.modus, startwert: startwert || (S.tag ? K.tagesStartwert(S.tag) : K.neuerStartwert()), zeit: e.zeit, gebiet: e.gebiet,
-       stamm: e.stamm, karte: e.karte, runden: m.runden, D: W.D, live: false, ausLink: !!startwert};
-  S.fenster = K.runden(G.startwert, W, {gebiet: G.gebiet, stamm: G.stamm, minEigene: G.modus === "wer" ? 3 : 0}, m.runden).filter(Boolean);
+       stamm: e.stamm, karte: e.karte, stufe: e.stufe, runden: m.runden, D: W.D, live: false, ausLink: !!startwert};
+  G.minPunkte = G.modus === "wer" ? K.werGrenze(W, G.stufe) : 0;
+  S.fenster = K.runden(G.startwert, W, {gebiet: G.gebiet, stamm: G.stamm, minEigene: G.modus === "wer" ? 3 : 0, minPunkte: G.minPunkte, stufe: G.modus === "wer" ? G.stufe : ""}, m.runden).filter(Boolean);
   if (!S.fenster.length) return;
   S.erg = []; S.r = 0;
   zeige("spiel"); groesse(); rundeBeginnen();
@@ -205,7 +209,7 @@ function rundeBeginnen() {
   const f = S.fenster[S.r];
   S.phase = "runde"; S.stufe = 0; S.pin = null; S.gegnerPin = null; S.hover = -1; S.antwort = null; S.farben = new Map();
   S.sicht = {x0: f.x0, y0: f.y0, gr: f.gr};
-  S.wer = G.modus === "wer" ? K.werFrage(K.zufall(G.startwert + "|wer|" + S.r), W, f) : null;
+  S.wer = G.modus === "wer" ? K.werFrage(K.zufall(G.startwert + "|wer|" + S.r), W, f, G.minPunkte) : null;
   WELT.z = 1; WELT.mx = MB.x0 + MB.seite / 2; WELT.my = MB.y0 + MB.seite / 2;
   $("koord").hidden = true; $("tip").hidden = true;
   $("aus-titel").textContent = G.modus === "wer" ? "Wer wohnt hier?" : "Wo liegt dieses Gebiet?";
@@ -563,8 +567,8 @@ function ausZiehen() {
 function rgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 /* Die Weltkarte zeigt die Dichte der Dörfer als Tusche auf Pergament, in Blöcken von 2 x 2 Feldern und weich
    vergrößert. Einzelne Dörfer sind so nicht abzählbar: Die Karte soll zum Schätzen einladen, nicht zum Absuchen. */
-function ebene(art) {
-  const key = art + "|" + (document.documentElement.dataset.theme || "classic");
+function ebene(art, scharf) {
+  const key = art + "|" + (scharf ? "scharf|" : "") + (document.documentElement.dataset.theme || "classic");
   if (EBENEN[key]) return EBENEN[key];
   const pal = PAL(), B = 2, m = MB.seite / B, zahl = new Uint8Array(m * m), stimmen = art === "staemme" ? new Map() : null;
   for (let i = 0; i < W.rows.length; i++) {
@@ -580,7 +584,7 @@ function ebene(art) {
   }
   const klein = document.createElement("canvas"), kg = klein.getContext("2d");
   klein.width = klein.height = m;
-  const bild = kg.createImageData(m, m), tinte = rgb(pal.tinte), deck = stimmen ? [0, 125, 180, 218, 240] : [0, 78, 128, 172, 208];
+  const bild = kg.createImageData(m, m), tinte = rgb(pal.tinte), deck = stimmen ? [0, 135, 188, 224, 244] : [0, 96, 150, 196, 232];
   for (let k = 0; k < m * m; k++) {
     if (!zahl[k]) continue;
     let f = tinte;
@@ -596,7 +600,7 @@ function ebene(art) {
     g.fillStyle = pal.fleck;
     ell(g, rand() * n, rand() * n, 20 + rand() * 90, 14 + rand() * 60); g.fill();
   }
-  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  g.imageSmoothingEnabled = !scharf; g.imageSmoothingQuality = "high";
   g.drawImage(klein, 0, 0, m, m, 0, 0, n, n);
   EBENEN[key] = cv;
   return cv;
@@ -621,8 +625,9 @@ function weltZeichnen() {
   const pal = PAL(), dpr = WELT.dpr, ppf = n / (MB.seite / WELT.z), links = WELT.mx - n / 2 / ppf, oben = WELT.my - n / 2 / ppf;
   const X = fx => (fx - links) * ppf, Y = fy => (fy - oben) * ppf;
   g.setTransform(1, 0, 0, 1, 0, 0);
+  /* Nah herangezoomt werden die Blöcke scharf gezeichnet, sonst verschwimmt die Karte (Rückmeldung Dennis 20.12.2026 03:32). */
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
-  g.drawImage(ebene(G && G.karte === "staemme" ? "staemme" : "mono"), (links - MB.x0) * 2, (oben - MB.y0) * 2, n / ppf * 2, n / ppf * 2, 0, 0, n, n);
+  g.drawImage(ebene(G && G.karte === "staemme" ? "staemme" : "mono", WELT.z >= 1.6), (links - MB.x0) * 2, (oben - MB.y0) * 2, n / ppf * 2, n / ppf * 2, 0, 0, n, n);
   // Kontinente
   g.strokeStyle = pal.gitterWelt; g.lineWidth = dpr; g.fillStyle = pal.schrift;
   g.font = "700 " + Math.round(12.5 * dpr) + "px Georgia, 'Palatino Linotype', serif"; g.textBaseline = "top";
@@ -741,7 +746,7 @@ function ende() {
   zeitStoppen();
   S.phase = "ende";
   const wer = G.modus === "wer", pl = S.erg.map(e => e.p), summe = pl.reduce((s, p) => s + p, 0), n = S.erg.length;
-  const max = wer ? n : n * K.MAX_PUNKTE, e = {modus: G.modus, startwert: G.startwert, zeit: G.zeit, gebiet: G.gebiet, stamm: G.stamm, karte: G.karte};
+  const max = wer ? n : n * K.MAX_PUNKTE, e = {modus: G.modus, startwert: G.startwert, zeit: G.zeit, gebiet: G.gebiet, stamm: G.stamm, karte: G.karte, stufe: G.stufe};
   if (S.tag && (lesen("k259-staemmeguessr-tag") || {}).tag !== S.tag)
     merken("k259-staemmeguessr-tag", {tag: S.tag, erg: S.erg.map(x => ({x0: x.f.x0, y0: x.f.y0, d: x.d, p: x.p}))});
   const b = urkunde("Auswertung · " + MODI[G.modus].name + (S.tag ? " vom " + datumDe(S.tag) : ""),
@@ -954,7 +959,7 @@ Promise.all([loadData("villages"), loadData("players"), loadData("allies"), load
     const alt = lesen("k259-staemmeguessr-einst") || {};
     if (MODI[alt.modus]) S.modus = alt.modus;
     const e = K.einstellungen({modus: S.modus, startwert: "xxxx", zeit: alt.zeit, gebiet: alt.gebiet, stamm: alt.stamm, karte: alt.karte});
-    S.zeit = e.zeit; S.gebiet = e.gebiet; S.karte = e.karte; if (DORFNAME[alt.dorf]) S.dorf = alt.dorf; S.stamm = W.stamm.has(e.stamm) ? e.stamm : 0;
+    S.zeit = e.zeit; S.gebiet = e.gebiet; S.karte = e.karte; if (DORFNAME[alt.dorf]) S.dorf = alt.dorf; if (STUFENNAME[alt.stufe]) S.stufe = alt.stufe; S.stamm = W.stamm.has(e.stamm) ? e.stamm : 0;
     startBauen(); ausZiehen(); weltBedienen();
     const l = K.linkLesen(location.hash);
     if (l) einladungZeigen(l);

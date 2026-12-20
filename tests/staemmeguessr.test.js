@@ -84,7 +84,7 @@ test("Duell: Lebenspunkte und wachsender Schaden", () => {
 
 test("Link und Ergebniscode", () => {
   const c = {modus: "aufdecken", startwert: "k3x9q2ab", zeit: 40, gebiet: "stamm", stamm: 456, karte: "staemme"};
-  assert.deepEqual(K.linkLesen("#" + K.linkBauen(c)), c);
+  assert.deepEqual(K.linkLesen("#" + K.linkBauen(c)), Object.assign({stufe: "mittel"}, c));
   assert.equal(K.linkLesen("#m=klassik"), null);                               // ohne Startwert kein Spiel
   assert.equal(K.linkLesen("#m=unsinn&s=abcd1234&z=7&g=mond").modus, "klassik");
   assert.equal(K.linkLesen("#m=unsinn&s=abcd1234&z=7&g=mond").zeit, 0);
@@ -140,4 +140,19 @@ test("Live-Duell: Stand mit Tipps als Liste, wie die Datenbank sie liefert", () 
   assert.equal(new L.Raum("abcdefghijkl").url("tipps/1/host"), "https://beispiel.invalid/duelle/abcdefghijkl/tipps/1/host.json");
   L.setzeDb("kein link");
   assert.equal(new L.Raum("abcdefghijkl").url(), "/duelle/abcdefghijkl.json");
+});
+
+test("Wer wohnt hier: Stufen nach Punkten, nie unter 100.000", () => {
+  const w = {spieler: Array.from({length: 200}, (_, i) => [i, "S" + i, 0, 5, (200 - i) * 50000, i + 1])};
+  assert.equal(K.werGrenze(w, "leicht"), 151 * 50000);
+  assert.equal(K.werGrenze(w, "mittel"), 101 * 50000);
+  assert.equal(K.werGrenze(w, "schwer"), 100000);
+  assert.equal(K.werGrenze({spieler: [[1, "a", 0, 1, 500, 1]]}, "leicht"), 100000);
+  assert.equal(K.linkLesen("#" + K.linkBauen({modus: "wer", startwert: "abcd", stufe: "schwer"})).stufe, "schwer");
+  assert.equal(K.linkLesen("#m=wer&s=abcd").stufe, "mittel");
+  assert.ok(K.linkBauen({modus: "klassik", startwert: "abcd", stufe: "schwer"}).indexOf("w=") < 0);
+  const grenze = Math.max(...W.spieler.map(s => s[4])) ;
+  const fs = K.runden("wer2", W, {gebiet: "welt", minEigene: 3, minPunkte: 0, stufe: "schwer"}, 5);
+  fs.forEach((f, i) => { const q = K.werFrage(K.zufall("wer2|" + i), W, f, 0); assert.ok(q); });
+  assert.equal(K.werFrage(K.zufall("x"), W, fs[0], grenze + 1), null);
 });

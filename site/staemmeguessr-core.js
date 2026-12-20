@@ -19,6 +19,15 @@ const KARTEN = ["mono", "staemme"];
 const ZEITEN = [0, 20, 40, 60, 90];
 const MAX_PUNKTE = 5000;
 const AUFDECK_STUFEN = [5000, 4000, 3000, 2000];   // Höchstpunktzahl je aufgedeckter Stufe
+/* „Wer wohnt hier?“ (Wunsch Dennis 20.12.2026 03:32): gesucht werden nur bekannte Spieler. Je Stufe eine Mindestpunktzahl:
+   leicht die 50 größten, mittel die 100 größten, schwer alle ab 100.000 Punkten. Darunter geht keine Stufe. */
+const WER_STUFEN = ["leicht", "mittel", "schwer"], WER_MIN = 100000;
+function werGrenze(w, stufe) {
+  const n = stufe === "leicht" ? 50 : stufe === "mittel" ? 100 : 0;
+  if (!n) return WER_MIN;
+  const pk = w.spieler.map(s => (s && s[4]) || 0).sort((a, b) => b - a);
+  return Math.max(WER_MIN, pk[Math.min(n, pk.length) - 1] || 0);
+}
 const LEBEN = 6000;
 
 /* ---------- Zufall mit Startwert ---------- */
@@ -110,7 +119,7 @@ function passt(w, idx, opt) {
   if (sp.size < opt.minSpieler) return false;
   if (opt.minEigene) {
     let ok = false;
-    sp.forEach(c => { if (c >= opt.minEigene) ok = true; });
+    sp.forEach((c, p) => { if (c >= opt.minEigene && (w.spieler[p][4] || 0) >= (opt.minPunkte || 0)) ok = true; });
     if (!ok) return false;
   }
   if (opt.gebiet === "front") {
@@ -147,7 +156,7 @@ function runden(startwert, w, opt, anzahl) {
 }
 function rundeNr(startwert, w, opt, i) {
   const o = wahlOptionen(opt);
-  const schluessel = [startwert, o.gebiet, o.stamm || 0, o.groesse, o.minEigene || 0, i].join("|");
+  const schluessel = [startwert, o.gebiet, o.stamm || 0, o.groesse, o.minEigene || 0, i].concat(o.stufe ? [o.stufe] : []).join("|");
   let f = waehleFenster(zufall(schluessel), w, o);
   if (!f) {
     f = waehleFenster(zufall(schluessel + "|welt"), w, Object.assign({}, o, {gebiet: "welt", stamm: 0, minDoerfer: 15}));
@@ -217,12 +226,14 @@ function einstellungen(c) {
     gebiet: GEBIETE.indexOf(c.gebiet) >= 0 ? c.gebiet : "welt",
     stamm: st > 0 && st < 1e7 ? Math.floor(st) : 0,
     karte: KARTEN.indexOf(c.karte) >= 0 ? c.karte : "mono",
+    stufe: WER_STUFEN.indexOf(c.stufe) >= 0 ? c.stufe : "mittel",
   };
 }
 function linkBauen(c) {
   const e = einstellungen(c);
   let s = "m=" + e.modus + "&s=" + e.startwert + "&z=" + e.zeit + "&g=" + e.gebiet + "&k=" + e.karte;
   if (e.gebiet === "stamm") s += "&a=" + e.stamm;
+  if (e.modus === "wer") s += "&w=" + e.stufe;
   return s;
 }
 function linkLesen(hash) {
@@ -233,7 +244,7 @@ function linkLesen(hash) {
   });
   if (q.duell) return /^[a-z0-9]{12}$/.test(q.duell) ? {live: q.duell} : null;
   if (!q.m || !q.s) return null;
-  const e = einstellungen({modus: q.m, startwert: q.s, zeit: q.z, gebiet: q.g, stamm: q.a, karte: q.k});
+  const e = einstellungen({modus: q.m, startwert: q.s, zeit: q.z, gebiet: q.g, stamm: q.a, karte: q.k, stufe: q.w});
   return e.startwert ? e : null;
 }
 function codeErzeugen(c, punkteListe) {
@@ -253,24 +264,27 @@ function codeLesen(text) {
 
 /* ---------- Kleinkram für einzelne Modi ---------- */
 function ziffernVerdecken(name) { return String(name).replace(/\d/g, "•"); }
-/* „Wer wohnt hier?“: ein Spieler mit mindestens drei Dörfern im Ausschnitt, dazu drei Nachbarn als falsche Antworten. */
-function werFrage(rand, w, f) {
+/* „Wer wohnt hier?“: ein Spieler mit mindestens drei Dörfern im Ausschnitt und mindestens minPunkte Punkten, dazu drei
+   Nachbarn als falsche Antworten. Auch die falschen Antworten sind bekannte Spieler (ab 100.000 Punkten), sonst verrät
+   sich die richtige von selbst. */
+function werFrage(rand, w, f, minPunkte) {
+  const gross = p => (w.spieler[p][4] || 0) >= WER_MIN;
   const zaehl = new Map();
   fenster(w, f.x0, f.y0, f.gr).forEach(i => { const p = w.rows[i][1]; if (p >= 0 && w.spieler[p]) zaehl.set(p, (zaehl.get(p) || 0) + 1); });
-  const kand = [...zaehl].filter(e => e[1] >= 3).map(e => e[0]).sort((x, y) => x - y);
+  const kand = [...zaehl].filter(e => e[1] >= 3 && (w.spieler[e[0]][4] || 0) >= (minPunkte || 0)).map(e => e[0]).sort((x, y) => x - y);
   if (!kand.length) return null;
   const ziel = kand[Math.floor(rand() * kand.length)];
   const nah = new Set(), u = 25;
-  fenster(w, f.x0 - u, f.y0 - u, f.gr + 2 * u).forEach(i => { const p = w.rows[i][1]; if (p >= 0 && p !== ziel && w.spieler[p]) nah.add(p); });
+  fenster(w, f.x0 - u, f.y0 - u, f.gr + 2 * u).forEach(i => { const p = w.rows[i][1]; if (p >= 0 && p !== ziel && w.spieler[p] && gross(p)) nah.add(p); });
   const falsch = mischen(rand, [...nah].sort((x, y) => x - y)).slice(0, 3);
-  for (let n = 0; falsch.length < 3 && n < 5000; n++) {
+  for (let n = 0; falsch.length < 3 && n < 20000; n++) {
     const p = Math.floor(rand() * w.spieler.length);
-    if (p !== ziel && falsch.indexOf(p) < 0 && w.spieler[p][3] > 0) falsch.push(p);
+    if (p !== ziel && falsch.indexOf(p) < 0 && w.spieler[p] && w.spieler[p][3] > 0 && (gross(p) || n > 15000)) falsch.push(p);
   }
   return {ziel, optionen: mischen(rand, [ziel].concat(falsch))};
 }
 
-const api = {MODI, GEBIETE, KARTEN, ZEITEN, MAX_PUNKTE, AUFDECK_STUFEN, LEBEN, hashText, zufall, mischen, neuerStartwert,
+const api = {MODI, GEBIETE, KARTEN, ZEITEN, WER_STUFEN, WER_MIN, werGrenze, MAX_PUNKTE, AUFDECK_STUFEN, LEBEN, hashText, zufall, mischen, neuerStartwert,
              welt, dorf, fenster, kontinent, passt, wahlOptionen, waehleFenster, runden, rundeNr, abstand, punkte,
              rangTitel, laufzeit, faktor, duell, tagBerlin, tagesStartwert, teilenText, zahl, einstellungen, linkBauen,
              linkLesen, codeErzeugen, codeLesen, ziffernVerdecken, werFrage};
