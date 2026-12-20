@@ -6,7 +6,7 @@ import sys
 import time
 import traceback
 
-from . import bashrang, config, inaday, krieg, net, store, tagessieger, world, worldconfig
+from . import bashrang, config, inaday, krieg, landschaft, net, store, tagessieger, world, worldconfig
 
 RUNS_HEADER = ["run_utc", "trigger", "result", "world_changed", "data_last_modified", "players", "villages",
                "allies", "new_conquers", "world_requests", "guest_requests", "inaday_changed_types",
@@ -70,6 +70,14 @@ def main(argv=None):
         errors.append(f"Kampfverlauf: {e}")
         traceback.print_exc()
 
+    ls = {}
+    try:                                         # Landschaft der Karte, einmalig in Portionen (Dennis 20.12.2026 1a);
+        from . import build_site                 # ein Fehler hier zählt nicht als Fehler des Laufs
+        ls = landschaft.update(build_site.village_rows()[0])
+    except Exception as e:
+        ls = {"fehler": repr(e)}
+        traceback.print_exc()
+
     duration = round(time.time() - t0, 1)
     result = "fehler" if errors else ("neu" if w.get("changed") else "unverändert")
     status = {
@@ -90,6 +98,7 @@ def main(argv=None):
         "requests": {"world": net.Counter.world, "guest": net.Counter.guest},
         "kampfverlauf_neu": kv,
         "bashrang": {k: b.get(k) for k in ("rows", "pages")},
+        "landschaft": ls,
         "errors": errors,
         "tribe_ids": config.TRIBE_IDS,
     }

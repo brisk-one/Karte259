@@ -35,11 +35,13 @@ const SPIELERFARBEN = ["#f6f1df", "#1f3f99", "#f0c02a", "#b3261e", "#6a1b9a", "#
 const STAMMFARBEN = ["#c62828", "#1e4fa8", "#e6a100", "#d81b7a", "#111111", "#6a1b9a", "#00838f", "#e65100", "#5d4037", "#455a64"];
 const STAMM_REST = ["#8f7f58", "#7d8f86", "#94809c", "#7f8ea0", "#a08c6a"];
 const PALETTEN = {
-  classic: {gras: ["#7c9a4e", "#76944a", "#82a054"], halm: "rgba(38,66,18,.34)", gitter: "rgba(0,0,0,.15)", boden: "#c8ab72", dach: "#b08a4a", ziegel: "#a8452c", holz: "#8a6230", holz2: "#5e3f1a", stein: "#c9c3b2", stein2: "#8f897a", schein: "rgba(255,232,130,.85)",
+  classic: {gras: ["#7c9a4e", "#76944a", "#82a054"], halm: "rgba(38,66,18,.34)", gitter: "rgba(0,0,0,.15)", boden: "#c8ab72", wald: "#2f5a2a", wald2: "#3f7436", stamm: "#5e3f1a", wasser: "#5b8fb0", ufer: "#3d6a86", welle: "rgba(255,255,255,.6)", huegel: "#9a9461", huegel2: "#857f50",
+            dach: "#b08a4a", ziegel: "#a8452c", holz: "#8a6230", holz2: "#5e3f1a", stein: "#c9c3b2", stein2: "#8f897a", schein: "rgba(255,232,130,.85)",
             wand: "#f3e6c4", umriss: "rgba(35,22,6,.88)", neutral: "#a4472c", barbar: "#8d9482", blass: "#b5a987", gold: "#f2c230",
             pergament: "#e8d6a6", fleck: "rgba(120,84,30,.055)", tinte: "#4a3418", gitterWelt: "rgba(74,52,24,.4)",
             schrift: "rgba(60,40,14,.78)", pin: "#b3261e", gegner: "#1f3f99", ziel: "#1b1408", hell: "#fffbe8"},
-  futuristic: {gras: ["#0b1a26", "#0a1823", "#0c1c29"], halm: "rgba(72,214,246,.10)", gitter: "rgba(72,214,246,.13)", boden: "#16293a", dach: "#3d6478", ziegel: "#2f7f96", holz: "#4d6b7a", holz2: "#2c4c5c", stein: "#8fb0c0", stein2: "#56788a", schein: "rgba(72,214,246,.6)",
+  futuristic: {gras: ["#0b1a26", "#0a1823", "#0c1c29"], halm: "rgba(72,214,246,.10)", gitter: "rgba(72,214,246,.13)", boden: "#16293a", wald: "#12384a", wald2: "#1a4d63", stamm: "#0d2836", wasser: "#1f6f8f", ufer: "#48d6f6", welle: "rgba(255,255,255,.4)", huegel: "#27465a", huegel2: "#1e3a4c",
+            dach: "#3d6478", ziegel: "#2f7f96", holz: "#4d6b7a", holz2: "#2c4c5c", stein: "#8fb0c0", stein2: "#56788a", schein: "rgba(72,214,246,.6)",
             wand: "#cfe9f5", umriss: "rgba(0,0,0,.9)", neutral: "#c0392b", barbar: "#5f7d92", blass: "#44586c", gold: "#ff9f1c",
             pergament: "#071018", fleck: "rgba(72,214,246,.03)", tinte: "#7fd9f2", gitterWelt: "rgba(72,214,246,.3)",
             schrift: "rgba(150,225,250,.75)", pin: "#ff6b81", gegner: "#34e5b0", ziel: "#eafcff", hell: "#eafcff"},
@@ -47,7 +49,7 @@ const PALETTEN = {
 const PAL = () => PALETTEN[document.documentElement.dataset.theme] || PALETTEN.classic;
 const MAX_ZOOM = 3.2, UMSEHEN = 15;
 
-let W = null, MB = null, AG_MIN = 35, G = null, EBENEN = {};
+let W = null, MB = null, AG_MIN = 35, G = null, EBENEN = {}, LAND = null;
 const S = {modus: "klassik", zeit: 0, gebiet: "welt", stamm: 0, karte: "mono", dorf: "bild", werStufe: "mittel", phase: "start", fenster: [], erg: [], r: 0,
            stufe: 0, sicht: null, pin: null, andere: [], hover: -1, farben: new Map(), wer: null, antwort: null,
            timer: null, ende: 0, rest: null, einladung: null, tag: null};
@@ -628,6 +630,40 @@ function kachelZeichnen(g, sx, sy, c, farbe, d, pal, stark) {
   if (stark) { g.lineWidth = Math.max(2, c * 0.06); g.strokeStyle = pal.hell; form(sx + r - c * 0.05, sy + r - c * 0.05, a + c * 0.1, c * 0.12); g.stroke(); }
   if (d.bonus) { g.beginPath(); g.arc(sx + c - r, sy + r, c * 0.09, 0, Math.PI * 2); g.fillStyle = pal.gold; g.fill(); g.lineWidth = lw; g.strokeStyle = pal.umriss; g.stroke(); }
 }
+/* Landschaft der Karte (Dennis 20.12.2026 04:03 bis 04:45): Wälder, Seen und Hügel an ihren echten Stellen, aus
+   data/landschaft.json (0 Gras, 1 Wald, 2 See, 3 Hügel je Feld, in Abschnitten von 20 x 20). Der Sammler holt die Abschnitte
+   nach und nach, was fehlt, bleibt Gras. Die Symbole sind eigene Zeichnungen. */
+function landKlasse(x, y) {
+  if (!LAND || x < 0 || y < 0) return 0;
+  const n = LAND.n, a = LAND.abschnitte[Math.floor(x / n) + "_" + Math.floor(y / n)];
+  return a ? a.charCodeAt((y % n) * n + (x % n)) - 48 : 0;
+}
+function baum(g, x, y, s, pal, lw) {
+  g.lineWidth = lw; g.strokeStyle = pal.umriss; g.lineJoin = "round";
+  g.fillStyle = pal.stamm; g.fillRect(x - s * 0.07, y - s * 0.16, s * 0.14, s * 0.18);
+  g.fillStyle = pal.wald; g.beginPath(); g.moveTo(x - s * 0.36, y - s * 0.12); g.lineTo(x, y - s * 0.72); g.lineTo(x + s * 0.36, y - s * 0.12); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = pal.wald2; g.beginPath(); g.moveTo(x - s * 0.27, y - s * 0.48); g.lineTo(x, y - s); g.lineTo(x + s * 0.27, y - s * 0.48); g.closePath(); g.fill(); g.stroke();
+}
+function landZeichnen(g, sx, sy, c, kl, h, pal, nachbar) {
+  const lw = Math.max(1, c * 0.02), r = k => ((h >>> k) % 1000) / 1000;
+  if (kl === 1) {                                                   // Wald: Nadelbäume, von hinten nach vorn
+    const orte = [[0.22, 0.42], [0.62, 0.36], [0.86, 0.56], [0.4, 0.68], [0.12, 0.86], [0.7, 0.92]];
+    orte.forEach((o, i) => baum(g, sx + (o[0] + (r(i * 3) - 0.5) * 0.14) * c, sy + (o[1] + (r(i * 3 + 7) - 0.5) * 0.1) * c, c * (0.36 + r(i * 5 + 2) * 0.1), pal, lw));
+  } else if (kl === 2) {                                            // See
+    g.fillStyle = pal.wasser; g.strokeStyle = pal.ufer; g.lineWidth = Math.max(1.5, c * 0.045);
+    g.beginPath(); g.ellipse(sx + c * 0.5, sy + c * 0.54, c * (nachbar.l || nachbar.r ? 0.5 : 0.42), c * 0.3, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.strokeStyle = pal.welle; g.lineWidth = lw; g.beginPath();
+    [[0.34, 0.48], [0.56, 0.6], [0.48, 0.42]].forEach(o => { g.moveTo(sx + o[0] * c, sy + o[1] * c); g.quadraticCurveTo(sx + (o[0] + 0.05) * c, sy + (o[1] - 0.04) * c, sx + (o[0] + 0.11) * c, sy + o[1] * c); });
+    g.stroke();
+  } else if (kl === 3) {                                            // Hügel
+    g.lineWidth = lw; g.strokeStyle = pal.umriss; g.lineJoin = "round";
+    [[0.36, 0.7, 0.34, 0.36], [0.66, 0.8, 0.3, 0.3]].forEach((o, i) => {
+      g.fillStyle = i ? pal.huegel2 : pal.huegel;
+      g.beginPath(); g.moveTo(sx + (o[0] - o[2]) * c, sy + o[1] * c); g.quadraticCurveTo(sx + o[0] * c, sy + (o[1] - o[3] * 2) * c, sx + (o[0] + o[2]) * c, sy + o[1] * c); g.closePath(); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(sx + (o[0] - 0.05) * c, sy + (o[1] - o[3] * 0.72) * c); g.lineTo(sx + (o[0] + 0.02) * c, sy + (o[1] - o[3] * 0.4) * c); g.stroke();
+    });
+  }
+}
 function dorfFarbe(d, art) {
   if (d.p < 0) return PAL().barbar;
   if (art === "neutral") return PAL().neutral;
@@ -660,6 +696,10 @@ function ausZeichnen() {
     g.moveTo(p, 0); g.lineTo(p, n); g.moveTo(0, q); g.lineTo(n, q);
   }
   g.stroke();
+  if (LAND) for (let fy = fy0; fy <= fy0 + v.gr; fy++) for (let fx = fx0; fx <= fx0 + v.gr; fx++) {
+    const kl = landKlasse(fx, fy);
+    if (kl && W.gitter[fy * 1000 + fx] < 0) landZeichnen(g, (fx - v.x0) * c, (fy - v.y0) * c, c, kl, h2(fx, fy), pal, {l: landKlasse(fx - 1, fy) === kl, r: landKlasse(fx + 1, fy) === kl});
+  }
   K.fenster(W, fx0, fy0, v.gr + 1).forEach(i => {
     const d = K.dorf(W, i);
     (S.dorf === "kachel" ? kachelZeichnen : dorfZeichnen)(g, (d.x - v.x0) * c, (d.y - v.y0) * c, c, dorfFarbe(d, art), d, pal, i === S.hover);
@@ -1273,6 +1313,7 @@ Promise.all([loadData("villages"), loadData("players"), loadData("allies"), load
     const e = K.einstellungen({modus: S.modus, startwert: "xxxx", zeit: alt.zeit, gebiet: alt.gebiet, stamm: alt.stamm, karte: alt.karte});
     S.zeit = e.zeit; S.gebiet = e.gebiet; S.karte = e.karte; if (DORFNAME[alt.dorf]) S.dorf = alt.dorf; if (STUFENNAME[alt.stufe]) S.werStufe = alt.stufe; S.stamm = W.stamm.has(e.stamm) ? e.stamm : 0;
     startBauen(); ausZiehen(); weltBedienen();
+    loadData("landschaft").then(d => { if (d && d.abschnitte && d.n) { LAND = d; ausZeichnen(); } }).catch(() => {});
     const l = K.linkLesen(location.hash);
     if (l) einladungZeigen(l);
     zeige("start"); startAktualisieren();

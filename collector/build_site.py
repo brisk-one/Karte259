@@ -22,7 +22,7 @@ import subprocess
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
-from . import angriff, config, erfahrung, kampf, krieg, moral, net, praegen, store, units, world
+from . import angriff, config, erfahrung, kampf, krieg, landschaft, moral, net, praegen, store, units, world
 
 # Vergleichsfenster: Schlüssel, Länge, Toleranz nach vorn. Ein Vergleichsstand darf höchstens das
 # 1,5-fache der Fensterlänge zurückliegen (MAX_ALTER), sonst gilt das Fenster als ohne Vergleichsstand.
@@ -405,6 +405,14 @@ def build(out_dir):
                         "unknown_players": payload["unknown_players"]}
     except Exception as e:  # Karte fehlt, Statusseite bleibt nutzbar
         villages = {"count": 0, "source": None, "error": repr(e)}
+
+    # Stämmeguessr: Landschaft der Karte, soweit schon geholt (collector/landschaft.py), ohne Einfluss auf den Rest
+    try:
+        lp = landschaft.payload()
+        if lp:
+            _dump(os.path.join(ddir, "landschaft.json"), lp)
+    except Exception:
+        pass
 
     # Angriffsplaner: Dorf-IDs in eigener Datei (Reihenfolge wie villages.json) und Weltwerte, ohne Einfluss auf den Rest
     angriff_info = {"ok": False}
