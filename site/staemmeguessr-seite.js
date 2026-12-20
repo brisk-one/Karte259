@@ -555,48 +555,64 @@ function wachturm(g, x, y, s, pal, lw, dach) {
   g.fillStyle = pal.stein2; g.fillRect(x + s * 0.08, y - s * 1.5 + lw / 2, s * 0.42 - lw / 2, s * 1.5 - lw);
   g.fillStyle = dach; g.beginPath(); g.moveTo(x - s * 0.72, y - s * 1.45); g.lineTo(x, y - s * 2.45); g.lineTo(x + s * 0.72, y - s * 1.45); g.closePath(); g.fill(); g.stroke();
 }
+/* Mauerform je Ausbaustufe (Dennis 20.12.2026 04:26: die Form ist das wichtigste Erkennungszeichen): rund bis Stufe 3, dann
+   Sechseck, Siebeneck, Achteck, mit wachsender Zahl an Türmchen. Zuordnung der Stufen ist eine Annahme, bis Dennis sie bestätigt. */
+const MAUER_ECKEN = [0, 0, 0, 6, 7, 8], MAUER_TUERME = [0, 0, 0, 3, 7, 8];
+function mauerEcken(mx, my, rx, ry, n) {
+  const out = [];
+  for (let k = 0; k < n; k++) { const a = Math.PI / 2 + Math.PI / n + 2 * Math.PI * k / n; out.push([mx + Math.cos(a) * rx, my + Math.sin(a) * ry]); }
+  return out;
+}
+function mauerPfad(g, mx, my, rx, ry, n) {
+  g.beginPath();
+  if (!n) { g.ellipse(mx, my, rx, ry, 0, 0, Math.PI * 2); return; }
+  mauerEcken(mx, my, rx, ry, n).forEach((p, k) => g[k ? "lineTo" : "moveTo"](p[0], p[1]));
+  g.closePath();
+}
 function dorfZeichnen(g, sx, sy, c, farbe, d, pal, stark) {
-  const st = dorfStufe(d.punkte), mx = sx + c * 0.53, my = sy + c * 0.6, lw = Math.max(1, c * 0.022);
-  const rx = c * [0.2, 0.26, 0.3, 0.34, 0.37, 0.39][st - 1], ry = rx * 0.6, hoch = c * [0, 0.02, 0.07, 0.085, 0.1, 0.115][st - 1];
-  const stein = st >= 5, wandf = stein ? pal.stein : pal.holz, wandd = stein ? pal.stein2 : pal.holz2;
+  const st = dorfStufe(d.punkte), mx = sx + c * 0.53, my = sy + c * 0.6, lw = Math.max(1, c * 0.022), n = MAUER_ECKEN[st - 1];
+  const rx = c * [0.2, 0.26, 0.3, 0.34, 0.37, 0.39][st - 1], ry = rx * 0.62, hoch = c * [0, 0.02, 0.07, 0.085, 0.1, 0.115][st - 1];
+  const stein = st >= 4, wandf = stein ? pal.stein : pal.holz, wandd = stein ? pal.stein2 : pal.holz2;
+  g.lineJoin = "round";
   if (d.bonus) {                                                    // Bonusdorf: heller Schein
     const s = g.createRadialGradient(mx, my, rx * 0.5, mx, my, rx * 1.7);
     s.addColorStop(0, pal.schein); s.addColorStop(1, "rgba(255,236,150,0)");
     g.fillStyle = s; ell(g, mx, my, rx * 1.7, ry * 2.2); g.fill();
   }
-  g.fillStyle = "rgba(0,0,0,.26)"; ell(g, mx + c * 0.03, my + c * 0.06, rx * 1.14, ry * 1.2); g.fill();
+  g.fillStyle = "rgba(0,0,0,.26)"; mauerPfad(g, mx + c * 0.03, my + c * 0.06, rx * 1.14, ry * 1.2, n); g.fill();
   // Ring am Boden in der Farbe des Besitzers
-  g.fillStyle = farbe; ell(g, mx, my + c * 0.012, rx * 1.16, ry * 1.2); g.fill();
+  g.fillStyle = farbe; mauerPfad(g, mx, my + c * 0.012, rx * 1.17, ry * 1.22, n); g.fill();
   g.lineWidth = lw; g.strokeStyle = pal.umriss; g.stroke();
-  if (stark) { g.lineWidth = Math.max(2, c * 0.055); g.strokeStyle = pal.hell; ell(g, mx, my + c * 0.012, rx * 1.16 + c * 0.05, ry * 1.2 + c * 0.05); g.stroke(); }
+  if (stark) { g.lineWidth = Math.max(2, c * 0.055); g.strokeStyle = pal.hell; mauerPfad(g, mx, my + c * 0.012, rx * 1.17 + c * 0.05, ry * 1.22 + c * 0.05, n); g.stroke(); }
   // Mauer als Körper: Außenwand unten, Hof oben eingesetzt
   if (st >= 3) {
-    g.fillStyle = wandd; ell(g, mx, my, rx, ry); g.fill(); g.lineWidth = lw; g.strokeStyle = pal.umriss; g.stroke();
-    g.fillStyle = wandf; ell(g, mx, my - hoch, rx, ry); g.fill(); g.stroke();
-    g.fillStyle = pal.boden; ell(g, mx, my - hoch, rx - c * 0.045, ry - c * 0.04); g.fill(); g.stroke();
-    // Pfosten oder Zinnen auf der Vorderseite
+    g.fillStyle = wandd; mauerPfad(g, mx, my, rx, ry, n); g.fill(); g.lineWidth = lw; g.strokeStyle = pal.umriss; g.stroke();
+    g.fillStyle = wandf; mauerPfad(g, mx, my - hoch, rx, ry, n); g.fill(); g.stroke();
+    g.fillStyle = pal.boden; mauerPfad(g, mx, my - hoch, rx - c * 0.05, ry - c * 0.042, n); g.fill(); g.stroke();
     g.strokeStyle = pal.umriss; g.lineWidth = Math.max(1, lw * 0.8); g.beginPath();
-    const n = stein ? 9 : 12;
-    for (let k = 1; k < n; k++) { const a = Math.PI * k / n, px = mx + Math.cos(a) * rx, py = my + Math.sin(a) * ry; g.moveTo(px, py - hoch + lw); g.lineTo(px, py - lw * 0.5); }
+    if (n) mauerEcken(mx, my, rx, ry, n).forEach(p => { if (p[1] > my - ry * 0.2) { g.moveTo(p[0], p[1] - hoch); g.lineTo(p[0], p[1]); } });       // Kanten der Vorderseite
+    else for (let k = 1; k < 12; k++) { const a = Math.PI * k / 12, px = mx + Math.cos(a) * rx, py = my + Math.sin(a) * ry; g.moveTo(px, py - hoch + lw); g.lineTo(px, py - lw * 0.5); }
     g.stroke();
-    g.fillStyle = pal.umriss; g.beginPath(); g.rect(mx - c * 0.035, my + ry - hoch * 0.78, c * 0.07, hoch * 0.78); g.fill();          // Tor
+    g.fillStyle = pal.umriss; g.beginPath(); g.rect(mx - c * 0.035, my + ry * (n ? Math.cos(Math.PI / n) : 1) - hoch * 0.78, c * 0.07, hoch * 0.78); g.fill();          // Tor
   } else {
     g.fillStyle = pal.boden; ell(g, mx, my, rx, ry); g.fill(); g.lineWidth = lw; g.strokeStyle = pal.umriss; g.stroke();
     if (st === 2) { g.setLineDash([c * 0.035, c * 0.03]); g.lineWidth = Math.max(1.5, c * 0.03); g.strokeStyle = pal.holz2; ell(g, mx, my, rx * 0.9, ry * 0.9); g.stroke(); g.setLineDash([]); }
   }
-  // Gebäude von hinten nach vorn
-  const hs = c * [0.17, 0.155, 0.14, 0.13, 0.12, 0.118][st - 1], dach = st >= 4 ? pal.ziegel : pal.dach, cy = my - hoch, bau = [];
-  HUETTEN[st - 1].forEach(o => bau.push({y: cy + o[1] * (ry - c * 0.03) + hs * 0.3, f: () => huette(g, mx + o[0] * (rx - c * 0.05), cy + o[1] * (ry - c * 0.03) + hs * 0.3, hs, pal, lw, dach)}));
+  // Gebäude und Türmchen von hinten nach vorn
+  const hs = c * [0.17, 0.155, 0.14, 0.125, 0.115, 0.112][st - 1], dach = st >= 4 ? pal.ziegel : pal.dach, cy = my - hoch, bau = [];
+  HUETTEN[st - 1].forEach(o => { const hy = cy + o[1] * (ry - c * 0.05) + hs * 0.3; bau.push({y: hy, f: () => huette(g, mx + o[0] * (rx - c * 0.07), hy, hs, pal, lw, dach)}); });
   if (st >= 4) bau.push({y: cy + hs * 0.35, f: () => {
-    const s = hs * (st >= 5 ? 1.45 : 1.2);
-    huette(g, mx, cy + hs * 0.35, s, pal, lw, pal.ziegel);
+    const s = hs * (st >= 5 ? 1.4 : 1.2), by = cy + hs * 0.35;
+    huette(g, mx, by, s, pal, lw, pal.ziegel);
     if (st >= 5) {                                                  // Fahne in der Farbe des Besitzers
-      g.lineWidth = lw; g.strokeStyle = pal.umriss; g.beginPath(); g.moveTo(mx, cy + hs * 0.35 - s * 1.1); g.lineTo(mx, cy + hs * 0.35 - s * 1.75); g.stroke();
-      g.fillStyle = farbe; g.beginPath(); g.moveTo(mx, cy + hs * 0.35 - s * 1.75); g.lineTo(mx + s * 0.5, cy + hs * 0.35 - s * 1.58); g.lineTo(mx, cy + hs * 0.35 - s * 1.4); g.closePath(); g.fill(); g.stroke();
+      g.lineWidth = lw; g.strokeStyle = pal.umriss; g.beginPath(); g.moveTo(mx, by - s * 1.1); g.lineTo(mx, by - s * 1.75); g.stroke();
+      g.fillStyle = farbe; g.beginPath(); g.moveTo(mx, by - s * 1.75); g.lineTo(mx + s * 0.5, by - s * 1.58); g.lineTo(mx, by - s * 1.4); g.closePath(); g.fill(); g.stroke();
     }
   }});
-  if (st === 6) [[-1, 0], [1, 0]].forEach(o => bau.push({y: cy + c * 0.02, f: () => wachturm(g, mx + o[0] * rx * 0.96, my + c * 0.02, c * 0.085, pal, lw, pal.ziegel)}));
-  if (st >= 5) bau.push({y: my + ry + 1, f: () => { wachturm(g, mx - rx * 0.6, my + ry * 0.8, c * 0.075, pal, lw, pal.ziegel); wachturm(g, mx + rx * 0.6, my + ry * 0.8, c * 0.075, pal, lw, pal.ziegel); }});
+  if (n) {
+    const ecken = mauerEcken(mx, my, rx, ry, n), jede = MAUER_TUERME[st - 1] >= n ? 1 : 2, ts = c * (st === 6 ? 0.07 : 0.064);
+    ecken.forEach((p, k) => { if (k % jede === 0) bau.push({y: p[1] + (p[1] > my ? 2 : -c), f: () => wachturm(g, p[0], p[1] + ts * 0.2, ts, pal, lw, pal.ziegel)}); });
+  }
   bau.sort((a, b) => a.y - b.y).forEach(b => b.f());
   // Punkt des Besitzers oben links
   g.fillStyle = farbe; g.strokeStyle = pal.umriss; g.lineWidth = Math.max(1, c * 0.03);
