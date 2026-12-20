@@ -1,5 +1,8 @@
 """Landschaft der Karte (Wälder, Seen, Hügel) für Stämmeguessr (Dennis 20.12.2026 04:45, Antwort 1a).
 
+Das Spiel liegt seit 20.12.2026 im eigenen Repo brisk-one/Staemmeguessr und liest die veröffentlichten Dateien dieses
+Repos (villages, players, allies, units, landschaft). Ihr Format darf sich deshalb nicht ändern, ohne das Spiel anzupassen.
+
 Quelle ist die Gastansicht der Karte: `guest.php?screen=map&x=..&y=..` liefert im Seitentext `TWMap.sectorPrefech`
 mit dem Abschnitt von 20 x 20 Feldern um die Koordinate und darin `tiles[x][y]` als Kennung des Untergrunds
 (0 bis 3 Gras, 28 bis 31 Hügel, 32 bis 47 Wald, 48 See; belegt durch den Probeabruf vom 20.12.2026 04:34, Abgleich mit
