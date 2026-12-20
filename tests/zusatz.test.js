@@ -76,13 +76,16 @@ test("booster.html: Reiter „DS Ultimate Boosteranpasser“ (Dennis 07.12.2026)
     /\["aufstocken\.html", "DS Ultimate Config", "aufstocken", true\],\s*\["booster\.html", "DS Ultimate Boosteranpasser", "booster", true\]/);
 });
 
-test("namen.html: Reiter „Dorfnamen“ (Dennis 21.11.2026) gesperrt wie der Planer, Skripte erst nach dem Freischalten", () => {
+test("namen.html: Reiter „Dorfnamen“ mit eigenem Passwort (Dennis 20.12.2026, vorher Zusatz-Passwort), Skripte erst nach dem Freischalten", () => {
   const h = fs.readFileSync(path.join(SITE, "namen.html"), "utf8");
   assert.match(h, /id="zusatz-sperre"/);
   assert.match(h, /<main class="wrap" id="seite" hidden>/);
   assert.ok(!/<script src="namen-(core|daten|seite)\.js">/.test(h), "kein direktes Laden vor der Prüfung");
   assert.match(h, /\["namen-core\.js", "namen-daten\.js", "namen-seite\.js"\]/);
-  assert.match(h, /zusatzEntschluesseln\(z\.k, d\.pruef\) === ZUSATZ_PRUEF/);
+  assert.match(h, /if \(!\(await privatGueltig\(\)\)\)/);               // eigenes Dorfnamen-Passwort, nicht das Zusatz-Passwort
+  assert.ok(!/ZUSATZ_PRUEF/.test(h), "Zusatz-Passwort schaltet Dorfnamen nicht frei");
   for (const f of ["namen-core.js", "namen-daten.js", "namen-seite.js"]) assert.ok(fs.existsSync(path.join(SITE, f)), f);
-  assert.match(fs.readFileSync(path.join(SITE, "app.js"), "utf8"), /\["namen\.html", "Dorfnamen", "namen", true\]/);
+  const app = fs.readFileSync(path.join(SITE, "app.js"), "utf8");
+  assert.match(app, /\["namen\.html", "Dorfnamen", "namen", "privat"\]/);
+  assert.match(app, /PRIVAT_PRUEF = "Karte259-privat"/);
 });
