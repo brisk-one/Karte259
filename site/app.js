@@ -171,7 +171,8 @@ const PAGES = [["./", "Punkteübersicht", "index"], ["praegen.html", "Prägerech
                ["angriff.html", "Angriffsplaner", "angriff", true],
                ["aufstocken.html", "DS Ultimate Config", "aufstocken", true],
                ["booster.html", "DS Ultimate Boosteranpasser", "booster", true], ["deff.html", "Deffplaner", "deff", true], ["ag.html", "AG-Planer", "ag", true],
-               ["liefer.html", "AG-Lieferungen", "liefer", true]];
+               ["liefer.html", "AG-Lieferungen", "liefer", true],
+               ["pakete.html", "Deffpakete", "pakete", true]];
 function buildAppbar(current, title) {
   const bar = $("appbar");
   if (!bar) return;
