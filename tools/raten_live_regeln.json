@@ -1,0 +1,100 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "duelle": {
+      "$id": {
+        ".read": "$id.length === 12",
+        ".write": "$id.length === 12",
+        ".validate": "newData.hasChildren(['v', 'erstellt', 'cfg', 'host'])",
+        "v": {
+          ".validate": "newData.val() === 1"
+        },
+        "erstellt": {
+          ".validate": "newData.isNumber()"
+        },
+        "D": {
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() < 2000"
+        },
+        "ende": {
+          ".validate": "newData.isBoolean()"
+        },
+        "cfg": {
+          "z": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 90"
+          },
+          "g": {
+            ".validate": "newData.isString() && newData.val().length <= 8"
+          },
+          "a": {
+            ".validate": "newData.isNumber()"
+          },
+          "k": {
+            ".validate": "newData.isString() && newData.val().length <= 8"
+          },
+          "$sonst": {
+            ".validate": false
+          }
+        },
+        "host": {
+          "name": {
+            ".validate": "newData.isString() && newData.val().length <= 20"
+          },
+          "seen": {
+            ".validate": "newData.isNumber()"
+          },
+          "$sonst": {
+            ".validate": false
+          }
+        },
+        "gast": {
+          "name": {
+            ".validate": "newData.isString() && newData.val().length <= 20"
+          },
+          "seen": {
+            ".validate": "newData.isNumber()"
+          },
+          "$sonst": {
+            ".validate": false
+          }
+        },
+        "runde": {
+          "n": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 60"
+          },
+          "x0": {
+            ".validate": "newData.isNumber()"
+          },
+          "y0": {
+            ".validate": "newData.isNumber()"
+          },
+          "$sonst": {
+            ".validate": false
+          }
+        },
+        "tipps": {
+          "$n": {
+            "$rolle": {
+              ".validate": "$n.length <= 2 && ($rolle === 'host' || $rolle === 'gast')",
+              "x": {
+                ".validate": "newData.isNumber()"
+              },
+              "y": {
+                ".validate": "newData.isNumber()"
+              },
+              "p": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5000"
+              },
+              "$sonst": {
+                ".validate": false
+              }
+            }
+          }
+        },
+        "$sonst": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

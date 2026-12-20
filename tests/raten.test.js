@@ -122,3 +122,22 @@ test("Wer wohnt hier: genau eine richtige unter vier Antworten", () => {
   });
   assert.equal(K.ziffernVerdecken("W259 | 53:89:94"), "W••• | ••:••:••");
 });
+
+/* Die echte Datenbank liefert Zahlenschlüssel als Liste zurück: tipps {1: …} kommt als [null, …] an
+   (gemessen 20.12.2026 gegen die Datenbank des Live-Duells). Der Stand muss damit weiterrechnen. */
+test("Live-Duell: Stand mit Tipps als Liste, wie die Datenbank sie liefert", () => {
+  const L = require("../site/raten-live.js");
+  let s = L.setzen(null, "/", {v: 1, host: {name: "A", seen: 1}, tipps: [null, {host: {x: 400, y: 500, p: 3000}}]});
+  s = L.setzen(s, "/tipps/1/gast", {x: -1, y: -1, p: 0});
+  s = L.flicken(s, "/host", {seen: 2});
+  s = L.setzen(s, "/tipps/2/host", {x: 1, y: 2, p: 10});
+  assert.equal(s.tipps[1].host.p, 3000);
+  assert.equal(s.tipps[1].gast.x, -1);
+  assert.equal(s.tipps[2].host.p, 10);
+  assert.deepEqual(s.host, {name: "A", seen: 2});
+  assert.equal(L.setzen(s, "/", null), null);
+  L.setzeDb("https://beispiel.invalid/");
+  assert.equal(new L.Raum("abcdefghijkl").url("tipps/1/host"), "https://beispiel.invalid/duelle/abcdefghijkl/tipps/1/host.json");
+  L.setzeDb("kein link");
+  assert.equal(new L.Raum("abcdefghijkl").url(), "/duelle/abcdefghijkl.json");
+});
