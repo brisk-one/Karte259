@@ -31,3 +31,11 @@ test("Gesamtliste oben zählt nicht doppelt, Paketgröße 126/200/170/2", () => 
   assert.deepEqual(P.PAKET, {spear: 126, sword: 200, archer: 170, spy: 2});
   assert.equal(P.lesen(TEXT).ziele.reduce((s, x) => s + x.von.length, 0), 4);
 });
+test("Bereichsfilter: nur Unterstützungen aus Herkunftsdörfern im Bereich, eigene Dörfer bleiben erkannt", () => {
+  const r = P.lesen(TEXT, {xMin: "", xMax: "500", yMin: "", yMax: ""});
+  assert.deepEqual(r.quellen.map(q => q.drin), [true, false]);
+  const a = r.ziele.find(x => x.t.x === 510), eigen = r.ziele.find(x => x.t.x === 501);
+  assert.equal(a.pakete, 2); assert.equal(a.von.length, 1); assert.ok(!r.ziele.some(x => x.t.x === 520));
+  assert.ok(eigen.eigen);
+  assert.equal(P.lesen(TEXT, {}).ziele.find(x => x.t.x === 510).pakete, 3);
+});

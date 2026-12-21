@@ -34,9 +34,16 @@ function zeile(z) {
 
 /**
  * Übersicht lesen. Ergebnis {quellen: [{x, y, name}], ziele: [{t, name, besitzer, eigen, pakete, anteil, truppen, von: [...]}],
- * fehler: [Zeilen], ohneQuelle}. ziele nach Paketen absteigend.
+ * fehler: [Zeilen]}; quellen[].drin: Herkunftsdorf im Bereich. ziele nach Paketen absteigend.
  */
-function lesen(text) {
+function imBereich(d, b) {
+  const g = k => b && b[k] !== "" && b[k] != null && Number.isFinite(+b[k]) ? +b[k] : null;
+  const [a, z, c, e] = ["xMin", "xMax", "yMin", "yMax"].map(g);
+  return (a == null || d.x >= a) && (z == null || d.x <= z) && (c == null || d.y >= c) && (e == null || d.y <= e);
+}
+/** bereich (optional, Dennis 21.12.2026 11:42): {xMin, xMax, yMin, yMax}, leer = offen; zählt nur Unterstützungen aus
+    Herkunftsdörfern im Bereich, also aus den Dörfern, die geadelt werden sollen. Eigene Dörfer erkennt die Seite weiter aus allen. */
+function lesen(text, bereich) {
   const zeilen = String(text || "").split(/\r?\n/), quellen = [], m = new Map(), fehler = [];
   let quelle = null, imTeil = false;
   zeilen.forEach(roh => {
@@ -45,10 +52,11 @@ function lesen(text) {
     if (/alle auswählen|Dörfer pro Seite/.test(roh)) { imTeil = false; return; }
     const z = zeile(roh);
     if (!z) return;
-    if (z.felder[0] === "im Dorf") { quelle = {x: z.x, y: z.y, name: z.name}; quellen.push(quelle); return; }
+    if (z.felder[0] === "im Dorf") { quelle = {x: z.x, y: z.y, name: z.name, drin: imBereich(z, bereich)}; quellen.push(quelle); return; }
     if (!quelle) return;
     const zahlen = z.felder.filter(f => f !== "").map(Number);
     if (zahlen.length < 1 + SPALTEN.length || zahlen.some(n => !Number.isFinite(n))) { fehler.push(roh.trim().slice(0, 60)); return; }
+    if (!quelle.drin) return;
     const u = {};
     SPALTEN.forEach((s, i) => { u[s] = zahlen[1 + i]; });
     const k = koord(z);
@@ -70,7 +78,7 @@ function liste(ziele) {
   return ziele.filter(z => z.pakete > 0).map(z => [koord(z.t), z.pakete, z.name, z.besitzer].join("\t")).join("\n");
 }
 
-const api = {PAKET, SPALTEN, paketeIn, lesen, liste};
+const api = {PAKET, SPALTEN, paketeIn, imBereich, lesen, liste};
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else root.Pakete = api;
 })(typeof window !== "undefined" ? window : globalThis);

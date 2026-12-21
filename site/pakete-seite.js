@@ -2,8 +2,9 @@
    die nach dem Adeln des Spielers zu ersetzen sind. Gerechnet wird in pakete-core.js; pakete.html lädt es erst nach dem Freischalten. */
 const P = window.Pakete;
 const SPEICHER = "k259-pakete";
-let S = {text: "", eigeneZeigen: false};
+let S = {text: "", eigeneZeigen: false, bereich: {}};
 try { const d = JSON.parse(localStorage.getItem(SPEICHER) || "null"); if (d && typeof d === "object") S = Object.assign(S, d); } catch (e) { /* leer */ }
+if (!S.bereich || typeof S.bereich !== "object") S.bereich = {};
 const speichern = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(S)); } catch (e) { /* ohne Speicher */ } };
 const plural = (n, a, b) => nf.format(n) + " " + (n === 1 ? a : b);
 const koord = t => t.x + "|" + t.y;
@@ -16,11 +17,11 @@ async function kopieren(text, btn) {
 }
 
 function zeigen() {
-  const r = P.lesen(S.text), box = $("erg"), note = $("ein-note");
+  const r = P.lesen(S.text, S.bereich), drin = r.quellen.filter(q => q.drin).length, box = $("erg"), note = $("ein-note");
   const fremd = r.ziele.filter(z => !z.eigen), eigen = r.ziele.filter(z => z.eigen);
   note.className = S.text.trim() && !r.quellen.length ? "ap-warn" : "ap-note";
   note.textContent = !S.text.trim() ? "" : !r.quellen.length ? "Keine Dörfer erkannt. Ansicht „Unterstützungen“ der Truppenübersicht mit Strg+A kopieren." :
-    plural(r.quellen.length, "Dorf", "Dörfer") + " des Spielers gelesen, " + plural(r.ziele.length, "unterstütztes Dorf", "unterstützte Dörfer") +
+    plural(r.quellen.length, "Dorf", "Dörfer") + " des Spielers gelesen" + (drin < r.quellen.length ? ", davon " + nf.format(drin) + " im Bereich" : "") + ", " + plural(r.ziele.length, "unterstütztes Dorf", "unterstützte Dörfer") +
     (r.fehler.length ? "; " + plural(r.fehler.length, "Zeile", "Zeilen") + " nicht lesbar (" + r.fehler[0] + ")" : "") + ".";
   if (!r.ziele.length) { box.replaceChildren(el("p", "empty", "Erst die Übersicht einfügen.")); $("erg-hint").textContent = ""; return; }
   const summe = fremd.reduce((s, z) => s + z.pakete, 0);
@@ -55,8 +56,22 @@ function zeigen() {
   box.replaceChildren(sum, row, sc, el("p", "ap-note", "„Pakete“ ist je Unterstützung auf ganze Pakete gerundet und dann je Ziel addiert, „genau“ der ungerundete Anteil. Eigene Dörfer des Spielers werden beim Adeln mitgenommen und zählen nicht zu den zu ersetzenden Paketen."));
 }
 
-$("ein").value = S.text;
 let timer = null;
+/* Bereichsfilter (Dennis 21.12.2026 11:42): nur Herkunftsdörfer des Spielers im Bereich zählen; leer = keine Grenze. */
+function bereichFelder() {
+  const box = $("bereich");
+  box.replaceChildren(el("b", null, "Bereich der Herkunftsdörfer"), ...[["xMin", "X von"], ["xMax", "bis"], ["yMin", "Y von"], ["yMax", "bis"]].map(([k, lab]) => {
+    const l = el("label", null, lab + " "), i = el("input", "df-in");
+    i.type = "number"; i.min = 0; i.max = 999; i.placeholder = "offen"; i.value = S.bereich[k] != null ? S.bereich[k] : "";
+    i.addEventListener("input", () => { S.bereich[k] = i.value; speichern(); clearTimeout(timer); timer = setTimeout(zeigen, 250); });
+    l.append(i); return l;
+  }));
+  const w = el("button", "tw", "Bereich leeren"); w.type = "button";
+  w.addEventListener("click", () => { S.bereich = {}; speichern(); bereichFelder(); zeigen(); });
+  box.append(w);
+}
+$("ein").value = S.text;
 $("ein").addEventListener("input", () => { S.text = $("ein").value; speichern(); clearTimeout(timer); timer = setTimeout(zeigen, 250); });
 $("zusatz-sperren").addEventListener("click", () => { zusatzSperren(); location.href = "./"; });
+bereichFelder();
 zeigen();

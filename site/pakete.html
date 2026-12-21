@@ -23,6 +23,8 @@
   .pk-name{max-width:32ch; overflow:hidden; text-overflow:ellipsis}
   .df-sum{display:flex; flex-wrap:wrap; gap:8px; margin:0}
   .df-sum>div{border:1px solid var(--edge-soft); border-radius:var(--radius); padding:4px 9px; font-size:12px; background:var(--row)}
+  .df-in{font:12px/1.4 ui-monospace,Consolas,monospace; color:var(--ink); background:var(--field); border:1px solid var(--edge);
+    border-radius:var(--radius); padding:3px 6px; width:5.5em; box-sizing:border-box}
   .df-sum b{font-size:14px; color:var(--good)}
   .pk-tab input[type="checkbox"], .ap-row input[type="checkbox"]{accent-color:var(--accent); cursor:pointer}
 </style>
@@ -39,6 +41,8 @@
     <div class="body" style="display:grid; gap:6px">
       <textarea class="ap-ta" id="ein" spellcheck="false" placeholder="Unterstützungs-Übersicht: Strg+A, Strg+C, hier einfügen"></textarea>
       <span class="ap-note" id="ein-note"></span>
+      <div class="ap-row" id="bereich"></div>
+      <span class="ap-note">Optional: Nur Unterstützungen aus Dörfern des Spielers in diesem Bereich zählen, also aus den Dörfern, die geadelt werden. Leer bedeutet keine Grenze.</span>
     </div>
   </section>
 
