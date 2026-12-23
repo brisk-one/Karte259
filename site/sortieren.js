@@ -184,8 +184,27 @@ function sortieren(text, cfg, columns, pop) {
 /** Koordinaten mit Leerzeichen getrennt, wie im Feld „Koordinaten hinzufügen“ der Gruppenverwaltung im Spiel. */
 const koordText = liste => liste.map(v => v.x + "|" + v.y).join(" ");
 
+/* ---------- Nach Koordinate filtern (Wunsch Dennis 23.12.2026 13:29) ----------
+   Nur Dörfer oberhalb oder unterhalb einer y-Koordinate bzw. links oder rechts einer x-Koordinate. Oberhalb heißt wie auf der
+   Karte kleineres y, links kleineres x. Die Grenze selbst zählt bei oberhalb und links mit (Dennis 13:30), so teilen
+   oberhalb/unterhalb und links/rechts die Dörfer ohne Lücke und ohne Doppelte. */
+const RICHTUNG = {oben: ["y", -1, true], unten: ["y", 1, false], links: ["x", -1, true], rechts: ["x", 1, false]};
+
+/** Dörfer jenseits der Grenze, nach Koordinate sortiert (die Achse der Grenze zuerst, nahe der Grenze oben); ohne gültige Grenze null. */
+function nachKoord(doerfer, richtung, wert) {
+  const r = RICHTUNG[richtung], w = wert === "" || wert == null ? NaN : Math.round(+wert);
+  if (!r || !Number.isFinite(w)) return null;
+  const [a, sg, mit] = r, b = a === "x" ? "y" : "x";
+  return doerfer.filter(v => mit ? sg * (v[a] - w) >= 0 : sg * (v[a] - w) > 0)
+    .sort((p, q) => sg * (p[a] - q[a]) || p[b] - q[b]);
+}
+
+/** Koordinaten eine pro Zeile. */
+const koordZeilen = liste => liste.map(v => v.x + "|" + v.y).join("\n");
+
 const api = {STANDARD, GRENZEN, ART_NAME, OFF_KERN, DEFF_KERN, BEGLEIT_OFF, BEGLEIT_DEFF, einstellungen, einordnen, offAnteil,
-             leseDorfTruppen, sortieren, koordText};
+             leseDorfTruppen, sortieren, koordText,
+             RICHTUNG, nachKoord, koordZeilen};
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else root.Sortieren = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -137,3 +137,15 @@ test("Leser: andere Ansichten, fehlende Zeile, zu wenige Zahlen, Miliz darf fehl
   assert.match(S.leseDorfTruppen("Dorf (5)\n" + block("A", 1, 1, 0, truppen({axe: 1}))).warnings[0], /nennt 5 Dörfer, gelesen 1/);
   assert.match(S.sortieren("").errors[0], /Keine Dörfer erkannt/);
 });
+
+test("Nach Koordinate filtern: oberhalb/unterhalb von y, links/rechts von x", () => {
+  const d = [[500, 480], [490, 500], [510, 500], [500, 520], [505, 490]].map(([x, y]) => ({x, y}));
+  const k = l => S.koordZeilen(l).split("\n").filter(Boolean);
+  // die Grenze zählt bei oberhalb und links mit (Dennis 23.12.2026 13:30); nahe der Grenze zuerst
+  assert.deepEqual(k(S.nachKoord(d, "oben", 500)), ["490|500", "510|500", "505|490", "500|480"]);
+  assert.deepEqual(k(S.nachKoord(d, "unten", 500)), ["500|520"]);
+  assert.deepEqual(k(S.nachKoord(d, "links", 505)), ["505|490", "500|480", "500|520", "490|500"]);
+  assert.deepEqual(k(S.nachKoord(d, "rechts", 505)), ["510|500"]);
+  assert.equal(S.nachKoord(d, "oben", ""), null);
+  assert.equal(S.koordZeilen([]), "");
+});

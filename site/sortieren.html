@@ -36,6 +36,8 @@
   .so-liste .scroll{max-height:min(520px,60vh)}
   .so-liste td.name{max-width:13em; overflow:hidden; text-overflow:ellipsis}
   .so-liste td.grund{white-space:normal}
+  .so-liste.koord h2{border-left:4px solid var(--accent, var(--edge))}
+  .so-regeln select{font:inherit; font-size:12px}
 </style>
 </head>
 <body>
@@ -60,6 +62,26 @@
     </div>
   </section>
 
+  <section class="panel so-liste koord" aria-labelledby="h-koord">
+    <h2 id="h-koord">Nach Koordinate filtern <span class="n" id="koord-n"></span>
+      <span class="hint">Aus der eingefügten Übersicht nur die Dörfer oberhalb oder unterhalb einer y-Koordinate bzw. links oder rechts einer x-Koordinate. Oberhalb heißt wie auf der Karte kleineres y, links kleineres x; die Koordinate selbst zählt bei oberhalb und links mit.</span>
+    </h2>
+    <div class="body">
+      <div class="so-regeln">
+        <label>Dörfer <select id="k_richtung" aria-label="Richtung">
+          <option value="oben">oberhalb von y</option><option value="unten">unterhalb von y</option>
+          <option value="links">links von x</option><option value="rechts">rechts von x</option></select></label>
+        <label><span id="k_achse">y</span> = <input type="number" id="k_wert" min="0" max="999" step="1" inputmode="numeric" aria-label="Koordinate"></label>
+        <label>aus <select id="k_art" aria-label="Liste">
+          <option value="alle">allen Dörfern</option><option value="off">Off</option><option value="deff">Deff</option>
+          <option value="offen">noch nicht zugeordnet</option></select></label>
+        <label>kopieren <select id="k_format" aria-label="Format">
+          <option value="zeile">eine pro Zeile</option><option value="leer">mit Leerzeichen (Gruppenverwaltung)</option></select></label>
+      </div>
+      <div id="koord-aus"></div>
+    </div>
+  </section>
+
   <div class="so-listen" id="listen"></div>
 
   <footer>Fan-Projekt mit öffentlichen Daten von die-staemme.de. Kein Angebot von InnoGames.
@@ -69,7 +91,7 @@
 
 <script src="app.js"></script>
 <script src="angriff-core.js"></script>
-<script src="sortieren.js"></script>
+<script src="sortieren.js?v=20261223"></script>
 <script>
 buildAppbar("sortieren", "Dörfer sortieren");
 
@@ -84,19 +106,22 @@ let SPALTEN = K.OVERVIEW_COLUMNS, POP = K.POP;
    Übersicht und Regeln bleiben in diesem Browser (localStorage), gespeichert wird nur nach eigenen Eingaben. */
 const MERK = "karte259.sortieren.eingaben.v1";
 const FELDER = ["paste", "raubzug", "min_bh", "anteil"];
+const K_FELDER = {k_richtung: "oben", k_wert: "", k_art: "alle", k_format: "zeile"};   // Filter nach Koordinate
 let merkTimer = null;
 function merken() {
-  try { localStorage.setItem(MERK, JSON.stringify(Object.fromEntries(FELDER.map(id => [id, $(id).value])))); }
+  try { localStorage.setItem(MERK, JSON.stringify(Object.fromEntries(FELDER.concat(Object.keys(K_FELDER)).map(id => [id, $(id).value])))); }
   catch (e) { /* ohne Speicher: nichts merken */ }
 }
 function laden() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(MERK) || "null"); } catch (e) { d = null; }
   FELDER.forEach(id => { $(id).value = d && d[id] != null ? d[id] : (id === "paste" ? "" : S.STANDARD[id]); });
+  Object.entries(K_FELDER).forEach(([id, w]) => { $(id).value = d && d[id] != null ? d[id] : w; });
 }
 $("vergessen").addEventListener("click", () => {
   try { localStorage.removeItem(MERK); } catch (e) { /* nichts gespeichert */ }
   FELDER.forEach(id => { $(id).value = id === "paste" ? "" : S.STANDARD[id]; });
+  Object.entries(K_FELDER).forEach(([id, w]) => { $(id).value = w; });
   rechnen();
 });
 
@@ -176,6 +201,36 @@ function liste(art, titel, dorfer, einheiten) {
   return sec;
 }
 
+/* Nach Koordinate filtern (Wunsch Dennis 23.12.2026 13:29): Liste zum Kopieren */
+const ART_TITEL = {off: "Off", deff: "Deff", offen: "noch nicht zugeordnet"};
+function koordFilter(r) {
+  const richtung = $("k_richtung").value, achse = S.RICHTUNG[richtung][0];
+  $("k_achse").textContent = achse;
+  const aus = $("koord-aus"), n = $("koord-n");
+  n.textContent = "";
+  if (!r || !r.gelesen) { aus.replaceChildren(el("p", "empty", "Erst oben die Truppenübersicht einfügen.")); return; }
+  const quelle = $("k_art").value === "alle" ? r.off.concat(r.deff, r.offen) : r[$("k_art").value];
+  const treffer = S.nachKoord(quelle, richtung, $("k_wert").value);
+  if (!treffer) { aus.replaceChildren(el("p", "empty", "Bitte eine " + achse + "-Koordinate eingeben.")); return; }
+  n.textContent = treffer.length === 1 ? "1 Dorf" : nf.format(treffer.length) + " Dörfer";
+  const text = $("k_format").value === "leer" ? S.koordText(treffer) : S.koordZeilen(treffer);
+  const kop = el("div", "so-kop"), b = el("button", "tw", "Koordinaten kopieren");
+  b.type = "button";
+  b.disabled = !treffer.length;
+  b.addEventListener("click", async () => {
+    b.textContent = await kopieren(text) ? "Kopiert" : "Fehler";
+    setTimeout(() => { b.textContent = "Koordinaten kopieren"; }, 1500);
+  });
+  kop.append(b);
+  if (!treffer.length) { aus.replaceChildren(kop, el("p", "empty", "keine Dörfer")); return; }
+  const art = v => r.off.includes(v) ? "off" : r.deff.includes(v) ? "deff" : "offen";
+  const rows = treffer.map(v => [["", "rank"], [v.name, "name l"], [v.x + "|" + v.y, "l"], [ART_TITEL[art(v)], "l"]]);
+  const box = el("div", "scroll");
+  box.appendChild(table([["#", "rank"], ["Dorf", "l"], ["Koord.", "l"], ["Einordnung", "l"]], rows, {counter: 0}));
+  aus.replaceChildren(kop, el("pre", null, text), box);
+}
+let LETZT = null;
+
 function rechnen() {
   const c = S.einstellungen(cfg());
   $("regel").textContent = regelText(c);
@@ -184,6 +239,7 @@ function rechnen() {
   if (!text.trim()) {
     st.textContent = "Noch keine Übersicht eingefügt.";
     $("listen").replaceChildren(...LISTEN.map(([a, t]) => liste(a, t, [], [])));
+    koordFilter(LETZT = null);
     return;
   }
   const r = S.sortieren(text, c, SPALTEN, POP);
@@ -198,11 +254,17 @@ function rechnen() {
   const alle = r.off.concat(r.deff, r.offen);
   const einheiten = SPALTEN.filter(u => u !== "militia" && alle.some(v => v.units[u] > 0));
   $("listen").replaceChildren(...LISTEN.map(([a, t]) => liste(a, t, r[a], einheiten)));
+  koordFilter(LETZT = r);
 }
 
 let rechenTimer = null;
 FELDER.forEach(id => $(id).addEventListener("input", () => {
   clearTimeout(rechenTimer); rechenTimer = setTimeout(rechnen, 150);
+  clearTimeout(merkTimer); merkTimer = setTimeout(merken, 400);
+}));
+
+Object.keys(K_FELDER).forEach(id => $(id).addEventListener(id === "k_wert" ? "input" : "change", () => {
+  koordFilter(LETZT);
   clearTimeout(merkTimer); merkTimer = setTimeout(merken, 400);
 }));
 
