@@ -10,25 +10,48 @@
  "counts": {
   "allies": 299,
   "conquers_total": 95147,
-  "players": 2226,
-  "villages": 52364
+  "players": 2185,
+  "villages": 52360
  },
- "data_last_modified": "Thu, 24 Dec 2026 22:47:58 GMT",
- "duration_s": 108.4,
+ "data_last_modified": "Thu, 24 Dec 2026 23:47:59 GMT",
+ "duration_s": 728.2,
  "errors": [],
  "history_since_utc": "2026-09-11T18:49:35+00:00",
  "inaday": {
-  "changed_types": [],
-  "deep_complete": null,
-  "deep_note": null,
-  "deep_page_size": null,
-  "deep_pages": null,
-  "deep_rows": null,
-  "deep_targets": null,
-  "entries": null,
-  "events": null,
-  "full_scrape": false,
-  "members": null,
+  "changed_types": [
+   "scavenge"
+  ],
+  "deep_complete": [
+   "loot_res",
+   "loot_vil",
+   "scavenge"
+  ],
+  "deep_note": {
+   "loot_res": {
+    "complete": true,
+    "rows": 1888
+   },
+   "loot_vil": {
+    "complete": true,
+    "rows": 1888
+   },
+   "scavenge": {
+    "complete": true,
+    "rows": 1671
+   }
+  },
+  "deep_page_size": 25,
+  "deep_pages": 219,
+  "deep_rows": 5447,
+  "deep_targets": [
+   "loot_res",
+   "scavenge",
+   "loot_vil"
+  ],
+  "entries": 166,
+  "events": 14,
+  "full_scrape": true,
+  "members": 24,
   "top_rows": {
    "conquer": 25,
    "kill_att": 25,
@@ -41,21 +64,21 @@
  },
  "kampfverlauf_neu": 0,
  "landschaft": {
-  "abrufe": 1,
+  "abrufe": 0,
   "fehler": null,
-  "neu": 1,
+  "neu": 0,
   "noetig": 577,
   "vorhanden": 577
  },
- "last_deep_scrape_utc": "2026-12-23T23:55:40+00:00",
- "last_full_scrape_utc": "2026-12-23T23:55:40+00:00",
+ "last_deep_scrape_utc": "2026-12-24T23:55:03+00:00",
+ "last_full_scrape_utc": "2026-12-24T23:55:03+00:00",
  "requests": {
-  "guest": 68,
+  "guest": 454,
   "world": 8
  },
  "result": "neu",
- "run_local": "2026-12-24T23:55:43+01:00",
- "run_utc": "2026-12-24T22:55:43+00:00",
+ "run_local": "2026-12-25T00:55:03+01:00",
+ "run_utc": "2026-12-24T23:55:03+00:00",
  "tribe_ids": [
   456
  ],
@@ -65,57 +88,57 @@
   "counts": {
    "allies": 299,
    "conquers_total": 95147,
-   "players": 2226,
-   "villages": 52364
+   "players": 2185,
+   "villages": 52360
   },
-  "dorfverluste": 84,
+  "dorfverluste": 57,
   "downloads": [
    {
-    "bytes": 39889,
+    "bytes": 39242,
     "file": "player",
-    "last_modified": "Thu, 24 Dec 2026 22:47:58 GMT",
+    "last_modified": "Thu, 24 Dec 2026 23:47:59 GMT",
     "status": 200
    },
    {
-    "bytes": 6863,
+    "bytes": 6866,
     "file": "ally",
-    "last_modified": "Thu, 24 Dec 2026 22:04:42 GMT",
+    "last_modified": "Thu, 24 Dec 2026 23:04:42 GMT",
     "status": 200
    },
    {
-    "bytes": 700291,
+    "bytes": 699750,
     "file": "village",
-    "last_modified": "Thu, 24 Dec 2026 22:23:26 GMT",
+    "last_modified": "Thu, 24 Dec 2026 23:23:27 GMT",
     "status": 200
    },
    {
-    "bytes": 13788,
+    "bytes": 13587,
     "file": "kill_att",
-    "last_modified": "Thu, 24 Dec 2026 22:47:59 GMT",
+    "last_modified": "Thu, 24 Dec 2026 23:47:59 GMT",
     "status": 200
    },
    {
     "bytes": 18046,
     "file": "kill_def",
-    "last_modified": "Thu, 24 Dec 2026 22:04:43 GMT",
+    "last_modified": "Thu, 24 Dec 2026 23:04:43 GMT",
     "status": 200
    },
    {
-    "bytes": 8901,
+    "bytes": 8788,
     "file": "kill_sup",
-    "last_modified": "Thu, 24 Dec 2026 22:23:27 GMT",
+    "last_modified": "Thu, 24 Dec 2026 23:47:59 GMT",
     "status": 200
    },
    {
-    "bytes": 18628,
+    "bytes": 18324,
     "file": "kill_all",
-    "last_modified": "Thu, 24 Dec 2026 22:04:43 GMT",
+    "last_modified": "Thu, 24 Dec 2026 23:23:27 GMT",
     "status": 200
    },
    {
     "bytes": 952022,
     "file": "conquer",
-    "last_modified": "Thu, 24 Dec 2026 22:47:59 GMT",
+    "last_modified": "Thu, 24 Dec 2026 23:47:59 GMT",
     "status": 200
    }
   ],
