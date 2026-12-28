@@ -9,12 +9,12 @@
  },
  "counts": {
   "allies": 294,
-  "conquers_total": 97147,
+  "conquers_total": 97249,
   "players": 2098,
   "villages": 52585
  },
- "data_last_modified": "Mon, 28 Dec 2026 17:23:27 GMT",
- "duration_s": 105.8,
+ "data_last_modified": "Mon, 28 Dec 2026 18:23:26 GMT",
+ "duration_s": 129.7,
  "errors": [],
  "history_since_utc": "2026-09-11T18:49:35+00:00",
  "inaday": {
@@ -54,8 +54,8 @@
   "world": 8
  },
  "result": "neu",
- "run_local": "2026-12-28T18:55:41+01:00",
- "run_utc": "2026-12-28T17:55:41+00:00",
+ "run_local": "2026-12-28T19:55:39+01:00",
+ "run_utc": "2026-12-28T18:55:39+00:00",
  "tribe_ids": [
   456
  ],
@@ -64,62 +64,62 @@
   "changed": true,
   "counts": {
    "allies": 294,
-   "conquers_total": 97147,
+   "conquers_total": 97249,
    "players": 2098,
    "villages": 52585
   },
-  "dorfverluste": 98,
+  "dorfverluste": 122,
   "downloads": [
    {
-    "bytes": 37686,
+    "bytes": 37683,
     "file": "player",
-    "last_modified": "Mon, 28 Dec 2026 17:23:27 GMT",
+    "last_modified": "Mon, 28 Dec 2026 18:23:26 GMT",
     "status": 200
    },
    {
-    "bytes": 6756,
+    "bytes": 6754,
     "file": "ally",
-    "last_modified": "Mon, 28 Dec 2026 17:47:57 GMT",
+    "last_modified": "Mon, 28 Dec 2026 18:47:59 GMT",
     "status": 200
    },
    {
-    "bytes": 694143,
+    "bytes": 694149,
     "file": "village",
-    "last_modified": "Mon, 28 Dec 2026 17:23:27 GMT",
+    "last_modified": "Mon, 28 Dec 2026 18:04:43 GMT",
     "status": 200
    },
    {
     "bytes": 13005,
     "file": "kill_att",
-    "last_modified": "Mon, 28 Dec 2026 17:47:58 GMT",
+    "last_modified": "Mon, 28 Dec 2026 18:04:43 GMT",
     "status": 200
    },
    {
-    "bytes": 16968,
+    "bytes": 17033,
     "file": "kill_def",
-    "last_modified": "Mon, 28 Dec 2026 17:04:43 GMT",
+    "last_modified": "Mon, 28 Dec 2026 18:23:27 GMT",
     "status": 200
    },
    {
-    "bytes": 8414,
+    "bytes": 8439,
     "file": "kill_sup",
-    "last_modified": "Mon, 28 Dec 2026 17:23:27 GMT",
+    "last_modified": "Mon, 28 Dec 2026 18:47:59 GMT",
     "status": 200
    },
    {
     "bytes": 17539,
     "file": "kill_all",
-    "last_modified": "Mon, 28 Dec 2026 17:47:58 GMT",
+    "last_modified": "Mon, 28 Dec 2026 18:04:43 GMT",
     "status": 200
    },
    {
-    "bytes": 970748,
+    "bytes": 971675,
     "file": "conquer",
-    "last_modified": "Mon, 28 Dec 2026 17:23:27 GMT",
+    "last_modified": "Mon, 28 Dec 2026 18:47:59 GMT",
     "status": 200
    }
   ],
-  "new_conquers": 70,
+  "new_conquers": 102,
   "note": null
  }
 }
