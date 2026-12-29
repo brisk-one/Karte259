@@ -2534,3 +2534,67 @@ test("Sehr viele Paare aus Dorf und Fakeziel: kein „Maximum call stack size ex
   assert.equal(r.fehler, undefined);
   assert.ok(r.items.length > 100);
 });
+
+// Fakewellen (Dennis 29.12.2026 12:38): Fakezahlen je Ankunftstag, Verteilung über die Tage vor Bündeln
+const tagVon = ms => K.fmtZeit(ms).slice(0, 10);
+const jeZielTag = r => { const m = new Map(); r.items.forEach(i => { const k = i.t.id + "@" + tagVon(i.arrivalMs); m.set(k, (m.get(k) || 0) + 1); }); return m; };
+
+test("Fakewellen: jedes Ziel bekommt an jedem Ankunftstag seine Zahl, Abschicken gebündelt und nur im Zeitraum", () => {
+  const input = wellenSzenario({fakes_je_tag: true});
+  const r = K.plan(input);
+  assert.deepEqual(K.pruefePlan(r, input), []);
+  const m = jeZielTag(r);
+  ["05.11.2026", "06.11.2026", "07.11.2026"].forEach(tag => input.fakeTargets.forEach(t => assert.equal(m.get(t.id + "@" + tag), 2, t.id + " am " + tag)));
+  assert.equal(r.items.length, 24 * 3 * 2);
+  assert.equal(r.wellen.length, 3);
+  r.wellen.forEach(w => assert.deepEqual([w.soll, w.ist, w.voll, w.ohne], [48, 48, 24, 0]));
+  // Obergrenze je eigenem Dorf gilt je Tag, kein Paar am selben Tag doppelt
+  const je = new Map();
+  r.items.forEach(i => { const k = i.v.id + "@" + tagVon(i.arrivalMs); je.set(k, (je.get(k) || 0) + 1); });
+  assert.ok(Math.max(...je.values()) <= 3);
+  r.items.forEach(i => { assert.ok(!i.ausserhalb); assert.ok(K.ivHas(K.ivNorm(input.windows), i.sendMs)); });
+  // gebündelt: keine Sitzung mit nur einer Handvoll Fakes
+  Object.values(r.sitzungen).forEach(l => { assert.ok(l.length <= 4, l.length + " Sitzungen"); l.forEach(s => assert.ok(s.n >= 5, "Sitzung mit " + s.n)); });
+  // ohne die Einstellung zählen die Fakes über den ganzen Plan
+  const ohne = K.plan(wellenSzenario({}));
+  assert.equal(ohne.wellen, null);
+  assert.ok(ohne.items.length <= 48);
+});
+
+test("Fakewellen: eigene Zahl je Ziel, Herkunftsdorf, Aufstocken und Reduzieren je Spieler", () => {
+  const input = wellenSzenario({fakes_je_tag: true});
+  input.fakeTargets[0].n = 3; input.fakeTargets[1].n = 0;
+  const m = jeZielTag(K.plan(input));
+  assert.equal(m.get(input.fakeTargets[0].id + "@06.11.2026"), 3);
+  assert.equal(m.get(input.fakeTargets[1].id + "@06.11.2026"), undefined);
+  // je Herkunftsdorf: jedes eigene Dorf höchstens 1 Fake je Tag, die meisten schicken ihn auch
+  const h = wellenSzenario({fakes_je_tag: true, fake_modus: "herkunft", fakes_per_village: 1}), rh = K.plan(h);
+  assert.deepEqual(K.pruefePlan(rh, h), []);
+  const je = new Map();
+  rh.items.forEach(i => { const k = i.v.id + "@" + tagVon(i.arrivalMs); je.set(k, (je.get(k) || 0) + 1); });
+  assert.equal(Math.max(...je.values()), 1);
+  assert.ok(rh.items.length >= 80 * 3 * 0.9, rh.items.length + " von 240");
+  const auf = wellenSzenario({fakes_je_tag: true}); auf.attackers[0].fakeSoll = 150; auf.attackers[1].fakeMax = 20;
+  const ra = K.plan(auf);
+  assert.deepEqual(K.pruefePlan(ra, auf), []);
+  assert.equal(ra.items.filter(i => i.att === 301).length, 150);
+  assert.ok(ra.items.filter(i => i.att === 302).length <= 20);
+});
+
+test("Fakewellen: nicht erreichbarer Tag wird genannt, mit Vorschlag zum Abschicken", () => {
+  const input = wellenSzenario({fakes_je_tag: true}, {extra: {windows: K.parseFenster("04.11.2026 08:00 bis 10:00").fenster}});
+  const r = K.plan(input), letzter = r.wellen[2];
+  assert.deepEqual(K.pruefePlan(r, input), []);
+  assert.equal(letzter.ist, 0);
+  assert.equal(letzter.fehlt.zeit, letzter.soll);
+  assert.ok(letzter.besser.length && letzter.besser.every(b => b.um > input.windows[0][1]));
+  assert.ok(r.warnings.some(w => w.art === "wellen"));
+});
+
+test("Fakewellen gelten nur in reinen Fakeplänen, mit AG-Zielen bleibt alles wie bisher", () => {
+  const kurz = r => r.items.map(i => [i.v.id, i.t.id, i.kind, i.sendMs]);
+  const an = K.plan(szenario({fakes_je_tag: true})), aus = K.plan(szenario({}));
+  assert.deepEqual(kurz(an), kurz(aus));
+  assert.equal(an.wellen, null);
+  assert.ok(an.warnings.some(w => w.art === "wellen"));
+});

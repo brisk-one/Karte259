@@ -89,6 +89,7 @@ const CFG_DEFAULT = {
   extra_fakes: false,         // zusätzliche Fakeziele aus dem Stamm der Zielspieler
   extra_fakes_per_village: 1, // Fakes je Zieldorf für diese Stammesmitglieder, nachrangig zu den Pflicht- und weiteren Fakezielen (Dennis 10.11.2026)
   fakes_max_je_dorf: 4,       // höchstens so viele Fakes aus einem eigenen Dorf (Dennis 10.11.2026 00:52)
+  fakes_je_tag: false,        // Fakewellen (Dennis 29.12.2026): alle Fakezahlen gelten je Ankunftstag, nur in reinen Fakeplänen
   fake_ank_wie_echt: true,    // Fakes kommen an wie die Offs und AGs ihres Zielspielers (Dennis 04.12.2026 01:07), sonst im ganzen Zeitraum
   fake_min_punkte: 0,         // Fakeziele erst ab dieser Punktzahl, kleinere Dörfer fakt keiner (Dennis 04.12.2026 00:56); 0: alle.
                               // Wirkt auf der Seite beim Zusammenstellen der Fakeziele, der Kern bekommt sie schon gefiltert
@@ -1119,6 +1120,330 @@ function zeitraumWahl(input, OA, ids) {
   }
   return res;
 }
+/** Fakewellen (Dennis 29.12.2026 12:38: „jeden Tag z. B. 2 bis 3 Angriffe auf ein Dorf“, „alle ein bis zwei Tage eine Fakewelle“,
+    Verteilung über die Tage geht vor Bündeln): reiner Fakeplan, in dem alle Fakezahlen je Ankunftstag gelten. Jeder Tag mit
+    Ankunftszeitraum ist eine Welle. Die Abschickzeiträume je Spieler werden in Blöcke von WELLE_BLOCK_MS geteilt; gewählt wird
+    immer der Block, in dem die meisten noch fehlenden Fakes losgehen können (für alle Tage zugleich, ein Block kann mehrere
+    Wellen bedienen), Blöcke neben einer schon benutzten Sitzung zuerst, Spieler im Verhältnis zu ihren Dörfern. Jeder Fake
+    bekommt gleich seine Abschickzeit. Durchgänge: tagsüber im normalen Takt, tagsüber im Mindestabstand, dann nachts genauso.
+    Takt: Mindestabstandtendenz, bei vielen Fakes dichter, damit ein Spieler je Welle rund WELLE_SITZUNG_MS braucht, nie unter dem
+    Mindestabstand. Abschickzeiträume sind hier fest; was nicht hineinpasst, steht je Tag in „wellen“. Truppen zählen über alle
+    Tage zusammen (Fakes gelten als verloren). */
+const WELLE_BLOCK_MS = 30 * 60000, WELLE_SITZUNG_MS = 2 * 3600000, WELLE_NEU = 10, WELLE_PAUSE_MS = 5 * 60000, TAUSCH_MS = 5000;
+function fakeWellen(o) {
+  const {att, quellen, ziele, ANK, cfg, world, pop, rng, ab} = o;           // ziele: [{t, ex}]
+  const herkunft = cfg.fake_modus === "herkunft", maxQ = Math.max(1, Math.round(cfg.fakes_max_je_dorf || 4));
+  const tagVon = ms => fmtZeit(ms).slice(0, 10), tage = [];
+  ANK.slice().sort((a, b) => a.from - b.from).forEach(a => {
+    const k = tagVon(a.from), d = tage.find(x => x.k === k);
+    if (d) d.teile.push([a.from, a.to]); else tage.push({k, teile: [[a.from, a.to]]});
+  });
+  const D = tage.length, Z = ziele.length, DZ = D * Z;
+  const spieler = [...att.values()].map(a => ({a, q: quellen.filter(v => v.att === a.id)})).filter(x => x.q.length);
+  const topfVon = a => a.fakeModus === "ziel" ? "s" + a.id : "alle";
+  // Obergrenze je eigenem Dorf und Tag
+  const kappe = a => a.fakeModus === "dorf" ? Math.min(a.fakeN, maxQ) : herkunft && a.fakeModus !== "ziel" ? Math.min(cfg.fakes_per_village, maxQ) : maxQ;
+  // Bedarf je Topf, Tag und Ziel
+  const haupt = Math.max(1, ziele.filter(z => !z.ex).length);
+  const jeTagAlle = spieler.filter(x => x.a.fakeModus !== "ziel").reduce((n, x) => n + x.q.length * kappe(x.a), 0);
+  const soll = new Map();
+  spieler.forEach(({a}) => {
+    const k = topfVon(a);
+    if (soll.has(k)) return;
+    const arr = new Int32Array(DZ);
+    for (let d = 0; d < D; d++) ziele.forEach(({t, ex}, i) => {
+      arr[d * Z + i] = k !== "alle" ? (ex ? Math.min(a.fakeN, cfg.extra_fakes_per_village) : a.fakeN)
+        : ex ? cfg.extra_fakes_per_village : herkunft ? Math.ceil(jeTagAlle / haupt) : t.n != null ? t.n : cfg.fakes_per_village;
+    });
+    soll.set(k, arr);
+  });
+  const rem = new Map([...soll].map(([k, arr]) => [k, Int32Array.from(arr)])), hat = new Int32Array(DZ);
+  const gapMs = Math.max(1000, cfg.min_send_gap_s * 1000), zielMs = Math.max(gapMs, (cfg.send_gap_target_s || 0) * 1000);
+  const gesamt = [...soll.values()].reduce((n, arr) => n + arr.reduce((x, y) => x + y, 0), 0);
+  const takt = Math.max(gapMs, Math.min(zielMs, Math.floor(WELLE_SITZUNG_MS / Math.max(1, gesamt / Math.max(1, D * spieler.length)) / 1000) * 1000));
+  const letzte = Math.max(...tage.map(t => t.teile[t.teile.length - 1][1]));
+  // Blöcke je Spieler; je Block, Tag und Ziel die Zahl der Dörfer, deren Fake darin losgehen kann
+  spieler.forEach(x => {
+    const {a, q} = x;
+    x.topf = topfVon(a); x.arr = []; x.n = 0; x.bl = []; x.kappe = kappe(a);
+    x.tr = q.map(v => ziele.map(({t}) => travelS(world, "ram", dist(v, t)) * 1000));
+    x.darf = ziele.map(({t, ex}) => !ex || t.manuell || moral(world.moral, a.points, t.ownerPoints || 0, t.ownerDays) >= cfg.moral_threshold);
+    x.w = ivIntersect(a.wunschF.length ? a.wunschF : a.fensterF, [[0, letzte]]);
+    x.w.forEach(([l, u]) => {
+      for (let s = Math.ceil(l / 1000) * 1000; s <= u; s += WELLE_BLOCK_MS) x.bl.push({x, von: s, bis: Math.min(u, s + WELLE_BLOCK_MS - 1000), cnt: null, n: 0, nacht: istNacht(world, s)});
+    });
+    const bl = x.bl;
+    bl.forEach(b => { b.cnt = new Int32Array(DZ); });
+    if (!bl.length) return;
+    q.forEach((v, vi) => {
+      if (!v.fakeFaehig) return;
+      for (let i = 0; i < Z; i++) {
+        if (!x.darf[i]) continue;
+        const tr = x.tr[vi][i];
+        for (let d = 0; d < D; d++) for (const [f0, f1] of tage[d].teile) {
+          const lo = f0 - tr, hi = f1 - tr;
+          let p = 0, r = bl.length;                          // erster Block, der nicht vor lo endet
+          while (p < r) { const m = (p + r) >> 1; if (bl[m].bis < lo) p = m + 1; else r = m; }
+          for (; p < bl.length && bl[p].von <= hi; p++) bl[p].cnt[d * Z + i]++;
+        }
+      }
+    });
+  });
+  // Auswahl je Tag und Ziel über alle Blöcke: knappe zuerst bedienen
+  const wahlZahl = new Float64Array(DZ);
+  spieler.forEach(x => x.bl.forEach(b => { for (let j = 0; j < DZ; j++) wahlZahl[j] += b.cnt[j]; }));
+  const fakes = [], benutzt = new Set(), paare = new Map(), jeTag = new Map();
+  const tagZahl = (v, d) => jeTag.get(v.id + ":" + d) || 0;
+  const naechster = (v, a) => fakeAus(v.fakeAv, v.fakeMin, pop, "kata", a.rammenMax) || fakeAus(v.fakeAv, v.fakeMin, pop, "spaeher", a.rammenMax);
+  const nah = (x, b) => {                                    // grenzt der Block an eine benutzte Zeit dieses Spielers?
+    const arr = x.arr;
+    let lo = 0, hi = arr.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < b.von) lo = m + 1; else hi = m; }
+    return {vor: lo > 0 && b.von - arr[lo - 1] <= SITZUNG_PAUSE_MS, nach: lo < arr.length && arr[lo] - b.bis <= SITZUNG_PAUSE_MS};
+  };
+  /** Freie Abschickzeiten im Block im Takt g, von der Seite der schon benutzten Sitzung her. */
+  const plaetze = (x, b, g) => {
+    const out = [], n = nah(x, b);
+    for (let s = b.von; s <= b.bis; s += g) if (nachbarAbstand(x.arr, s) >= g) out.push(s);
+    return n.nach && !n.vor ? out.reverse() : out;
+  };
+  const bedarf = (b, r) => { let n = 0; for (let j = 0; j < DZ; j++) if (r[j] > 0 && b.cnt[j] > 0) n += Math.min(r[j], b.cnt[j]); return n; };
+  const fuellen = (b, g, r, kap, grenze) => {
+    const {x} = b, {a, q} = x, frei = plaetze(x, b, g), nix = new Set();
+    let gesetzt = 0;
+    for (let weiter = true; weiter && frei.length && x.n < grenze;) {
+      weiter = false;
+      const liste = [];
+      for (let j = 0; j < DZ; j++) if (r[j] > 0 && b.cnt[j] > 0 && !nix.has(j)) {
+        const ex = ziele[j % Z].ex;
+        liste.push({j, k: (cfg.fake_verteilung === "haupt" && ex ? 1e6 : 0) + hat[j] * 1000 + (ex ? 500 : 0), w: wahlZahl[j], z: rng()});
+      }
+      liste.sort((p, s) => p.k - s.k || p.w - s.w || p.z - s.z);
+      const stufe = liste.length ? liste[0].k : 0;
+      // eigene Dörfer je Tag nach Last (wenige Fakes zuerst); innerhalb der Runde kommt jedes möglichst nur einmal dran
+      const reihe = tage.map(() => null), dran = new Set();
+      const reiheVon = d => reihe[d] || (reihe[d] = q.map((v, vi) => ({v, vi, c: tagZahl(v, d) * 1000 + v.fakes * 300 + rng() * 200}))
+        .filter(e => e.v.fakeFaehig && e.v.wellenF && tagZahl(e.v, d) < kap).sort((p, s) => p.c - s.c));
+      for (const {j, k} of liste) {
+        if (!frei.length || x.n >= grenze) break;
+        if (k > stufe && weiter) break;                      // erst jedes Ziel einen, dann neu ordnen
+        const d = Math.floor(j / Z), i = j % Z, t = ziele[i].t;
+        // dasselbe Paar an einem anderen Tag oder ein Dorf zweimal in der Runde nur, wenn sonst nichts passt
+        let best = null, bestS = 9;
+        for (const {v, vi} of reiheVon(d)) {
+          if (!v.wellenF || tagZahl(v, d) >= kap || benutzt.has(v.id + ":" + j)) continue;
+          const strafe = (dran.has(v.id) ? 1 : 0) + (paare.has(v.id + ":" + i) ? 2 : 0);
+          if (strafe >= bestS) continue;
+          const tr = x.tr[vi][i];
+          let p = -1;
+          for (const [f0, f1] of tage[d].teile) { p = frei.findIndex(s => s >= f0 - tr && s <= f1 - tr); if (p >= 0) break; }
+          if (p < 0) continue;
+          best = {v, p, tr}; bestS = strafe;
+          if (!strafe) break;
+        }
+        if (!best) { nix.add(j); continue; }
+        const {v, p, tr} = best, f = v.wellenF, s = frei.splice(p, 1)[0];
+        v.fakeAv.catapult -= f.catapult; v.fakeAv.spy -= f.spy; v.fakeAv.ram -= f.ram;
+        v.fakes++; v.wellenF = naechster(v, a); dran.add(v.id);
+        jeTag.set(v.id + ":" + d, tagZahl(v, d) + 1); benutzt.add(v.id + ":" + j); paare.set(v.id + ":" + i, (paare.get(v.id + ":" + i) || 0) + 1);
+        einsortieren(x.arr, s); x.n++; hat[j]++; r[j]--; gesetzt++; weiter = true;
+        fakes.push({v, t, f, extra: ziele[i].ex, T: s + tr, s, x, j, r, tag: d});
+      }
+    }
+    return gesetzt;
+  };
+  quellen.forEach(v => { if (v.fakeFaehig) v.wellenF = naechster(v, att.get(v.att)); });
+  // neue Sitzung nur, wenn sie sich lohnt; in kleinen Plänen reichen entsprechend weniger Fakes
+  const neuMin = Math.min(WELLE_NEU, Math.max(1, Math.ceil(gesamt * 0.03)));
+  const last = x => x.n / x.q.length, grenzeMax = x => x.a.fakeMax != null ? x.a.fakeMax : Infinity;
+  const lauf = (liste, remVon, kapVon, grenzeVon) => {
+    [[false, takt], [false, gapMs], [true, takt], [true, gapMs]].forEach(([nachts, g], nr, alle) => {
+      if (nr % 2 && g === alle[nr - 1][1]) return;
+      const offen = [];
+      liste.forEach(x => x.bl.forEach(b => { if (nachts || !b.nacht) offen.push({b, n: Infinity}); }));
+      // der erwartete Gewinn sinkt nur: ein alter Wert ist eine Obergrenze, neu gerechnet wird nur der jeweils beste
+      while (offen.length) {
+        const min = Math.min(...liste.map(last)), stand = {};
+        let e = null, w = -Infinity;
+        for (;;) {
+          e = null; w = -Infinity;
+          for (const y of offen) {
+            const h = nah(y.b.x, y.b), c = y.n - (h.vor || h.nach ? 0 : neuMin) - (last(y.b.x) - min) * 20;
+            if (c > w) { w = c; e = y; }
+          }
+          if (!e || e.stand === stand) break;
+          e.n = Math.min(bedarf(e.b, remVon(e.b.x)), plaetze(e.b.x, e.b, g).length); e.stand = stand;
+        }
+        if (!e) break;
+        offen.splice(offen.indexOf(e), 1);
+        const h = nah(e.b.x, e.b);
+        if (!(e.n > 0) || (!h.vor && !h.nach && e.n < neuMin)) continue;
+        e.b.n += fuellen(e.b, g, remVon(e.b.x), kapVon(e.b.x), grenzeVon(e.b.x));
+      }
+    });
+  };
+  if (Z) lauf(spieler, x => rem.get(x.topf), x => x.kappe, grenzeMax);
+  // Fakes je Spieler aufstocken: über die Zahl je Ziel hinaus, je Runde ein Fake mehr je Ziel und Tag
+  const aufstocken = [];
+  spieler.forEach(x => {
+    if (!(x.a.fakeSoll > 0)) return;
+    const vorher = x.n, kap = Math.max(x.kappe, Math.ceil(x.a.fakeSoll / Math.max(1, x.q.length * D)) + 1);
+    for (let r = 0; r < 20 && Z && x.n < x.a.fakeSoll; r++) {
+      const vor = x.n, eins = new Int32Array(DZ).fill(1);
+      lauf([x], () => eins, () => kap, () => x.a.fakeSoll);
+      if (x.n === vor) break;
+    }
+    aufstocken.push({a: x.a, soll: x.a.fakeSoll, ist: x.n, vorher});
+  });
+  // Einzelne Nachzügler (Gruppen unter neuMin Fakes mit mehr als WELLE_PAUSE_MS Abstand zum Rest) entfallen: für eine Handvoll
+  // Fakes setzt sich keiner noch einmal hin
+  let einzeln = 0;
+  spieler.forEach(x => {
+    const ihre = fakes.filter(f => f.x === x).sort((p, s) => p.s - s.s), gruppen = [];
+    ihre.forEach(f => { const g = gruppen[gruppen.length - 1]; if (g && f.s - g[g.length - 1].s <= WELLE_PAUSE_MS) g.push(f); else gruppen.push([f]); });
+    gruppen.filter(g => g.length < neuMin).forEach(g => g.forEach(f => {
+      f.weg = true; einzeln++; x.n--; x.arr.splice(x.arr.indexOf(f.s), 1); hat[f.j]--; f.r[f.j]++;
+      f.v.fakeAv.catapult += f.f.catapult; f.v.fakeAv.spy += f.f.spy; f.v.fakeAv.ram += f.f.ram; f.v.fakes--; f.v.wellenF = naechster(f.v, x.a);
+      jeTag.set(f.v.id + ":" + f.tag, tagZahl(f.v, f.tag) - 1); benutzt.delete(f.v.id + ":" + f.j);
+    }));
+  });
+  for (let i = fakes.length - 1; i >= 0; i--) if (fakes[i].weg) fakes.splice(i, 1);
+  // Tauschen: fehlt einem Ziel an einem Tag noch etwas, weil die passenden Dörfer schon an der Obergrenze sind, übernimmt ein
+  // anderes Dorf einen ihrer Fakes; ein Ziel ganz ohne Fake bekommt notfalls einen von einem Ziel mit mindestens zweien.
+  // Abschickzeiten in den vorhandenen Sitzungen oder direkt daran, tagsüber
+  const vonDorf = new Map(), vdK = (v, d) => v.id + ":" + d;
+  fakes.forEach(f => { const k = vdK(f.v, f.tag); if (!vonDorf.has(k)) vonDorf.set(k, []); vonDorf.get(k).push(f); });
+  const freiVon = x => {
+    const out = [];
+    sitzungenAus(x.arr).forEach(([l, u]) => ivIntersect([[l - WELLE_BLOCK_MS / 2, u + WELLE_BLOCK_MS / 2]], x.w).forEach(([p0, p1]) => {
+      for (let p = Math.ceil(p0 / 1000) * 1000; p <= p1; p += gapMs) if (!istNacht(world, p) || (p >= l && p <= u)) out.push({p, c: Math.max(0, l - p, p - u)});
+    }));
+    return out.sort((a, b) => a.c - b.c || a.p - b.p).map(e => e.p);
+  };
+  spieler.forEach(x => { x.frei = freiVon(x); x.vi = new Map(x.q.map((v, vi) => [v.id, vi])); });
+  const platzFuer = (x, vi, d, i, dazu) => {
+    const tr = x.tr[vi][i];
+    for (const [f0, f1] of tage[d].teile) {
+      if (dazu != null && dazu >= f0 - tr && dazu <= f1 - tr) return dazu;
+      const p = x.frei.find(s => s >= f0 - tr && s <= f1 - tr && nachbarAbstand(x.arr, s) >= gapMs);
+      if (p != null) return p;
+    }
+    return null;
+  };
+  const raus = (x, s) => { const i = x.arr.indexOf(s); if (i >= 0) x.arr.splice(i, 1); };
+  const setzen = (f, x, v, d, i, s) => {                    // Fake f auf Dorf v, Ziel i, Abschickzeit s umschreiben
+    f.x = x; f.v = v; f.t = ziele[i].t; f.extra = ziele[i].ex; f.tag = d; f.j = d * Z + i; f.r = rem.get(x.topf); f.s = s; f.T = s + x.tr[x.vi.get(v.id)][i];
+    einsortieren(x.arr, s); benutzt.add(v.id + ":" + f.j);
+  };
+  const neuerFake = (x, v, d, i, s) => {
+    const f = {f: v.wellenF}, k = vdK(v, d);
+    v.fakeAv.catapult -= f.f.catapult; v.fakeAv.spy -= f.f.spy; v.fakeAv.ram -= f.f.ram; v.fakes++; v.wellenF = naechster(v, x.a);
+    jeTag.set(k, tagZahl(v, d) + 1); x.n++; hat[d * Z + i]++; rem.get(x.topf)[d * Z + i]--;
+    setzen(f, x, v, d, i, s); fakes.push(f);
+    if (!vonDorf.has(k)) vonDorf.set(k, []);
+    vonDorf.get(k).push(f);
+  };
+  const kannNoch = (x, v, d) => v.fakeFaehig && v.wellenF && tagZahl(v, d) < x.kappe && x.n < grenzeMax(x);
+  const keinErsatz = new Set();                              // Ziele, für die kein Dorf mehr einspringen kann
+  const tauschen = j => {
+    const d = Math.floor(j / Z), i = j % Z;
+    for (const x of spieler) {                               // direkt: ein Dorf mit Luft
+      if (!(rem.get(x.topf)[j] > 0) || !x.darf[i]) continue;
+      for (let vi = 0; vi < x.q.length; vi++) {
+        const v = x.q[vi];
+        if (!kannNoch(x, v, d) || benutzt.has(v.id + ":" + j)) continue;
+        const s = platzFuer(x, vi, d, i);
+        if (s != null) { neuerFake(x, v, d, i, s); return true; }
+      }
+    }
+    for (const x of spieler) {
+      if (!(rem.get(x.topf)[j] > 0) || !x.darf[i]) continue;
+      for (let vi = 0; vi < x.q.length; vi++) {
+        const v = x.q[vi];
+        if (!v.fakeFaehig || benutzt.has(v.id + ":" + j)) continue;
+        for (const f of vonDorf.get(vdK(v, d)) || []) {
+          const i2 = f.j % Z, j2 = f.j, s0 = f.s;
+          if (f.r !== rem.get(x.topf)) continue;
+          raus(x, s0);
+          const s1 = platzFuer(x, vi, d, i, s0);
+          if (s1 == null) { einsortieren(x.arr, s0); continue; }
+          let ersatz = null;
+          if (!keinErsatz.has(x.topf + ":" + j2)) for (const y of spieler) {
+            if (y.topf !== x.topf || !y.darf[i2]) continue;
+            einsortieren(x.arr, s1);
+            for (let wi = 0; wi < y.q.length && !ersatz; wi++) {
+              const w = y.q[wi];
+              if (w === v || !kannNoch(y, w, d) || benutzt.has(w.id + ":" + j2)) continue;
+              const s2 = platzFuer(y, wi, d, i2);
+              if (s2 != null) ersatz = {y, w, s2};
+            }
+            raus(x, s1);
+            if (ersatz) break;
+          }
+          if (!ersatz) keinErsatz.add(x.topf + ":" + j2);
+          if (!ersatz && !(hat[j] === 0 && hat[j2] >= 2)) { einsortieren(x.arr, s0); continue; }
+          benutzt.delete(v.id + ":" + j2); hat[j2]--; f.r[j2]++;
+          setzen(f, x, v, d, i, s1); hat[j]++; f.r[j]--;
+          if (ersatz) neuerFake(ersatz.y, ersatz.w, d, i2, ersatz.s2);
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  const fehlend = [];
+  for (let j = 0; j < DZ; j++) if (wahlZahl[j] > 0 && [...rem.values()].some(r => r[j] > 0)) fehlend.push(j);
+  fehlend.sort((p, s) => hat[p] - hat[s] || wahlZahl[p] - wahlZahl[s]);
+  const tauschEnde = Date.now() + TAUSCH_MS;
+  const nichts = new Set();                                  // hier geht auch mit Tauschen nichts
+  let getauscht = 0;
+  for (let runde = 0; runde < 20; runde++) {                 // je Runde höchstens ein Fake je Ziel, damit keiner leer ausgeht
+    let n = 0;
+    for (const j of fehlend) {
+      if (Date.now() > tauschEnde) break;
+      if (nichts.has(j) || ![...rem.values()].some(r => r[j] > 0)) continue;
+      if (tauschen(j)) n++; else nichts.add(j);
+    }
+    getauscht += n;
+    if (!n || Date.now() > tauschEnde) break;
+  }
+  // Bilanz je Welle: was fehlt und woran es liegt (Abschickzeiten passen nicht, kein Platz mehr, Dörfer ausgeschöpft)
+  const wellen = tage.map((tag, d) => {
+    const w = {tag: tag.k, von: tag.teile[0][0], bis: tag.teile[tag.teile.length - 1][1], soll: 0, ist: 0, ziele: 0, voll: 0, ohne: 0, je: {}, fehlt: {zeit: 0, platz: 0, dorf: 0}, zeitZiele: 0, besser: []};
+    fakes.forEach(f => { if (f.tag === d) { w.ist++; w.je[f.v.att] = (w.je[f.v.att] || 0) + 1; } });
+    const ohneZeit = [];
+    for (let i = 0; i < Z; i++) {
+      const j = d * Z + i;
+      let sz = 0, fehlt = 0, zeit = 0;
+      soll.forEach((arr, k) => {
+        sz += arr[j];
+        const r = Math.max(0, rem.get(k)[j]);
+        if (!r) return;
+        fehlt += r;
+        const sp = spieler.filter(x => x.topf === k);
+        if (!sp.some(x => x.bl.some(b => b.cnt[j] > 0))) { w.fehlt.zeit += r; zeit += r; return; }
+        const kann = sp.some(x => x.n < grenzeMax(x) && x.q.some((v, vi) => v.fakeFaehig && v.wellenF && x.darf[i] && tagZahl(v, d) < x.kappe && !benutzt.has(v.id + ":" + j) &&
+          tag.teile.some(([f0, f1]) => ivIntersect(x.w, [[f0 - x.tr[vi][i], f1 - x.tr[vi][i]]]).length)));
+        w.fehlt[kann ? "platz" : "dorf"] += r;
+      });
+      if (!sz) continue;
+      w.ziele++; w.soll += sz;
+      if (!fehlt) w.voll++;
+      if (!hat[j]) w.ohne++;
+      if (zeit) { w.zeitZiele++; ohneZeit.push(i); }
+    }
+    // Vorschlag: wann ein Spieler abschicken müsste, damit die zeitlich nicht erreichbaren Ziele an diesem Tag Fakes bekommen
+    if (ohneZeit.length) spieler.forEach(x => {
+      const ivs = [];
+      x.q.forEach((v, vi) => { if (v.fakeFaehig) ohneZeit.forEach(i => { if (x.darf[i]) tag.teile.forEach(([f0, f1]) => { ivIntersect(ab, [[f0 - x.tr[vi][i], f1 - x.tr[vi][i]]]).forEach(iv => ivs.push(iv)); }); }); });
+      const um = ivs.length ? dichtesterPunkt(ivs, []) : null;
+      if (um != null) w.besser.push({att: x.a.id, um});
+    });
+    return w;
+  });
+  return {fakes: fakes.map(f => ({v: f.v, t: f.t, f: f.f, extra: f.extra, T: f.T})), wellen, takt, einzeln, getauscht, aufstocken};
+}
+
 function planKern(input) {
   const world = input.world || makeWorld();
   const cfg = Object.assign({}, CFG_DEFAULT, input.cfg);
@@ -2698,7 +3023,16 @@ function planKern(input) {
       laeufe(fakeZiele, false); laeufe(extra, true);
     }
   };
-  verteilen();
+  // Fakewellen (Dennis 29.12.2026): eigene Verteilung mit festen Abschickzeiten, nur in reinen Fakeplänen
+  const kernDa = (input.agTargets || []).length > 0 || (input.offTargets || []).length > 0, wellenAn = !!cfg.fakes_je_tag && !kernDa;
+  let wellen = null;
+  if (cfg.fakes_je_tag && kernDa) warnings.push({art: "wellen", text: "„Fakewellen“ wirken nur in reinen Fakeplänen; mit AG- oder Off-Zielen zählen die Fakes wie bisher über den ganzen Plan"});
+  if (wellenAn) {
+    wellen = fakeWellen({att, quellen: fakeQuellen, ziele: fakeZiele.map(t => ({t, ex: false})).concat(extra.map(t => ({t, ex: true}))), ANK, cfg, world, pop, rng, ab});
+    // „jeden Tag“: Tage, die aus keinem Abschickzeitraum erreichbar sind, gehören nicht zum Plan
+    if (EIN.some(a => a.taeglich)) wellen.wellen = wellen.wellen.filter(w => w.ist || w.fehlt.zeit < w.soll);
+    wellen.fakes.forEach(f => fakes.push(f));
+  } else verteilen();
   // Je Herkunftsdorf: jedes Dorf schickt N Fakes, Ziele gleichmäßig verteilt (wenig befakte und nahe zuerst), nie zweimal
   // dasselbe Ziel aus einem Dorf; Spieler mit „N je Fakeziel“ bleiben bei ihrem eigenen Topf
   const herkunftLauf = modus => {
@@ -2730,13 +3064,18 @@ function planKern(input) {
       fakeDazu(v, best.t, f, best.ex);
     });
   };
-  if (herkunft) { herkunftLauf("kata"); herkunftLauf("spaeher"); }
+  if (herkunft && !wellenAn) { herkunftLauf("kata"); herkunftLauf("spaeher"); }
   // Fakes je Spieler aufstocken (Dennis 13.11.2026 09:27: ein Spieler bekam nur wenige): bis zur gewünschten Gesamtzahl aus seinen
   // Dörfern, reihum, auf die Ziele mit den wenigsten Fakes (auch über „Fakes je Zieldorf“ hinaus), nie zweimal dasselbe Ziel aus
   // einem Dorf, in seinen Sitzungen wie alle Fakes. „Fakes aus einem Dorf höchstens“ wird für ihn so weit wie nötig angehoben.
   const fakeAufstocken = [];
+  if (wellenAn) wellen.aufstocken.forEach(x => {
+    fakeAufstocken.push(Object.assign({grund: null}, x));
+    if (x.ist < x.soll) warnings.push({art: "fakesoll", text: x.a.name + ": " + x.ist + " von " + x.soll + " gewünschten Fakes" + (x.ist > x.vorher ? " (" + (x.ist - x.vorher) + " dazu)" : "") +
+      "; mehr passen nicht in seine Abschickzeiträume, oder seine Dörfer haben keine Truppen für weitere Fakes"});
+  });
   att.forEach(a => {
-    if (!(a.fakeSoll > 0)) return;
+    if (wellenAn || !(a.fakeSoll > 0)) return;
     const quellen = fakeQuellen.filter(v => v.att === a.id);
     let ist = fakes.filter(f => f.v.att === a.id).length;
     const vorher = ist;
@@ -2824,7 +3163,7 @@ function planKern(input) {
   const zielAlle = fakeZiele.concat(extra), ankEnde = t => Math.max(...ANKF(t).map(a => a.to));
   att.forEach(a => {
     const z = fakeDoerfer.get(a.id);
-    if (!z || !z.faehig || !zielAlle.length) return;
+    if (wellenAn || !z || !z.faehig || !zielAlle.length) return;
     const qs = villages.filter(v => v.att === a.id && v.fakeFaehig);
     let nah = null;
     z.zeit = qs.filter(v => {
@@ -2852,12 +3191,15 @@ function planKern(input) {
   const sollT = t => (gemeinsam ? (t.n != null ? t.n : cfg.fakes_per_village) : 0) + topfSoll;
   const fakeUnter = fakeZiele.filter(t => sollT(t) > 0 && fakes.filter(f => f.t.id === t.id).length < sollT(t)).length;
   const eigeneZahl = fakeZiele.some(t => t.n != null);
-  if (fakeUnter) warnings.push({art: "fake", text: fakeUnter + " von " + fakeZiele.length + " Fakezielen unter " + (eigeneZahl ? "ihrer gewünschten Zahl" : "dem Richtwert von " + sollT({}) + " Fakes")});
+  if (wellenAn) {
+    const fehlt = wellen.wellen.filter(w => w.ist < w.soll);
+    if (fehlt.length) warnings.push({art: "wellen", text: "Fakewellen: " + fehlt.map(w => w.tag.slice(0, 6) + " " + w.ist + " von " + w.soll + " Fakes").join(", ") + " (Gründe siehe „Fakewellen“)"});
+  } else if (fakeUnter) warnings.push({art: "fake", text: fakeUnter + " von " + fakeZiele.length + " Fakezielen unter " + (eigeneZahl ? "ihrer gewünschten Zahl" : "dem Richtwert von " + sollT({}) + " Fakes")});
   // von Hand gewählte Stammesmitglieder ganz ohne Fake: Hinweis (sonst sind fehlende Fakes bei Mitgliedern kein Hinweis wert)
   const manuell = new Set(extra.filter(t => t.manuell).map(t => t.owner)), mitFake = new Set(fakes.filter(f => f.extra && f.t.manuell).map(f => f.t.owner));
   const ohne = [...manuell].filter(o => !mitFake.has(o)).length;
   if (ohne) warnings.push({art: "fake", text: ohne + " von Hand gewählte" + (ohne === 1 ? "s Stammesmitglied" : " Stammesmitglieder") + " ohne Fake: Laufzeit passt in keine Abschicksitzung oder Truppen reichen nicht"});
-  if (herkunft) {
+  if (herkunft && !wellenAn) {
     const qs = fakeQuellen.filter(v => att.get(v.att).fakeModus !== "ziel"), unter = qs.filter(v => v.fakes < sollQ(v)).length;
     if (unter) warnings.push({art: "fake", text: unter + " von " + qs.length + " Herkunftsdörfern unter ihrer Fakezahl (Truppen, Fakelimit, Abschickzeiten oder zu wenige Fakeziele)"});
   }
@@ -2945,9 +3287,9 @@ function planKern(input) {
       return Object.assign(item("offziel", o, t, u, langsamste(u, world), offsets[i], ++aktionNr), {pos: i});
     })});
   });
-  fakes.forEach(({v, t, f, frueh}) => {
+  fakes.forEach(({v, t, f, frueh, T}) => {
     const u = emptyUnits(); u.catapult = f.catapult; u.spy = f.spy; u.ram = f.ram;
-    blocks.push({art: "fake", key: "fake:" + t.id + ":" + v.id, ziel: t, frueh: !!frueh, items: [item("fake", v, t, u, "ram", 0, ++aktionNr)]});
+    blocks.push({art: "fake", key: "fake:" + t.id + ":" + v.id, ziel: t, frueh: !!frueh, wellenT: T != null ? T : null, items: [item("fake", v, t, u, "ram", 0, ++aktionNr)]});
   });
 
   const zeit = zeitenPlanen(blocks, Object.assign({}, zeitCtx, {warnings, vorgabe, fakeAnker, fakeFrueh, fakeExtra, schnell: !!input._schnell, fakesVorAG: !streng,
@@ -3093,6 +3435,7 @@ function planKern(input) {
           warnings, stats: statistik(items, zielInfo, att), cfg, k, form, zeit, knapp, sitzungen, hinweise,
           fakeAufstocken: fakeAufstocken.map(x => ({att: x.a.id, soll: x.soll, ist: x.ist, vorher: x.vorher, grund: x.grund})),
           fakeReduziert: fakeReduziert.map(x => ({att: x.a.id, max: x.max, vorher: x.vorher, ist: x.ist})),
+          wellen: wellen ? wellen.wellen : null,        // Fakewellen je Ankunftstag (29.12.2026)
           fakeDoerfer: Object.fromEntries([...fakeDoerfer].map(([a, z]) => [a, z])),
           bewertung: bewertung(items, zielInfo, att, world, Math.max(0, +cfg.ankunft_spanne_h || 0) * 3600000),
           // Ankunftsteil je AG- und Off-Ziel (Häkchen je Zeitraum, 19.11.2026): {Ziel-ID: {from, to, nr}}
@@ -3476,6 +3819,8 @@ function zeitenPlanen(blocks, ctx) {
       const x = b.aktionen[0];
       if (!sends.has(x.att)) sends.set(x.att, []);
       const arr = sends.get(x.att);
+      // Fakewellen (29.12.2026): die Abschickzeit steht schon fest
+      if (b.wellenT != null) { b.T = b.wellenT; ok++; einsortieren(arr, b.T + x.rel); return; }
       // Vorlauf-Fakes in die frühe Sitzung, die übrigen in die Sitzungen; nur wo dort kein Platz ist, in die andere
       // (Dennis 13.11.2026: vorher durften alle Fakes in die frühe Sitzung, sie hatte dann bis zu drei Viertel)
       const tsh = fakeGrenze ? ivIntersect(ivShift(b.tset, x.rel), fakeGrenze) : ivShift(b.tset, x.rel), frueh = ivIntersect(tsh, fruehVon(x.att)), normal = ivIntersect(tsh, erlaubt(x.att));
@@ -3744,10 +4089,16 @@ function pruefePlan(res, input) {
     }
     if (a.fakeModus === "dorf" && f != null) {
       const je = new Map();
-      res.items.forEach(it => { if (it.kind === "fake" && it.att === a.id) je.set(it.v.id, (je.get(it.v.id) || 0) + 1); });
+      const kFake = it => res.wellen ? it.v.id + " am " + fmtZeit(it.arrivalMs).slice(0, 10) : it.v.id;      // Fakewellen: je Ankunftstag
+      res.items.forEach(it => { if (it.kind === "fake" && it.att === a.id) je.set(kFake(it), (je.get(kFake(it)) || 0) + 1); });
       je.forEach((x, d) => { if (x > f) v.push("Mehr als " + f + " Fakes aus Dorf " + d); });
     }
   });
+  // Fakewellen (29.12.2026): je Ankunftstag kein Paar doppelt
+  if (res.wellen) {
+    const paar = new Set();
+    res.items.forEach(it => { if (it.kind !== "fake") return; const k = it.v.id + " → " + it.t.id + " am " + fmtZeit(it.arrivalMs).slice(0, 10); if (paar.has(k)) v.push("Zwei Fakes aus demselben Dorf: " + k); paar.add(k); });
+  }
   // je Ziel: Clean-Off vor dem ersten AG, AGs aus einem Dorf im Spielabstand
   const jeZiel = new Map();
   res.items.forEach(it => { if (it.kind === "ag" || it.kind === "clean") { if (!jeZiel.has(it.t.id)) jeZiel.set(it.t.id, []); jeZiel.get(it.t.id).push(it); } });

@@ -38,6 +38,7 @@ const INFO = {
   off_first: "Gilt nur für das Abschicken, nicht für die Ankunft (die bleibt beim Abstand letzte Clean-Off zum ersten AG). Mindestens eine Clean-Off des Ziels geht so viele Minuten vor dem ersten AG los; die übrigen dürfen danach losgehen (seit 03.12.2026, vorher jede). Grund: Schickt jemand die Off zu spät oder kommt sie von einem anderen Spieler, kann der AG-Spieler seine AGs noch an die echte Ankunft der Off anpassen. Kostet kaum etwas: Weil AGs langsamer laufen (35 statt 30 Minuten je Feld), muss das Off-Dorf ohnehin mindestens 7/6 so weit vom Ziel entfernt sein wie das AG-Dorf, 2 Minuten Vorlauf verlangen nur 0,07 Felder mehr. 0 heißt: nur die Reihenfolge, ohne Mindestabstand. Vorrang (seit 03.12.2026): hinter den Abschickzeiträumen und hinter „eigene AG-Ziele stark“, vor dem Laufzeit-Richtwert; eine Clean-Off geht also lieber im Zeitraum nach dem AG los als außerhalb davor. Nur die Rangfolge „kurze Laufzeiten vor Bündeln“ behält die Ordnung bis 03.12. (vor Abschickzeitraum, jede Clean-Off). Geht es nicht, nennt das Ergebnis je Ziel, wie viel der AG zu früh losgeht und warum. Zusätzliche Offs (aus den freien) dürfen nach dem AG losgehen.",
   spies_per_off: "So viele Späher laufen mit jeder Off.",
   escort_pop: "Truppen, die ein AG ohne mitlaufende Off begleiten: Äxte zuerst, ohne Äxte Schwertkämpfer, dann Speerträger.",
+  fakes_je_tag: "Für Fakepläne über mehrere Tage. An: alle Fakezahlen gelten je Ankunftstag, also „Fakes je Dorf“, die Zahl je Fakeziel in Abschnitt 3, die Zahl für Stammesmitglieder in Abschnitt 6 und „Fakes aus einem eigenen Dorf höchstens“. Jeder Tag mit einem Ankunftszeitraum ist eine Welle: bei 3 Fakes je Dorf und Ankunft an vier Tagen bekommt jedes Ziel an jedem dieser Tage 3 Fakes. Der Planer füllt zuerst alle Tage und bündelt danach das Abschicken je Spieler; ein Abschickzeitraum kann mehrere Wellen bedienen (nahe Dörfer für den nächsten Tag, ferne für den Tag danach). Abgeschickt wird nur in den Abschickzeiträumen, nachts erst, wenn es tagsüber nicht reicht. Sind viele Fakes zu schicken, rückt der Abstand von der Mindestabstandtendenz bis zum Mindestabstand zusammen. Das Ergebnis zeigt je Tag, wie viele Fakes ankommen und woran es liegt, wenn welche fehlen. Truppen zählen über alle Tage zusammen, weil Fakes meist nicht zurückkommen. Gilt nur in reinen Fakeplänen ohne AG- und Off-Ziele. Aus: die Zahlen gelten für den ganzen Plan, egal an wie vielen Tagen Fakes ankommen.",
   fakes_per_village: "Richtwert für die Zahl der Fakes je Zieldorf oder je Herkunftsdorf, je nach Auswahl darüber. Ein Ziel bekommt nie zwei Fakes aus demselben Dorf.",
   extra_n: "Wie viele Fakes jedes Dorf eines gewählten Stammesmitglieds bekommt. Diese Ziele sind nachrangig: zuerst bekommen Pflichtziele und weitere Fakeziele ihre Zahl („Fakes je Dorf“ in der Konfig), danach die Stammesmitglieder mit dieser Zahl, soweit Truppen und Abschicksitzungen reichen. Fehlende Fakes hier lösen keinen Hinweis aus.",
   fake_ank_wie_echt: "An: Fakes kommen dort an, wo die Offs und AGs ankommen, damit sie wie echte Angriffe aussehen. Fakes auf die Dörfer eines Zielspielers landen in der Spanne seiner Offs und AGs, mindestens so breit wie „Ankunft je Zielspieler möglichst innerhalb“, mit einer halben Stunde Rand davor und danach; Fakes auf Spieler ohne Offs und AGs (Stamm, reine Fakeziele) in der Spanne aller Offs und AGs. Dafür schickt der Planer Fakes aus Dörfern, deren Laufzeit passt; Dörfer nah am Ziel faken dann eher in einer eigenen Sitzung oder gar nicht. Aus: Fakes kommen irgendwann im Ankunftszeitraum mit Häkchen „Fakes“ an (bis 04.12.2026).",
@@ -72,6 +73,9 @@ const INFO = {
 /* ---------- Einstellungen ---------- */
 /* Gruppen der Konfiguration (Dennis 02.12.2026 17:40: zusammengehörige Einstellungen in eigenem Rahmen) */
 const GRUPPEN = [["ag", "AGs und Trains"], ["off", "Offs"], ["clean", "Clean-Offs vor dem AG"], ["zeit", "Abschicken und Sitzungen"], ["fake", "Fakes"]];
+/** Fakewellen gelten nur in reinen Fakeplänen (ohne AG- und Off-Ziele). */
+const wellenAn = () => !!S.cfg.fakes_je_tag && !S.ziele.length && !S.offZiele.length;
+const jeTagText = () => S.cfg.fakes_je_tag ? " und Tag" : "";
 const FELDER = [
   {k: "ags_per_target", g: "ag", l: "AGs je Ziel", t: "sel", o: [[4, "4 AGs (86,7 %)"], [5, "5 AGs (100 %)"]]},
   {k: "train_form", g: "ag", l: "Train-Form", t: "sel", o: [["ganz", "ganzer Train aus einem Dorf"], ["gemischt", "ganze Trains, Rest aus mehreren Dörfern"], ["zwei", "2er-Trains"], ["einzeln", "einzeln"]]},
@@ -110,8 +114,10 @@ const FELDER = [
   {k: "escort_pop", g: "ag", l: "Begleitschutz je AG", t: "num", u: "BH", min: 0, max: 20000},
   {k: "ohne_fakes", g: "fake", l: "Ohne Fakes planen", t: "chk"},
   {k: "fake_modus", g: "fake", l: "Fakes zählen je", t: "sel", o: [["ziel", "Zieldorf"], ["herkunft", "Herkunftsdorf"]]},
-  {k: "fakes_per_village", g: "fake", l: "Fakes je Dorf", t: "num", min: 0, max: 20},
-  {k: "fakes_max_je_dorf", g: "fake", l: "Fakes aus einem eigenen Dorf höchstens", t: "num", min: 1, max: 20},
+  // Fakewellen (Dennis 29.12.2026 12:38: „wie viele Fakeangriffe pro Dorf pro Tag“); l als Funktion: Beschriftung folgt der Auswahl
+  {k: "fakes_je_tag", g: "fake", l: "Fakewellen (Zahlen je Tag)", t: "chk"},
+  {k: "fakes_per_village", g: "fake", l: () => "Fakes je Dorf" + jeTagText(), t: "num", min: 0, max: 20},
+  {k: "fakes_max_je_dorf", g: "fake", l: () => "Fakes aus einem eigenen Dorf" + (S.cfg.fakes_je_tag ? " je Tag" : "") + " höchstens", t: "num", min: 1, max: 20},
   {k: "fake_verteilung", g: "fake", l: "Fakes verteilen", t: "sel", o: [["reihum", "reihum: erst jedes Ziel einen"], ["haupt", "Hauptziele zuerst voll"]]},
   // Fakes zur Ankunft der echten Angriffe (Dennis 04.12.2026 01:07: „nicht Freitag früh, wenn Offs und AGs Freitag Abend kommen“)
   {k: "fake_ank_wie_echt", g: "fake", l: "Fakes kommen an wie Offs und AGs des Zielspielers", t: "chk"},
@@ -266,7 +272,7 @@ function cfgBauen() {
   }));
   FELDER.forEach(F => {
     const f = el("div", "ap-f"), lab = el("div", "lab");
-    lab.append(el("span", null, F.l), infoKnopf(F.k));
+    lab.append(el("span", null, typeof F.l === "function" ? F.l() : F.l), infoKnopf(F.k));
     const ctl = el("div", "ctl");
     const num = (key, unit, fak, min, max, step) => {
       const i = el("input"); i.type = "number"; i.min = min; i.max = max; i.step = step || 1;
@@ -286,6 +292,7 @@ function cfgBauen() {
       c.type = "checkbox"; c.checked = !!S.cfg[F.k];
       c.addEventListener("change", () => {
         S.cfg[F.k] = c.checked;
+        if (F.k === "fakes_je_tag") cfgBauen();             // Beschriftungen „und Tag“
         if (F.k === "ohne_fakes") {
           fakeGruppeAnwenden();
           // „Hinzufügen als Fakeziele“ ist dann gesperrt: auf AG- oder Off-Ziele umstellen
@@ -885,14 +892,14 @@ function fakeZieleBauen() {
   const box = $("fakeziel-tab");
   const herkunft = S.cfg.fake_modus === "herkunft";
   const klein = S.fakeHaupt.filter(unterFakeMin).length;
-  $("fakeziel-zahl").textContent = S.fakeHaupt.length ? S.fakeHaupt.length + " Dörfer" + (herkunft ? "" : ", " + S.fakeHaupt.filter(k => !unterFakeMin(k)).reduce((s0, k) => s0 + fakeZahl(k), 0) + " Fakes") +
+  $("fakeziel-zahl").textContent = S.fakeHaupt.length ? S.fakeHaupt.length + " Dörfer" + (herkunft ? "" : ", " + S.fakeHaupt.filter(k => !unterFakeMin(k)).reduce((s0, k) => s0 + fakeZahl(k), 0) + " Fakes" + (wellenAn() ? " je Tag" : "")) +
     (klein ? ", " + klein + " " + fakeMinText().replace("kein Fake", "ohne Fake") : "") : "";
   $("fakeziel-leer").hidden = !S.fakeHaupt.length;
   const ausText = herkunft ? "Fakes sind in Abschnitt 1 je eigenem Dorf eingestellt; die Zahl je Fakeziel gilt nur bei „je Fakeziel“." : "";
-  sammelZeile($("fakeziel-alle"), "Fakes", S.fakeHaupt.slice(), (ks, v) => { ks.forEach(k => { S.fakeN[k] = v; }); }, fakeZahl(S.fakeHaupt[0]), 0, ausText);
+  sammelZeile($("fakeziel-alle"), wellenAn() ? "Fakes je Tag" : "Fakes", S.fakeHaupt.slice(), (ks, v) => { ks.forEach(k => { S.fakeN[k] = v; }); }, fakeZahl(S.fakeHaupt[0]), 0, ausText);
   spielerZeile($("fakeziel-spieler"), S.fakeHaupt.slice(), weg => { S.fakeHaupt = S.fakeHaupt.filter(k => !weg.has(k)); weg.forEach(k => { delete S.fakeN[k]; }); });
   if (!S.fakeHaupt.length) { box.replaceChildren(el("p", "ap-note", "Keine Fakeziele. Oben „Fakeziele“ wählen und Dörfer hinzufügen.")); return; }
-  const plan = imPlan("fake");
+  const plan = imPlan("fake"), tageImPlan = ERG && ERG.r && ERG.r.wellen ? ERG.r.wellen.length : 1;   // Fakewellen: Zahl je Tag
   const rows = S.fakeHaupt.map((k, n) => {
     const d = dorf(k);
     const x = el("button", "tw", "×"); x.type = "button"; x.title = "entfernen";
@@ -900,15 +907,15 @@ function fakeZieleBauen() {
     const zahl = el("input", "ap-n"); zahl.type = "number"; zahl.min = 0; zahl.max = 20; zahl.value = fakeZahl(k); zahl.disabled = herkunft;
     zahl.setAttribute("aria-label", "Fakes auf " + koord(k)); if (herkunft) zahl.title = ausText;
     zahl.addEventListener("input", () => { const v = parseInt(zahl.value, 10); if (isNaN(v)) return; S.fakeN[k] = Math.max(0, Math.min(20, v));
-      $("fakeziel-zahl").textContent = S.fakeHaupt.length + " Dörfer, " + S.fakeHaupt.reduce((s0, q) => s0 + fakeZahl(q), 0) + " Fakes"; geaendert(true); });
+      $("fakeziel-zahl").textContent = S.fakeHaupt.length + " Dörfer, " + S.fakeHaupt.reduce((s0, q) => s0 + fakeZahl(q), 0) + " Fakes" + (wellenAn() ? " je Tag" : ""); geaendert(true); });
     const ip = plan ? (plan.get(k) || 0) : null;
-    const ipZelle = [ip == null ? "–" : String(ip), "num" + (ip != null && !herkunft && ip < fakeZahl(k) ? " ap-warn" : ""), ip];
+    const ipZelle = [ip == null ? "–" : String(ip), "num" + (ip != null && !herkunft && ip < fakeZahl(k) * tageImPlan ? " ap-warn" : ""), ip];
     if (unterFakeMin(k)) { zahl.disabled = true; zahl.title = fakeMinText(); }
     return d ? [[koord(k), "num"], [unterFakeMin(k) ? d.name + " (" + fakeMinText() + ")" : d.name], [spielerName(d.p)], [nf.format(d.pts), "num" + (unterFakeMin(k) ? " ap-warn" : ""), d.pts], [zahl, null, fakeZahl(k)], ipZelle, [x]]
              : [[koord(k), "num"], ["nicht in den Weltdaten"], [""], ["", "num", 0], [zahl, null, fakeZahl(k)], ipZelle, [x]];
   });
   const sc = el("div", "ap-scroll");
-  sc.append(table([["Koord.", "num"], ["Dorf"], ["Besitzer"], ["Punkte", "num", true], ["Fakes", null, true], ["im Plan", "num", true], [""]], rows));
+  sc.append(table([["Koord.", "num"], ["Dorf"], ["Besitzer"], ["Punkte", "num", true], [wellenAn() ? "Fakes je Tag" : "Fakes", null, true], ["im Plan", "num", true], [""]], rows));
   tabelleErsetzen(box, sc);
   fakeSperreAnwenden();
 }
@@ -1387,7 +1394,7 @@ function fakesBauen() {
   n.setAttribute("aria-label", "Fakes je Zieldorf bei Stammesmitgliedern");
   n.addEventListener("change", () => { S.cfg.extra_fakes_per_village = Math.max(0, Math.min(20, Math.round(+n.value || 0))); geaendert(true); });
   const zeile = el("div", "ap-row");
-  zeile.append(el("span", null, "Fakes je Zieldorf bei Stammesmitgliedern"), n, infoKnopf("extra_n"));
+  zeile.append(el("span", null, "Fakes je Zieldorf" + (wellenAn() ? " und Tag" : "") + " bei Stammesmitgliedern"), n, infoKnopf("extra_n"));
   ex.replaceChildren(zeile, hilfeFeld("extra_n"),
     el("p", "ap-note", "Mitglieder unter der Moral-Schwelle (" + Math.round(S.cfg.moral_threshold * 100) + " %) gegen alle Angreifer sind nicht vorausgewählt. " +
       "Wählst du sie von Hand, fakt jeder Angreifer ihre Dörfer, ohne Moral-Prüfung. Übrige Mitglieder fakt der Rechner nur von Angreifern, gegen die die Schwelle gilt."), stammZeile, sc);
@@ -1543,12 +1550,14 @@ function rechnen() {
   const seeds = Array.from({length: VARIANTEN}, (_, i) => S.seed + i);
   const mit = (knapp, sb) => Object.assign({}, input, {cfg: Object.assign({}, input.cfg, {clean_knapp: knapp, staffel_buendeln: sb})});
   // je Zufallswert beide Staffel-Arten (Dennis 04.12.2026 02:13, 1b): je Ziel gebündelt oder wie bisher, der bessere Plan gilt
-  const jobs = knapp => [].concat(...seeds.map(seed => [true, false].map(sb => ({input: mit(knapp, sb), seed}))));
+  // reiner Fakeplan (29.12.2026): die Varianten unterscheiden sich nur in Offs und AGs, eine Rechnung genügt
+  const nurFakes = !input.agTargets.length && !input.offTargets.length;
+  const jobs = knapp => nurFakes ? [{input: mit(knapp, true), seed: S.seed}] : [].concat(...seeds.map(seed => [true, false].map(sb => ({input: mit(knapp, sb), seed}))));
   const hinweis = (teil, f, n) => { $("calc-hint").textContent = "rechnet im Hintergrund" + teil + ": Variante " + f + " von " + n + " …"; };
-  hinweis("", 0, 2 * VARIANTEN);
+  if (nurFakes) $("calc-hint").textContent = "rechnet im Hintergrund …"; else hinweis("", 0, 2 * VARIANTEN);
   // Mindestzahl Pflicht: nur die Variante „weniger Ziele“, keine Auswahl (Dennis 03.12.2026 21:34)
   const pflicht = !!input.cfg.clean_pflicht;
-  imHintergrund(jobs(pflicht ? "weniger_ziele" : "weniger_offs"), (f, n) => hinweis("", f, n)).then(la => {
+  imHintergrund(jobs(pflicht ? "weniger_ziele" : "weniger_offs"), (f, n) => { if (!nurFakes) hinweis("", f, n); }).then(la => {
     if (lauf !== RECHNEN_LAUF) return null;
     const a = besterPlan(la, rf);
     if (a.fehler) { res.replaceChildren(el("p", "ap-warn", a.fehler)); $("calc-hint").textContent = ""; return null; }
@@ -1559,7 +1568,7 @@ function rechnen() {
       .then(lb => [a, besterPlan(lb, rf)]);
   }).then(ab => {
     // gesamt bündeln (Dennis 08.12.2026 14:54): einmal auf den besten Plänen, Ankunft und Zuteilung mehrerer Ziele zugleich
-    if (!ab || lauf !== RECHNEN_LAUF) return ab;
+    if (!ab || lauf !== RECHNEN_LAUF || nurFakes) return ab;
     const gJobs = ab.filter(x => x && !x.fehler).map(x => ({input: mit(x.cfg.clean_knapp, x.cfg.staffel_buendeln !== false), seed: x.cfg.seed, gesamt: x}));
     if (!gJobs.length) return ab;
     $("calc-hint").textContent = "rechnet im Hintergrund: Sitzungen gesamt bündeln …";
@@ -1570,7 +1579,7 @@ function rechnen() {
   }).then(ab => {
     if (!ab || lauf !== RECHNEN_LAUF) return;
     const [a, b0] = ab, b = b0 && !b0.fehler ? b0 : null;
-    ERG = {a, b, input, ms: Math.round(performance.now() - t0), varianten: 2 * VARIANTEN, berechnet: Date.now(), eingabe: eingabeKennung(input)};
+    ERG = {a, b, input, ms: Math.round(performance.now() - t0), varianten: nurFakes ? 0 : 2 * VARIANTEN, berechnet: Date.now(), eingabe: eingabeKennung(input)};
     if (!b) S.wahlKnapp = null;
     // „weniger Ziele“ adelt genauso viele Ziele, alle mit vollem Richtwert: dann ist sie in jeder Hinsicht besser (Dennis
     // 03.12.2026 12:20: 13 Ziele mit 1 Clean-Off, obwohl es mit 2 genauso viele gewesen wären); umschaltbar wie immer
@@ -1626,7 +1635,12 @@ const fnv = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^=
 /** Kennung eines Plans: Dorf, Ziel, Art und Abschickzeit aller Befehle. */
 function planKennung(r) { return fnv(r.items.map(i => i.v.id + ">" + i.t.id + ":" + i.kind + "@" + i.sendMs).sort().join(",")).slice(0, 6); }
 /** Kennung der Eingabe ohne die Uhrzeit der Berechnung. */
-function eingabeKennung(input) { try { return fnv(JSON.stringify(Object.assign({}, input, {now: 0, world: null}))); } catch (e) { return ""; } }
+function eingabeKennung(input) {
+  // offene Zeiträume beginnen „jetzt“ und zählen nicht als Änderung (29.12.2026: nach dem Neuladen stand sonst immer „Eingaben geändert“)
+  const jetzt = input.now || 0, enden = [0, K.OFFEN_MS, K.ANK_OFFEN_MS];
+  const rel = (k, x) => { const i = typeof x === "number" && jetzt ? enden.findIndex(e => Math.abs(x - jetzt - e) < 5000) : -1; return i >= 0 ? "jetzt+" + i : x; };
+  try { return fnv(JSON.stringify(Object.assign({}, input, {now: 0, world: null}), rel)); } catch (e) { return ""; }
+}
 function ergDb() {
   return new Promise((ok, nein) => {
     try { const q = indexedDB.open(ERG_DB, 1); q.onupgradeneeded = () => q.result.createObjectStore("erg"); q.onsuccess = () => ok(q.result); q.onerror = () => nein(q.error); }
@@ -1780,6 +1794,8 @@ function zeigen() {
     det.append(sm, ul); det.open = r.warnings.length <= 8;
     box.append(det);
   }
+  const wb = wellenBox(r);
+  if (wb) box.append(wb);
   box.append(sitzungenBox(r));
   const vb = el("div", "ap-vorschlag"); vb.id = "vorschlag";
   const ol = el("div", "ap-vorschlag"); ol.id = "offlauf";
@@ -2138,6 +2154,45 @@ function bilanzBox(r) {
   if (!ul.children.length) return box;
   box.append(el("h3", null, "Bilanz"), ul);
   return box;
+}
+/** Fakewellen (Dennis 29.12.2026): je Ankunftstag, was ankommt, was fehlt und warum, und wer wann dafür abschickt. Ohne die
+    Einstellung bei einem reinen Fakeplan über mehrere Tage: Hinweis mit Knopf zum Umschalten. */
+function wellenBox(r) {
+  const nurFakes = !ERG.input.agTargets.length && !ERG.input.offTargets.length, d = el("div", "ap-wellen");
+  const tagName = ms => new Date(ms).toLocaleDateString("de-DE", {weekday: "short", timeZone: "Europe/Berlin"}) + " " + K.fmtZeit(ms).slice(0, 6);
+  if (!r.wellen) {
+    const tage = new Set(r.items.map(i => K.fmtZeit(i.arrivalMs).slice(0, 10)));
+    if (!nurFakes || tage.size < 2) return null;
+    const p = el("p", "ap-note", "Dieser Fakeplan verteilt „Fakes je Dorf“ über alle " + tage.size + " Ankunftstage zusammen. Soll jedes Dorf an jedem Tag Fakes bekommen: ");
+    p.append(knopf("Als Fakewellen rechnen, Zahlen je Tag", () => { S.cfg.fakes_je_tag = true; cfgBauen(); geaendert(); rechnen(); $("h-calc").scrollIntoView(); }, "tw"));
+    d.append(p);
+    return d;
+  }
+  const name = id => { const a = ERG.input.attackers.find(x => x.id === +id); return a ? a.name : "Angreifer"; };
+  const zeit = ms => K.fmtZeit(ms).slice(0, 6) + " " + K.fmtZeit(ms).slice(11, 16), uhr = ms => K.fmtZeit(ms).slice(11, 16);
+  // je Spieler und Abschicksitzung, wie viele ihrer Fakes an diesem Tag ankommen
+  const jeSitzung = (w, id) => ((r.sitzungen && r.sitzungen[id]) || []).map(z => [z, r.items.filter(i => i.att === +id && i.sendMs >= z.von && i.sendMs <= z.bis && K.fmtZeit(i.arrivalMs).slice(0, 10) === w.tag).length]).filter(x => x[1]);
+  const rows = r.wellen.map(w => {
+    const voll = w.ist >= w.soll, wer = el("div");
+    Object.keys(w.je).forEach(id => wer.append(el("div", null, name(id) + ": " + jeSitzung(w, id).map(([z, n]) => nf.format(n) + " am " + zeit(z.von) + " bis " + uhr(z.bis)).join(", "))));
+    return [[tagName(w.von), null, w.von], [uhr(w.von) + " bis " + uhr(w.bis)], [nf.format(w.ist) + " von " + nf.format(w.soll), "num " + (voll ? "up" : "down"), w.ist],
+      [nf.format(w.voll) + " von " + nf.format(w.ziele), "num", w.voll], [w.ohne ? nf.format(w.ohne) : "0", "num" + (w.ohne ? " down" : ""), w.ohne], [wer, "l"]];
+  });
+  const sc = el("div", "ap-scroll");
+  sc.append(table([["Ankunft am", null, "text"], ["Uhrzeit"], ["Fakes", "num", true], ["Dörfer mit voller Zahl", "num", true], ["Dörfer ohne Fake", "num", true], ["Wer schickt dafür wann ab", "l"]], rows));
+  d.append(el("h3", null, "Fakewellen"), sc);
+  const max = +r.cfg.fakes_max_je_dorf || 4, ul = el("ul", "ap-list");
+  r.wellen.filter(w => w.ist < w.soll).forEach(w => {
+    const f = w.fehlt, g = [];
+    if (f.dorf) g.push(nf.format(f.dorf) + ", weil die eigenen Dörfer, die zeitlich passen, an dem Tag schon je " + max + " Fakes schicken oder keine Truppen mehr dafür haben" +
+      " (hilft: „Fakes aus einem eigenen Dorf höchstens“ erhöhen oder mehr Abschickzeit)");
+    if (f.platz) g.push(nf.format(f.platz) + ", weil in den Abschickzeiträumen kein Platz mehr ist oder nur einzelne Nachzügler losgehen könnten (hilft: mehr Abschickzeit oder kleinerer Mindestabstand)");
+    if (f.zeit) g.push(nf.format(f.zeit) + " auf " + nf.format(w.zeitZiele) + (w.zeitZiele === 1 ? " Dorf" : " Dörfer") + ", die in keinem Abschickzeitraum für diesen Tag erreichbar sind" +
+      (w.besser.length ? " (dafür am besten abschicken: " + w.besser.map(b => name(b.att) + " um " + zeit(b.um)).join(", ") + ")" : ""));
+    ul.append(el("li", "warn", tagName(w.von) + ": es fehlen " + nf.format(w.soll - w.ist) + " Fakes: " + g.join("; ") + "."));
+  });
+  if (ul.children.length) d.append(ul);
+  return d;
 }
 function sitzungenBox(r) {
   const d = el("div");
