@@ -669,10 +669,8 @@ test("v0.6: reiner Fake-Plan über zwei Ankunftszeiträume, Spieler verteilt, al
   const A = input.arrivals, inZeitraum = ms => A.findIndex(a => ms >= a.from && ms <= a.to);
   r.items.forEach(i => assert.ok(inZeitraum(i.arrivalMs) >= 0, "Ankunft in einem der Zeiträume"));
   assert.equal(new Set(r.items.map(i => inZeitraum(i.arrivalMs))).size, 2, "beide Zeiträume genutzt");
-  [101, 102].forEach(a => {
-    const s = r.items.filter(i => i.att === a).map(i => i.sendMs).sort((p, q) => p - q);
-    assert.ok(s.length && s[s.length - 1] - s[0] <= 3600000, "reiner Fake-Spieler " + a + " schickt innerhalb einer Stunde (Fake-Sitzung wie v0.5)");
-  });
+  [101, 102].forEach(a => assert.ok(r.fakeSitzungen.some(z => z.att === a), "beide Spieler schicken"));
+  r.fakeSitzungen.forEach(z => assert.ok(z.bis - z.von <= 3600000, "keine Fake-Sitzung über eine Stunde"));
 });
 
 // Truppen unterwegs aus der Befehlsübersicht (Dennis 03.12.2026 11:42 bis 11:44), synthetische Zeilen im Format der Übersicht
@@ -1012,7 +1010,7 @@ test("Nie im Nachtbonus ankommen: „bis 23:00:00“ heißt höchstens 22:59:59,
   // langer Zeitraum über die Nacht: zwei Tagesteile, reiner Fake-Plan landet nur darin
   const ueber = K.parseAnkunft("03.11.2026 20:00:00:000 bis 04.11.2026 10:00:00:000"), t2 = K.tagesTeile(W, ueber);
   assert.deepEqual(t2.map(x => [K.fmtZeit(x.from).slice(11, 19), K.fmtZeit(x.to).slice(11, 19)]), [["20:00:00", "22:59:59"], ["08:00:00", "10:00:00"]]);
-  const fp = reinerFakePlan({}); fp.arrivals = [ueber];
+  const fp = reinerFakePlan({}); fp.arrivals = [ueber]; fp.windows = K.parseFenster("03.11.2026 08:00 bis 23:30").fenster;
   const rf = K.plan(fp);
   assert.ok(!rf.fehler && rf.items.length > 0 && rf.items.every(i => !K.istNacht(W, i.arrivalMs)));
   assert.deepEqual(K.pruefePlan(rf, fp), []);
@@ -2597,4 +2595,45 @@ test("Fakewellen gelten nur in reinen Fakeplänen, mit AG-Zielen bleibt alles wi
   assert.deepEqual(kurz(an), kurz(aus));
   assert.equal(an.wellen, null);
   assert.ok(an.warnings.some(w => w.art === "wellen"));
+});
+
+test("Reine Fakepläne: in jeder Sitzung ist die Reihenfolge egal, nichts fällt in den Nachtbonus (Dennis 29.12.2026 13:25)", () => {
+  // Ankunft bis direkt an den Nachtbonus: der Planer hält selbst Abstand (60 min)
+  const nachts = {arrivals: [K.parseAnkunft("05.11.2026 18:30:00:000 bis 23:00:00:000"), K.parseAnkunft("06.11.2026 18:30:00:000 bis 21:00:00:000")].map(a => Object.assign(a, {oa: false, fake: true}))};
+  [wellenSzenario({fakes_je_tag: true, min_send_gap_s: 15}), wellenSzenario({min_send_gap_s: 15}), wellenSzenario({fakes_je_tag: true, min_send_gap_s: 15}, {extra: nachts})].forEach((input, nr) => {
+    const r = K.plan(input);
+    assert.deepEqual(K.pruefePlan(r, input), []);
+    assert.ok(r.fakeSitzungen.length > 0);
+    assert.equal(r.fakeSitzungen.reduce((n, z) => n + z.n, 0), r.items.length);
+    r.fakeSitzungen.forEach(z => {
+      assert.ok(z.bis - z.von <= 3600000, "höchstens eine Stunde");
+      const ihre = r.items.filter(i => i.att === z.att && i.sendMs >= z.von && i.sendMs <= z.bis);
+      assert.equal(ihre.length, z.n);
+      // jeder Fake zu Beginn, am Ende und irgendwann dazwischen abgeschickt: immer im Ankunftszeitraum
+      ihre.forEach(i => [z.von, (z.von + z.bis) / 2, z.bis, z.sicherVon, z.sicherBis].forEach(s => {
+        assert.ok(input.arrivals.some(a => s + i.travelMs >= a.from && s + i.travelMs <= a.to), "Ankunft im Zeitraum");
+      }));
+      ihre.forEach(i => [z.nachtVon, z.nachtBis].forEach(s => assert.ok(!K.istNacht(W, s + i.travelMs), "kein Nachtbonus")));
+      if (nr === 2) ihre.forEach(i => assert.ok(z.bis + i.travelMs <= input.arrivals.find(a => K.fmtZeit(a.from).slice(0, 10) === tagVon(i.arrivalMs)).to - (tagVon(i.arrivalMs) === "05.11.2026" ? 3600000 : 0), "eine Stunde Abstand zum Nachtbonus"));
+    });
+    // echte Pause zwischen zwei Sitzungen eines Spielers
+    [301, 302].forEach(a => { const l = r.fakeSitzungen.filter(z => z.att === a); for (let i = 1; i < l.length; i++) assert.ok(l[i].von - l[i - 1].bis >= 30 * 60000); });
+  });
+});
+
+test("Reine Fakepläne: Zeit je Fake einstellbar, fast fester Ankunftszeitpunkt wie bisher mit Hinweis", () => {
+  const input = wellenSzenario({fakes_je_tag: true, min_send_gap_s: 15, fake_takt_s: 5}), r = K.plan(input);
+  assert.deepEqual(K.pruefePlan(r, input), []);
+  const s = r.items.filter(i => i.att === 301).map(i => i.sendMs).sort((a, b) => a - b);
+  assert.equal(Math.min(...s.slice(1).map((x, i) => x - s[i])), 5000);
+  // Aufstocken legt neue Sitzungen nur mit Pause zu den vorhandenen
+  const auf = wellenSzenario({fakes_je_tag: true, min_send_gap_s: 15, fakes_max_je_dorf: 10}); auf.attackers[0].fakeSoll = 400;
+  const ra = K.plan(auf), l = ra.fakeSitzungen.filter(z => z.att === 301);
+  assert.deepEqual(K.pruefePlan(ra, auf), []);
+  assert.ok(ra.items.filter(i => i.att === 301).length >= 300);
+  for (let i = 1; i < l.length; i++) assert.ok(l[i].von - l[i - 1].bis >= 30 * 60000);
+  const eng = wellenSzenario({}, {tage: 1}); eng.arrivals[0].to = eng.arrivals[0].from + 5 * 60000;
+  const e = K.plan(eng);
+  assert.equal(e.fakeSitzungen, null);
+  assert.ok(e.warnings.some(w => /kürzer als 20 Minuten/.test(w.text)));
 });

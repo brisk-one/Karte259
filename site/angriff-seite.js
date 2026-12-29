@@ -38,7 +38,9 @@ const INFO = {
   off_first: "Gilt nur für das Abschicken, nicht für die Ankunft (die bleibt beim Abstand letzte Clean-Off zum ersten AG). Mindestens eine Clean-Off des Ziels geht so viele Minuten vor dem ersten AG los; die übrigen dürfen danach losgehen (seit 03.12.2026, vorher jede). Grund: Schickt jemand die Off zu spät oder kommt sie von einem anderen Spieler, kann der AG-Spieler seine AGs noch an die echte Ankunft der Off anpassen. Kostet kaum etwas: Weil AGs langsamer laufen (35 statt 30 Minuten je Feld), muss das Off-Dorf ohnehin mindestens 7/6 so weit vom Ziel entfernt sein wie das AG-Dorf, 2 Minuten Vorlauf verlangen nur 0,07 Felder mehr. 0 heißt: nur die Reihenfolge, ohne Mindestabstand. Vorrang (seit 03.12.2026): hinter den Abschickzeiträumen und hinter „eigene AG-Ziele stark“, vor dem Laufzeit-Richtwert; eine Clean-Off geht also lieber im Zeitraum nach dem AG los als außerhalb davor. Nur die Rangfolge „kurze Laufzeiten vor Bündeln“ behält die Ordnung bis 03.12. (vor Abschickzeitraum, jede Clean-Off). Geht es nicht, nennt das Ergebnis je Ziel, wie viel der AG zu früh losgeht und warum. Zusätzliche Offs (aus den freien) dürfen nach dem AG losgehen.",
   spies_per_off: "So viele Späher laufen mit jeder Off.",
   escort_pop: "Truppen, die ein AG ohne mitlaufende Off begleiten: Äxte zuerst, ohne Äxte Schwertkämpfer, dann Speerträger.",
-  fakes_je_tag: "Für Fakepläne über mehrere Tage. An: alle Fakezahlen gelten je Ankunftstag, also „Fakes je Dorf“, die Zahl je Fakeziel in Abschnitt 3, die Zahl für Stammesmitglieder in Abschnitt 6 und „Fakes aus einem eigenen Dorf höchstens“. Jeder Tag mit einem Ankunftszeitraum ist eine Welle: bei 3 Fakes je Dorf und Ankunft an vier Tagen bekommt jedes Ziel an jedem dieser Tage 3 Fakes. Der Planer füllt zuerst alle Tage und bündelt danach das Abschicken je Spieler; ein Abschickzeitraum kann mehrere Wellen bedienen (nahe Dörfer für den nächsten Tag, ferne für den Tag danach). Abgeschickt wird nur in den Abschickzeiträumen, nachts erst, wenn es tagsüber nicht reicht. Sind viele Fakes zu schicken, rückt der Abstand von der Mindestabstandtendenz bis zum Mindestabstand zusammen. Das Ergebnis zeigt je Tag, wie viele Fakes ankommen und woran es liegt, wenn welche fehlen. Truppen zählen über alle Tage zusammen, weil Fakes meist nicht zurückkommen. Gilt nur in reinen Fakeplänen ohne AG- und Off-Ziele. Aus: die Zahlen gelten für den ganzen Plan, egal an wie vielen Tagen Fakes ankommen.",
+  fakes_je_tag: "Für Fakepläne über mehrere Tage. An: alle Fakezahlen gelten je Ankunftstag, also „Fakes je Dorf“, die Zahl je Fakeziel in Abschnitt 3, die Zahl für Stammesmitglieder in Abschnitt 6 und „Fakes aus einem eigenen Dorf höchstens“. Jeder Tag mit einem Ankunftszeitraum ist eine Welle: bei 3 Fakes je Dorf und Ankunft an vier Tagen bekommt jedes Ziel an jedem dieser Tage 3 Fakes. Eine Sitzung kann mehrere Wellen bedienen (nahe Dörfer für den nächsten Tag, ferne für den Tag danach). Das Ergebnis zeigt je Tag, wie viele Fakes ankommen und woran es liegt, wenn welche fehlen. Truppen zählen über alle Tage zusammen, weil Fakes meist nicht zurückkommen. Gilt nur in reinen Fakeplänen ohne AG- und Off-Ziele. Aus: die Zahlen gelten für den ganzen Plan, egal an wie vielen Tagen Fakes ankommen.",
+  fake_takt_s: "Nur für reine Fakepläne: so viele Sekunden brauchst du im Schnitt, um einen Fake loszuschicken. Danach richtet sich, wie viele Fakes in eine Sitzung passen (höchstens eine Stunde). Bist du schneller, macht das nichts: in einer Sitzung ist die Reihenfolge egal, jeder Fake kommt auch dann im Ankunftszeitraum an, wenn er zu ihrem Beginn losgeht. Bist du langsamer, dauert die Sitzung länger als geplant; bis wann du Zeit hast, steht im Ergebnis je Sitzung. 0: wie „Mindestabstand Abschickvorgänge“.",
+  fake_nacht_puffer_min: "Nur für reine Fakepläne: so weit bleiben die Ankünfte vom Beginn und vom Ende des Nachtbonus weg, damit auch ein zu spät abgeschickter Fake nicht hineinrutscht. Wirkt nur, wenn ein Ankunftszeitraum näher als so viele Minuten an den Nachtbonus reicht, und kürzt ihn an jeder Seite um höchstens ein Viertel. Endet der Zeitraum ohnehin früher (z. B. 21:00), bleibt er, wie er ist. Sperren wie die Angriffssperre an Silvester kennt der Planer nicht, dafür den Ankunftszeitraum entsprechend später beginnen lassen.",
   fakes_per_village: "Richtwert für die Zahl der Fakes je Zieldorf oder je Herkunftsdorf, je nach Auswahl darüber. Ein Ziel bekommt nie zwei Fakes aus demselben Dorf.",
   extra_n: "Wie viele Fakes jedes Dorf eines gewählten Stammesmitglieds bekommt. Diese Ziele sind nachrangig: zuerst bekommen Pflichtziele und weitere Fakeziele ihre Zahl („Fakes je Dorf“ in der Konfig), danach die Stammesmitglieder mit dieser Zahl, soweit Truppen und Abschicksitzungen reichen. Fehlende Fakes hier lösen keinen Hinweis aus.",
   fake_ank_wie_echt: "An: Fakes kommen dort an, wo die Offs und AGs ankommen, damit sie wie echte Angriffe aussehen. Fakes auf die Dörfer eines Zielspielers landen in der Spanne seiner Offs und AGs, mindestens so breit wie „Ankunft je Zielspieler möglichst innerhalb“, mit einer halben Stunde Rand davor und danach; Fakes auf Spieler ohne Offs und AGs (Stamm, reine Fakeziele) in der Spanne aller Offs und AGs. Dafür schickt der Planer Fakes aus Dörfern, deren Laufzeit passt; Dörfer nah am Ziel faken dann eher in einer eigenen Sitzung oder gar nicht. Aus: Fakes kommen irgendwann im Ankunftszeitraum mit Häkchen „Fakes“ an (bis 04.12.2026).",
@@ -118,6 +120,9 @@ const FELDER = [
   {k: "fakes_je_tag", g: "fake", l: "Fakewellen (Zahlen je Tag)", t: "chk"},
   {k: "fakes_per_village", g: "fake", l: () => "Fakes je Dorf" + jeTagText(), t: "num", min: 0, max: 20},
   {k: "fakes_max_je_dorf", g: "fake", l: () => "Fakes aus einem eigenen Dorf" + (S.cfg.fakes_je_tag ? " je Tag" : "") + " höchstens", t: "num", min: 1, max: 20},
+  // reine Fakepläne: Reihenfolge in der Sitzung egal (Dennis 29.12.2026 13:25)
+  {k: "fake_takt_s", g: "fake", l: "Zeit je Fake (0: Mindestabstand)", t: "num", u: "s", min: 0, max: 120},
+  {k: "fake_nacht_puffer_min", g: "fake", l: "Abstand zum Nachtbonus", t: "num", u: "min", min: 0, max: 240, step: 5},
   {k: "fake_verteilung", g: "fake", l: "Fakes verteilen", t: "sel", o: [["reihum", "reihum: erst jedes Ziel einen"], ["haupt", "Hauptziele zuerst voll"]]},
   // Fakes zur Ankunft der echten Angriffe (Dennis 04.12.2026 01:07: „nicht Freitag früh, wenn Offs und AGs Freitag Abend kommen“)
   {k: "fake_ank_wie_echt", g: "fake", l: "Fakes kommen an wie Offs und AGs des Zielspielers", t: "chk"},
@@ -2170,23 +2175,20 @@ function wellenBox(r) {
   }
   const name = id => { const a = ERG.input.attackers.find(x => x.id === +id); return a ? a.name : "Angreifer"; };
   const zeit = ms => K.fmtZeit(ms).slice(0, 6) + " " + K.fmtZeit(ms).slice(11, 16), uhr = ms => K.fmtZeit(ms).slice(11, 16);
-  // je Spieler und Abschicksitzung, wie viele ihrer Fakes an diesem Tag ankommen
-  const jeSitzung = (w, id) => ((r.sitzungen && r.sitzungen[id]) || []).map(z => [z, r.items.filter(i => i.att === +id && i.sendMs >= z.von && i.sendMs <= z.bis && K.fmtZeit(i.arrivalMs).slice(0, 10) === w.tag).length]).filter(x => x[1]);
   const rows = r.wellen.map(w => {
-    const voll = w.ist >= w.soll, wer = el("div");
-    Object.keys(w.je).forEach(id => wer.append(el("div", null, name(id) + ": " + jeSitzung(w, id).map(([z, n]) => nf.format(n) + " am " + zeit(z.von) + " bis " + uhr(z.bis)).join(", "))));
+    const voll = w.ist >= w.soll, wer = Object.entries(w.je).map(([id, n]) => name(id) + ": " + nf.format(n)).join(" · ");
     return [[tagName(w.von), null, w.von], [uhr(w.von) + " bis " + uhr(w.bis)], [nf.format(w.ist) + " von " + nf.format(w.soll), "num " + (voll ? "up" : "down"), w.ist],
       [nf.format(w.voll) + " von " + nf.format(w.ziele), "num", w.voll], [w.ohne ? nf.format(w.ohne) : "0", "num" + (w.ohne ? " down" : ""), w.ohne], [wer, "l"]];
   });
   const sc = el("div", "ap-scroll");
-  sc.append(table([["Ankunft am", null, "text"], ["Uhrzeit"], ["Fakes", "num", true], ["Dörfer mit voller Zahl", "num", true], ["Dörfer ohne Fake", "num", true], ["Wer schickt dafür wann ab", "l"]], rows));
+  sc.append(table([["Ankunft am", null, "text"], ["Uhrzeit"], ["Fakes", "num", true], ["Dörfer mit voller Zahl", "num", true], ["Dörfer ohne Fake", "num", true], ["Fakes je Spieler", "l"]], rows));
   d.append(el("h3", null, "Fakewellen"), sc);
   const max = +r.cfg.fakes_max_je_dorf || 4, ul = el("ul", "ap-list");
   r.wellen.filter(w => w.ist < w.soll).forEach(w => {
     const f = w.fehlt, g = [];
     if (f.dorf) g.push(nf.format(f.dorf) + ", weil die eigenen Dörfer, die zeitlich passen, an dem Tag schon je " + max + " Fakes schicken oder keine Truppen mehr dafür haben" +
       " (hilft: „Fakes aus einem eigenen Dorf höchstens“ erhöhen oder mehr Abschickzeit)");
-    if (f.platz) g.push(nf.format(f.platz) + ", weil in den Abschickzeiträumen kein Platz mehr ist oder nur einzelne Nachzügler losgehen könnten (hilft: mehr Abschickzeit oder kleinerer Mindestabstand)");
+    if (f.platz) g.push(nf.format(f.platz) + ", weil in den Abschickzeiträumen keine Sitzung mehr Platz hat oder nur eine mit einer Handvoll Fakes (hilft: mehr Abschickzeit oder, wenn du schneller bist, weniger Sekunden je Fake)");
     if (f.zeit) g.push(nf.format(f.zeit) + " auf " + nf.format(w.zeitZiele) + (w.zeitZiele === 1 ? " Dorf" : " Dörfer") + ", die in keinem Abschickzeitraum für diesen Tag erreichbar sind" +
       (w.besser.length ? " (dafür am besten abschicken: " + w.besser.map(b => name(b.att) + " um " + zeit(b.um)).join(", ") + ")" : ""));
     ul.append(el("li", "warn", tagName(w.von) + ": es fehlen " + nf.format(w.soll - w.ist) + " Fakes: " + g.join("; ") + "."));
@@ -2194,7 +2196,26 @@ function wellenBox(r) {
   if (ul.children.length) d.append(ul);
   return d;
 }
+/** Reine Fakepläne (Dennis 29.12.2026 13:25: „relativ gedankenlos die Fakes einfach rausballern“): je Sitzung, wann sie losgeht und
+    wie viel Spielraum sie hat. */
+function fakeSitzungenBox(r) {
+  const d = el("div", "ap-fakesitz"), name = id => { const a = ERG.input.attackers.find(x => x.id === id); return a ? a.name : "Angreifer"; };
+  const tag = ms => K.fmtZeit(ms).slice(0, 6), uhr = ms => K.fmtZeit(ms).slice(11, 16), MIN = 60000;
+  const spanne = (x, y) => tag(x) + " " + uhr(x) + " bis " + (tag(x) === tag(y) ? "" : tag(y) + " ") + uhr(y);
+  const ab = ms => Math.floor(ms / MIN) * MIN, tagZahl = t => +t.split(".").reverse().join("");
+  d.append(el("h3", null, "Abschicksitzungen"),
+    el("p", "ap-note", "Alles einer Sitzung einfach hintereinander losschicken: Reihenfolge und Tempo sind egal, jeder Fake landet im Ankunftszeitraum, egal wann er zwischen Beginn und Ende der Sitzung losgeht. " +
+      "Nicht vor dem Beginn anfangen, auch nicht mit der nächsten Sitzung. Dauert es länger, ist das bis „Nachtbonus droht ab“ kein Problem: erst danach abgeschickte Fakes könnten in den Nachtbonus fallen."));
+  const rows = r.fakeSitzungen.slice().sort((p, q) => p.att - q.att || p.von - q.von).map(z => [[name(z.att), "l"], [el("strong", null, spanne(z.von, z.bis)), "l", z.von], [nf.format(z.n), "num", z.n],
+    [tag(z.nachtBis) + " " + uhr(ab(z.nachtBis)), "l", z.nachtBis],
+    [Object.entries(z.je).sort((p, q) => tagZahl(p[0]) - tagZahl(q[0])).map(([t, n]) => t.slice(0, 6) + ": " + nf.format(n)).join(" · "), "l"]]);
+  const sc = el("div", "ap-scroll");
+  sc.append(table([["Spieler", "l", "text"], ["Losschicken", "l", true], ["Fakes", "num", true], ["Nachtbonus droht ab", "l", true], ["Ankunft am", "l"]], rows));
+  d.append(sc);
+  return d;
+}
 function sitzungenBox(r) {
+  if (r.fakeSitzungen && r.fakeSitzungen.length) return fakeSitzungenBox(r);
   const d = el("div");
   d.append(el("h3", null, "Abschicksitzungen"),
     el("p", "ap-note", "Eine Sitzung sind Befehle mit höchstens 15 Minuten Pause dazwischen. Rot: Die Sitzung enthält Offs oder AGs, die außerhalb der Abschickzeiträume dieses Spielers losgehen müssen. Sie sind nötig, weil das Ziel sonst nicht geadelt würde, keine Clean-Off rechtzeitig käme oder sonst ein AG vor der Clean-Off losginge (Abschickzeiträume sind Richtwert), oder es sind zusätzliche Offs nach „Freie Offs trotzdem verteilen“. „Hinweis“: So müsste der Spieler einen Zeitraum verlängern oder früher beginnen, damit diese Befehle hineinfallen; am Plan ändert das nichts, die Zeiten bleiben gleich. Über „i“ an jeder Sitzung stehen ihre Offs und AGs mit Dorf, Ziel, Abschick- und Ankunftszeit und Laufzeit, die außerhalb rot. „Lange Laufzeit“: über dem Laufzeit-Richtwert, nötig für dieses Ziel oder eine zusätzliche Off."));
