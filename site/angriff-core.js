@@ -2473,7 +2473,9 @@ function planKern(input) {
   // Dennis 1a: sonst landete die Sitzung bei langen Ankunftszeiträumen jetzt mitten in der Nacht vor den Zeiträumen)
   // innenVor (eigene Abschickzeiträume für Fakes, 19.11.2026): liegt dort überhaupt ein Fake, gilt der Punkt darin
   const punktWahl = (ivs, w, innenVor) => {
-    const drin = w.length ? [].concat(...ivs.map(iv => ivIntersect([iv], w))) : [];
+    // als Schleife: „[].concat(...liste)“ bricht bei sehr vielen Paaren mit „Maximum call stack size exceeded“ ab (Dennis 29.12.2026)
+    const drin = [];
+    if (w.length) ivs.forEach(iv => { ivIntersect([iv], w).forEach(x => drin.push(x)); });
     const zahl = p => p == null ? 0 : ivs.filter(([x, y]) => x <= p && p <= y).length * (!w.length || ivHas(w, p) ? 1 : 0.5);
     const pIn = drin.length ? dichtesterPunkt(drin, w) : null, pAll = dichtesterPunkt(ivs, w);
     const p = (innenVor && zahl(pIn) > 0) || zahl(pIn) >= zahl(pAll) ? pIn : pAll;

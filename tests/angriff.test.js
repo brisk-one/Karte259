@@ -2513,3 +2513,24 @@ test("Spieler startet später: frühestens N h nach der ersten Off oder dem erst
   const a0 = Math.min(...g.items.filter(i => kern(i) && i.att !== 102).map(i => i.sendMs)), b0 = Math.min(...g.items.filter(i => kern(i) && i.att === 102).map(i => i.sendMs));
   assert.ok(b0 >= a0 + 3600000 - 60000, "Abstand nach gesamt bündeln: " + K.fmtZeit(a0) + " / " + K.fmtZeit(b0));
 });
+
+/** Reiner Fakeplan mit vielen Dörfern: Spieler 301 im Westen, 302 im Osten, Ziele dazwischen; Ankunft an mehreren Tagen. */
+function wellenSzenario(cfg, opt) {
+  const o = Object.assign({je: 40, ziele: 24, tage: 3}, opt);
+  let id = 50000;
+  const spieler = (sid, name, x0) => ({id: sid, name, points: 1e6, villages: Array.from({length: o.je}, (_, k) =>
+    ({id: id++, name: name + " " + k, x: x0 + (k % 10), y: 480 + Math.floor(k / 10), pts: 9000, units: DEFF(0)}))});
+  const attackers = [spieler(301, "Epsilon", 430), spieler(302, "Zeta", 550)];
+  const fakeTargets = Array.from({length: o.ziele}, (_, k) => ({id: id++, x: 480 + (k % 20), y: 480 + Math.floor(k / 20), owner: 910 + (k % 4)}));
+  const tag = (d, von, bis) => K.parseFenster(pad2(d) + ".11.2026 " + von + " bis " + bis).fenster[0];
+  const arrivals = Array.from({length: o.tage}, (_, i) => { const [from, to] = tag(5 + i, "12:00", "18:00"); return {from, to, oa: false, fake: true}; });
+  return Object.assign({world: W, cfg: Object.assign({seed: 3, fakes_per_village: 2, fakes_max_je_dorf: 3}, cfg), attackers, agTargets: [], fakeTargets, extraFakeTargets: [],
+    arrival: arrivals[0], arrivals, windows: K.parseFenster("04.11.2026 08:00 bis 23:00\n05.11.2026 08:00 bis 23:00\n06.11.2026 08:00 bis 23:00").fenster, now: tag(4, "07:00", "07:01")[0]}, o.extra);
+}
+const pad2 = n => String(n).padStart(2, "0");
+
+test("Sehr viele Paare aus Dorf und Fakeziel: kein „Maximum call stack size exceeded“ (Dennis 29.12.2026 12:38)", () => {
+  const r = K.plan(wellenSzenario({}, {je: 520, ziele: 300, tage: 1}));
+  assert.equal(r.fehler, undefined);
+  assert.ok(r.items.length > 100);
+});
