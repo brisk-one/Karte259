@@ -89,6 +89,9 @@ function einstellungen(cfg) {
   const c = Object.assign({}, STANDARD, {modus: cfg && (MODI[cfg.modus] || cfg.modus === "laufzeit") ? cfg.modus : "einzeln", nah: cfg && cfg.nah === "zug2" ? "zug2" : "zug4", fern: cfg && cfg.fern === "zug2" ? "zug2" : "einzeln", zweier: !(cfg && cfg.zweier === false), alle: !!(cfg && cfg.alle), offSplit: !!(cfg && cfg.offSplit), spam: !!(cfg && cfg.spam),
                                          nur: cfg && NUR.includes(cfg.nur) ? cfg.nur : "alle",
                                          vorrang: cfg && UMWEG[cfg.vorrang] != null ? cfg.vorrang : "rang"});
+  // Angriffsschutz (Dennis 30.12.2026 18:15): {von, bis} in ms, bis Infinity ohne Ende, null ohne lesbaren Beginn
+  const von = cfg && cfg.schutzVon ? parseZeit(cfg.schutzVon) : null, bis = cfg && cfg.schutzBis ? parseZeit(cfg.schutzBis) : null;
+  c.schutz = von != null && (bis == null || bis > von) ? {von, bis: bis == null ? Infinity : bis} : null;
   Object.keys(STANDARD).forEach(k => {
     const v = cfg && cfg[k] != null && cfg[k] !== "" ? +String(cfg[k]).replace(",", ".") : NaN;
     const r = ["maxLaufH", "grenzeH", "minVoll"].includes(k) ? 100 : 1;             // mit Nachkommastellen, sonst ganze Zahlen
@@ -123,6 +126,14 @@ function leseZiele(text, ankunft, now) {
   return {ziele, fehler};
 }
 const xyVon = d => d.x * 1000 + d.y;
+/** Liegt eine Ankunft im Angriffsschutz? puffer in ms vor dem Beginn: Platz für die weiteren AGs desselben Ziels. */
+const imSchutz = (c, ms, puffer) => !!c.schutz && ms != null && ms >= c.schutz.von - (puffer || 0) && ms < c.schutz.bis;
+/** Befehle eines Ziels ohne die, die im Angriffsschutz ankommen: das AG kommt dann hinter die letzte Off davor. Bleibt keine Off übrig,
+    unverändert, das Ziel ist dann gesperrt („schutz“). */
+function ohneSchutz(t, befehle, cfg, wahl) {
+  const c = einstellungen(cfg), r = c.schutz ? befehle.filter(b => !imSchutz(c, b.arrivalMs)) : befehle;
+  return r.length < befehle.length && r.some(b => istOff(t, b, c, wahl)) ? r : befehle;
+}
 /** Truppenübersicht eines Spielers, Ansicht „Alle“ (sortieren.js) oder Stammes-Truppenübersicht (Stamm › Mitglieder › Truppen, Dennis
     30.12.2026 15:25). Die zweite zählt auch Truppen unterwegs mit: stamm ist dann true, stand die Serverzeit der Übersicht und
     eigene vorerst alles; was unterwegs ist, zieht ohneUnterwegs ab. punkteVon(x, y): Dorfpunkte, für Zeilen ohne Kopfzeile. */
@@ -624,9 +635,9 @@ function planen(eingabe) {
     const fest = spieler.map((s, p) => p).filter(p => namen.has(spieler[p].name));
     z.nurSpieler = fest.length ? new Set(fest) : null;
     const pr = z.prognose;
-    // Grund, aus dem ein Ziel keine AGs bekommen darf: "clean" (Einstellung nur), "offs" (minOffs), "voll" (minVoll), "punkte" (minPunkte), sonst ""
+    // Grund, aus dem ein Ziel keine AGs bekommen darf: "schutz" (Ankunft im Angriffsschutz, gilt immer), "clean" (Einstellung nur), "offs" (minOffs), "voll" (minVoll), "punkte" (minPunkte), sonst ""
     const frei = z.vonHand || z.laufend > 0;
-    z.gesperrt = c.nur !== "alle" && pr && pr.offs.length > 0 && !(pr.deff.status > 0 || (c.nur === "off" && pr.off.status > 0)) ? "clean"
+    z.gesperrt = imSchutz(c, z.ankunft, 60000) ? "schutz" : c.nur !== "alle" && pr && pr.offs.length > 0 && !(pr.deff.status > 0 || (c.nur === "off" && pr.off.status > 0)) ? "clean"
       : frei ? "" : c.minOffs > 1 && z.offs < c.minOffs ? "offs" : c.minVoll > 0 && (pr ? pr.eff : z.offs) < c.minVoll - 0.05 ? "voll" : z.punkte != null && z.punkte < c.minPunkte ? "punkte" : "";
   });
   // Laufzeit je Dorf und Ziel für die Verteilung, Infinity = nicht erreichbar
@@ -958,7 +969,7 @@ function exportWB(befehle, idVon) {
   return {text: zeilen.join("\n"), n: zeilen.length, fehlt};
 }
 
-const api = {MODI, STANDARD, GRENZEN, NUR, VOLLE_OFF, DSU_AG, einstellungen, begleit, begleitJe, parseZeit, leseZiele, leseDorfseiten, seitenAusBefehle, seitenZusammen, befehlKey, istOff, offBH,
+const api = {MODI, STANDARD, GRENZEN, NUR, VOLLE_OFF, DSU_AG, einstellungen, begleit, begleitJe, parseZeit, leseZiele, leseDorfseiten, seitenAusBefehle, seitenZusammen, befehlKey, istOff, ohneSchutz, offBH,
              prognose, zieleMitOffs, leseTruppen, ohneUnterwegs, agDoerfer, agsNachUpdate, versand, verteilen, verteilenKurz, verteilenGemischt, UMWEG, varianten, kennzahlen, planen, alsTrains, exportDSU, exportWB};
 if (node) module.exports = api;
 else root.AG = api;

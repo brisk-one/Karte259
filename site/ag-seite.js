@@ -34,7 +34,9 @@ function optZeile(name, felder, text, extra) {
   z.append(el("b", null, name), f, t); return z;
 }
 const leererPlan = () => ({fremd: [], bereich: {}, dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], dochOff: [], tr: []});
-let S = Object.assign(leererPlan(), {sortierung: "x", cfg: {modus: "zug4", alle: true}});
+/* Angriffsschutz an Silvester 2026: Beginn von Dennis (30.12.2026 18:15), das Ende ist nicht bekannt gegeben und vorsichtig angenommen. */
+const VORGABE = {modus: "zug4", alle: true, schutzVon: "31.12.2026 10:00", schutzBis: "02.01.2027 00:00"};
+let S = Object.assign(leererPlan(), {sortierung: "x", cfg: Object.assign({}, VORGABE)});
 let P = null, pIdx = {}, V = null, IDS = null, W = null, SPALTEN, WELT = "de259", JOIN = null;
 const byXY = new Map();
 let ERG = null;
@@ -42,7 +44,7 @@ let ERG = null;
 function laden() {
   try {
     const d = JSON.parse(localStorage.getItem(SPEICHER) || "null");
-    if (d && typeof d === "object") S = Object.assign(S, d, {cfg: Object.assign({modus: "zug4", alle: true}, d.cfg)});
+    if (d && typeof d === "object") S = Object.assign(S, d, {cfg: Object.assign({}, VORGABE, d.cfg)});
   } catch (e) { /* Speicher gesperrt oder kaputt: leer */ }
   if (typeof S.seiten !== "string") S.seiten = "";
   if (typeof S.befehle !== "string") S.befehle = "";
@@ -180,11 +182,13 @@ function rechnen() {
   const fremd = S.fremd.map(f => K.parseBefehle(f.text, now, SPALTEN).befehle.map(b => Object.assign({}, b, {von: Object.assign({}, b.von, {name: f.name})})));
   const alle = A.seitenZusammen(A.seitenAusBefehle(bef.befehle), ...fremd.map(A.seitenAusBefehle), A.leseDorfseiten(S.befehle, now), S.dorfseiten);
   const seiten = alle.filter(imBereich).sort(SORT[S.sortierung] || SORT.x);
-  z.ziele = A.zieleMitOffs(z.ziele, seiten, S.keinOff, S.cfg, S.dochOff);
+  // Offs, die im Angriffsschutz ankommen, zählen nicht: weder für die Ankunft des AGs noch für die Prognose
+  const seitenPlan = seiten.map(s => Object.assign({}, s, {befehle: A.ohneSchutz(s.t, s.befehle, S.cfg, wahl())}));
+  z.ziele = A.zieleMitOffs(z.ziele, seitenPlan, S.keinOff, S.cfg, S.dochOff);
   // Clean-Prognose je Ziel mit laufenden Angriffen; auf Dorfseiten fehlt die Herkunft, dort gilt der eigene Spieler als Angreifer
   const spieler = S.tr.map(t => Object.assign({name: t.name, ags: t.ags, versand: t.versand}, standVon(t)));
   const ich = besitzer(bef.befehle.map(b => b.von)) || (spieler.length ? besitzer(spieler[0].villages) : null);
-  const je = new Map(seiten.map(x => [koord(x.t), x])), w = wahl();
+  const je = new Map(seitenPlan.map(x => [koord(x.t), x])), w = wahl();
   z.ziele.forEach(x => { const i = byXY.get(x.t.x * 1000 + x.t.y); x.punkte = i != null ? V.rows[i][2] : null; });
   z.ziele.forEach(x => { const st = je.get(koord(x.t)); if (st && st.befehle.length) x.prognose = A.prognose(x.t, st.befehle, S.cfg, {wer, ich, wahl: w, world: W}); });
   const eingabe = {ziele: z.ziele, spieler, world: W, now, cfg: S.cfg, wer}, plan = z.ziele.some(x => x.ankunft != null) ? A.planen(eingabe) : null;
@@ -357,7 +361,7 @@ function zeigenStand(zusatz) {
     liegt.map(([, wo, knopf]) => " Nicht enthalten: eingefügter Text bei „" + wo + "“" + (knopf ? ", dort fehlt noch „" + knopf + "“." : ", er wurde nicht erkannt.")).filter((x, i, a) => a.indexOf(x) === i).join("");
   const hand = S.tr.reduce((s, t) => s + Object.keys(t.ags).length, 0), quellen = p ? p.doerfer.reduce((s, d) => s + d.ags, 0) : 0, vor = VORRANG.find(v => v[0] === c.vorrang)[1];
   $("neu-inhalt").textContent = p && S.tr.length ? "Enthalten: " + plural(S.tr.length, "Spieler", "Spieler") + " mit zusammen " + plural(quellen, "AG", "AGs") + (hand ? " (AG-Zahl in " + plural(hand, "Dorf", "Dörfern") + " von Hand)" : "") + ", " + plural(p.ziele.length, "Ziel", "Ziele") +
-    ", Vorrang „" + vor + "“" + (c.maxLaufH ? ", Laufzeit höchstens " + nf1.format(c.maxLaufH) + " Stunden" : "") + (c.minOffs > 1 ? ", mindestens " + c.minOffs + " Offs" : "") + (c.minVoll ? ", Stärke mindestens " + nf1.format(c.minVoll) + " volle Offs" : "") + (c.minPunkte ? ", nur Dörfer ab " + nf.format(c.minPunkte) + " Punkten" : "") + ", " + plural(c.agsJeZiel, "AG", "AGs") + " je Ziel" + (c.spam ? ", AG-Spam bis " + c.spamMax : "") + "." : "";
+    ", Vorrang „" + vor + "“" + (c.schutz ? ", keine Ankunft ab " + zeit(c.schutz.von).slice(0, 12).trim() + " Uhr (Angriffsschutz)" : "") + (c.maxLaufH ? ", Laufzeit höchstens " + nf1.format(c.maxLaufH) + " Stunden" : "") + (c.minOffs > 1 ? ", mindestens " + c.minOffs + " Offs" : "") + (c.minVoll ? ", Stärke mindestens " + nf1.format(c.minVoll) + " volle Offs" : "") + (c.minPunkte ? ", nur Dörfer ab " + nf.format(c.minPunkte) + " Punkten" : "") + ", " + plural(c.agsJeZiel, "AG", "AGs") + " je Ziel" + (c.spam ? ", AG-Spam bis " + c.spamMax : "") + "." : "";
 }
 /** Zahl der AGs, die anders sind als vorher; k: woran verglichen wird. */
 function andersAls(alt, neu, k) {
@@ -476,7 +480,15 @@ function vorrangTabelle() {
   const nur = el("select"); NUR.forEach(([v, t]) => nur.append(new Option(t, v))); nur.value = c.nur; nur.setAttribute("aria-label", "Clean-Prognose");
   nur.addEventListener("change", () => { S.cfg.nur = nur.value; anstossen(); });
   const voll = A.VOLLE_OFF;
+  const schutz = ["schutzVon", "schutzBis"].map((k, n) => {
+    const x = el("label", null, n ? "bis " : "von "), j = el("input", "df-in cp-zeit");
+    j.value = S.cfg[k] || ""; j.placeholder = n ? "offen" : "aus"; j.setAttribute("aria-label", "Angriffsschutz " + (n ? "bis" : "von"));
+    if (S.cfg[k] && A.parseZeit(S.cfg[k]) == null) { j.style.borderColor = "var(--bad)"; j.title = "Zeit nicht lesbar, etwa 31.12.2026 10:00"; }
+    j.addEventListener("change", () => { S.cfg[k] = j.value.trim(); anstossen(); });
+    x.append(j); return x;
+  });
   seite.append(el("b", null, "Welche Dörfer kommen für AGs in Frage?"),
+    optZeile("Angriffsschutz", schutz, "In dieser Zeit kommt kein AG an, auch nicht hinter laufenden Offs. Offs, die dann ankommen, zählen nicht mit; läuft vorher schon eine andere Off, plant der Planer das AG hinter diese. Leerer Beginn schaltet die Sperre aus.", weg("schutz")),
     feld("maxLaufH", "Laufzeit der AGs", "höchstens", "Stunden", 0.5, 0, "Längere Wege vom eigenen Dorf zum Ziel werden nicht verplant."),
     feld("minOffs", "Anzahl der Offs", "mindestens", "Offs", 1, null, "So viele Offs müssen schon auf das Dorf laufen, unabhängig von ihrer Stärke. Fakes zählen nicht.", weg("offs")),
     feld("minVoll", "Stärke der Offs", "mindestens", "volle Offs", 0.1, 0, "Dieselben Offs nach Kampfkraft zusammengerechnet. 1 volle Off: " + nf.format(voll.axe) + " Axt, " + nf.format(voll.light) + " LKav, " + voll.ram + " Rammen bei 100 % Moral. Eine halbe Off zählt 0,5, eine volle bei 50 % Moral ebenfalls 0,5.", weg("voll")),
@@ -500,6 +512,7 @@ function vorrangTabelle() {
 /** Warum ein Ziel keine neuen AGs bekommt: [kurz, ausführlich]. */
 function ohneAG(z, c) {
   if (z.laufend >= c.agsJeZiel) return ["laufen schon", plural(z.laufend, "AG läuft", "AGs laufen") + " schon, keine weiteren nötig"];
+  if (z.gesperrt === "schutz") return ["Angriffsschutz", "Das AG käme am " + zeit(z.ankunft).slice(0, -4) + " an, im Angriffsschutz"];
   if (z.gesperrt === "offs") return ["unter " + c.minOffs + " Offs", "Nur " + plural(z.offs, "Off läuft", "Offs laufen") + ", eingestellt sind mindestens " + c.minOffs];
   if (z.gesperrt === "voll") return ["unter " + nf1.format(c.minVoll) + " volle Offs", "Nach Truppen und Moral gerechnet nur " + nf1.format(z.prognose ? z.prognose.eff : z.offs) + " volle Offs, eingestellt sind mindestens " + nf1.format(c.minVoll)];
   if (z.gesperrt === "punkte") return ["unter " + nf.format(c.minPunkte) + " Punkten", "Das Dorf hat " + nf.format(z.punkte) + " Punkte, eingestellt sind mindestens " + nf.format(c.minPunkte)];
@@ -589,12 +602,13 @@ function bleiben(t, p, i) {
   const rest = p.doerfer.filter(d => d.spieler === i && d.uebrig > 0);
   if (!rest.length) return;
   const n = l => l.reduce((k, d) => k + d.uebrig, 0), liste = l => l.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ");
-  const nah = d => p.ziele.filter(z => z.kandidaten.includes(d)), frei = d => nah(d).filter(z => !z.gesperrt).length, zu = d => nah(d).length - frei(d);
+  const nah = d => p.ziele.filter(z => z.kandidaten.includes(d)), frei = d => nah(d).filter(z => !z.gesperrt).length, zu = d => nah(d).filter(z => z.gesperrt && z.gesperrt !== "schutz").length;
   const leer = d => nah(d).some(z => !z.gesperrt && !z.ags && z.laufend < p.c.agsJeZiel && (!z.nurSpieler || z.nurSpieler.has(i)));
   // genug AGs für ein freies Ziel übrig, wenn ein Dorf zwei zusammen schicken dürfte?
   const v = p.spieler[i].versand, zweier = v.nah === 4 && v.fern === 1 && p.ziele.some(z => !z.gesperrt && !z.ags && z.laufend < p.c.agsJeZiel && (!z.nurSpieler || z.nurSpieler.has(i)) &&
     z.kandidaten.reduce((k, d) => k + (d.spieler === i ? Math.min(2, d.uebrig) : 0), 0) >= p.c.agsJeZiel - z.laufend);
-  const gruppen = [["Kein Ziel ist rechtzeitig erreichbar", rest.filter(d => !frei(d) && !zu(d))],
+  const gruppen = [["Kein Ziel ist rechtzeitig erreichbar", rest.filter(d => !nah(d).length)],
+    ["Erreichbare Ziele liegen im Angriffsschutz", rest.filter(d => nah(d).length && !frei(d) && !zu(d))],
     ["Erreichbar sind nur Ziele, die in Abschnitt 6 ausgeschlossen sind", rest.filter(d => !frei(d) && zu(d))],
     ["Alle erreichbaren Ziele haben schon " + plural(p.c.agsJeZiel, "AG", "AGs"), rest.filter(d => frei(d) && !leer(d))],
     [!p.c.alle ? "Kein weiteres Ziel passt zu Versandart und Grenzen" : zweier ? "Reicht für ein freies Ziel nur mit einem 2er-Train über deiner Grenze von " + nf1.format(v.zweierMax / 3600000) + " h" : "Zu wenige AGs übrig, um ein freies Ziel voll zu machen", rest.filter(d => frei(d) && leer(d))]].filter(g => g[1].length);

@@ -58,7 +58,7 @@
   /* Clean-Prognose: eine schmale Zeile je Ziel. Grün: was die Angriffe nacheinander wegräumen, rot schraffiert: was übrig bleibt */
   #seite{--cp-warn:#8f5b00} [data-theme="futuristic"] #seite{--cp-warn:#ff9f1c}
   /* Einstellung: Name, Feld, Erklärung */
-  .ag-opts{display:grid} .ag-opt{display:grid; grid-template-columns:185px 265px minmax(0,1fr); gap:2px 12px; align-items:center; padding:3px 0; border-top:1px solid var(--edge-soft); font-size:12px}
+  .ag-opts{display:grid} .ag-opt{display:grid; grid-template-columns:185px 285px minmax(0,1fr); gap:2px 12px; align-items:center; padding:3px 0; border-top:1px solid var(--edge-soft); font-size:12px}
   .ag-opt-feld{display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center} .ag-opt-feld label{display:inline-flex; gap:5px; align-items:center; white-space:nowrap}
   .ag-opt-feld input[type="number"]{width:5.6em} .ag-opt-feld input[type="checkbox"]{accent-color:var(--accent); margin:0} .ag-opt-feld select{max-width:100%}
   @media (max-width:760px){ .ag-opt{grid-template-columns:minmax(0,1fr)} }
@@ -78,6 +78,7 @@
   .cp-text{font-weight:700} .cp-gut{color:var(--good)} .cp-knapp{color:var(--cp-warn)} .cp-nein{color:var(--bad)}
   #plan p, #clean p{margin:0}
   #plan.alt{opacity:.45}
+  .ag-opt-feld input.cp-zeit{width:13em}
   .ag-bleibt{display:grid; gap:3px; border-left:3px solid var(--bad); padding-left:9px}
   .ag-hinweis{font-size:12.5px; font-weight:700}
   .ag-neu{display:grid; gap:4px} button.tw.ag-los{font-size:13.5px; padding:5px 16px}

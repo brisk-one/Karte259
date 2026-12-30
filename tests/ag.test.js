@@ -377,6 +377,17 @@ test("Alle AGs verplanen geht vor den Grenzen der Versandart (Dennis 30.12.2026 
   const q = plan(fern, ein, {alle: true, begleitAxt: 40});
   assert.deepEqual(zeig(q), ["A4", "A4"]); assert.ok(q.befehle.every(b => b.units.axe <= 40)); assert.deepEqual(zeig(plan(fern, [["A", 500, 500, 4]], {alle: true})).sort(), ["", "A4"]);
 });
+test("Angriffsschutz: kein AG kommt darin an, auch nicht hinter laufenden Offs (Dennis 30.12.2026 18:15)", () => {
+  const utc = (d, h, m = 0) => K.berlinToUtc(2026, 12, d, h, m, 0, 0), cfg = {modus: "zug4", schutzVon: "31.12.2026 10:00", schutzBis: "02.01.2027 00:00"}, now = utc(30, 18);
+  const z = [[501, utc(31, 9, 58)], [502, utc(31, 9, 59) + 30000], [503, utc(31, 10, 21)], [504, K.berlinToUtc(2027, 1, 1, 23, 59, 0, 0)], [505, K.berlinToUtc(2027, 1, 2, 0, 0, 0, 0)]].map(([x, ankunft]) => ({t: {x, y: 500}, ankunft, ausOffs: 2, vonHand: true, laufendeAGs: x === 503 ? 1 : 0}));
+  const p = A.planen({ziele: z, villages: lage([{name: "A", x: 500, y: 500, eigene: OFF(20)}]), world: W, now, cfg});
+  assert.deepEqual(p.ziele.map(x => x.gesperrt), ["", "schutz", "schutz", "schutz", ""]); assert.deepEqual(p.ziele.map(x => x.ags), [4, 0, 0, 0, 4]);
+  assert.ok(A.planen({ziele: z, villages: lage([{name: "A", x: 500, y: 500, eigene: OFF(20)}]), world: W, now, cfg: {modus: "zug4"}}).ziele.every(x => !x.gesperrt));
+  // Offs im Schutz zählen nicht: AG hinter die letzte Off davor; nur Offs im Schutz: unverändert, also gesperrt
+  const t = {x: 1, y: 1}, b = ms => ({arrivalMs: ms, von: "x"}), frueh = b(utc(31, 8)), spaet = b(utc(31, 10, 30));
+  assert.deepEqual(A.ohneSchutz(t, [frueh, spaet], cfg), [frueh]); assert.deepEqual(A.ohneSchutz(t, [spaet], cfg), [spaet]); assert.deepEqual(A.ohneSchutz(t, [frueh, spaet], {}), [frueh, spaet]);
+  assert.equal(A.einstellungen({schutzVon: "Quatsch"}).schutz, null); assert.equal(A.einstellungen({schutzVon: "31.12.2026 10:00"}).schutz.bis, Infinity);
+});
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);
   const ags = {500500: 4, 501500: 0, 502500: 4}, q = A.agDoerfer(v, ags);
