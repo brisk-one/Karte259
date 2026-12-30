@@ -77,7 +77,8 @@
   .cp-muster{width:22px; vertical-align:-1px} .cp-muster i{width:100%}
   .cp-text{font-weight:700} .cp-gut{color:var(--good)} .cp-knapp{color:var(--cp-warn)} .cp-nein{color:var(--bad)}
   #plan p, #clean p{margin:0}
-  #plan.alt{opacity:.45}
+  .ag-leiste{position:sticky; bottom:8px; z-index:5; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; justify-content:center; padding:7px 14px; border:2px solid var(--accent); border-radius:var(--radius); background:var(--panel, var(--panel-2)); font-size:13px; font-weight:700; box-shadow:0 2px 12px rgba(0,0,0,.35)} .ag-leiste[hidden]{display:none}
+  #neu-wer label{white-space:nowrap}
   .ag-opt-feld input.cp-zeit{width:13em}
   /* Listen je Dorf: einklappbar, eine schmale Zeile je Dorf */
   details.ag-klapp>summary{cursor:pointer; font-size:13px; font-weight:700; padding:5px 10px; border:1px solid var(--edge-soft); border-radius:var(--radius); background:var(--panel-2)}
@@ -85,6 +86,7 @@
   .ag-lauf{max-height:min(60vh,460px)} .ag-lauf table{width:auto; min-width:min(100%,900px)} .ag-lauf-z{display:flex; gap:8px; align-items:flex-start} .ag-lauf-z>button.tw{padding:0 8px; line-height:1.5; white-space:nowrap; flex:none}
   .ag-lauf td{white-space:nowrap; vertical-align:top} .ag-lauf .df-chips{gap:3px} .ag-lauf .df-chip{padding:0 7px 0 4px; white-space:nowrap} .ag-lauf input[type="checkbox"]{accent-color:var(--accent); margin:0}
   #seiten-liste button.tw[aria-pressed="true"]:hover:not(:disabled){background:var(--btn-on); color:var(--accent-ink)}
+  .ag-nach{display:grid; gap:4px; border-left:3px solid var(--accent); padding-left:9px; grid-template-columns:minmax(0,1fr); font-size:12px} .ag-nach .cp-tab table{width:auto; min-width:100%} .ag-nach td{white-space:nowrap} .ag-nach input{accent-color:var(--accent); margin:0}
   .ag-bleibt{display:grid; gap:3px; border-left:3px solid var(--bad); padding-left:9px}
   .ag-hinweis{font-size:12.5px; font-weight:700}
   .ag-neu{display:grid; gap:4px} button.tw.ag-los{font-size:13.5px; padding:5px 16px}
@@ -99,7 +101,7 @@
 <main class="wrap" id="seite" hidden>
   <section class="panel" aria-labelledby="h-upd">
     <h2 id="h-upd">Plan aktualisieren
-      <span class="hint">Neue Befehls- und Truppenübersicht einfügen, „Aktualisieren“: die alten Stände werden ersetzt, Häkchen, andere Spieler und Einstellungen bleiben. Laufende AGs zählen mit, verplant wird nur, was noch fehlt.</span>
+      <span class="hint">Neue Befehls- und Truppenübersicht einfügen, „Aktualisieren“: Die alten Stände werden ersetzt, Häkchen, andere Spieler und Einstellungen bleiben. Der Plan ändert sich erst mit „Neu berechnen“; laufende AGs zählen dann mit.</span>
       <span class="right"><button class="tw" type="button" id="leeren">Plan leeren</button></span></h2>
     <div class="body" style="display:grid; gap:6px">
       <div class="ag-frage" id="leeren-frage" hidden>
@@ -183,14 +185,18 @@
   </section>
 
   <section class="panel" aria-labelledby="h-plan">
-    <h2 id="h-plan">7 · Abschickpläne je Spieler</h2>
+    <h2 id="h-plan">7 · Abschickpläne je Spieler
+      <span class="hint">Der Plan ändert sich nur mit „Neu berechnen“. Exportierte Pläne bleiben dabei fest, solange der Spieler nicht angekreuzt ist. Vergessene AGs im festen Plan ankreuzen, der Planer schlägt Ersatz vor.</span></h2>
     <div class="body" style="display:grid; gap:10px">
       <div class="ag-neu"><div class="ap-row"><button class="tw ag-los" type="button" id="neu-los" disabled>Neu berechnen</button>
         <button class="tw" type="button" id="neu-laden" title="Lädt die Seite mit den neuesten Weltdaten, deine Eingaben bleiben">Seite neu laden</button><span id="neu-stand" class="ap-note" role="status"></span></div>
+        <div class="ap-row" id="neu-wer"></div>
         <span class="ap-note" id="neu-inhalt"></span></div>
       <div id="plan" style="display:grid; gap:10px"><p class="empty">Erst Befehle und Truppenübersicht einfügen.</p></div>
     </div>
   </section>
+
+  <div id="neu-leiste" class="ag-leiste" hidden><span id="neu-leiste-text"></span><button class="tw ag-los" type="button" id="neu-leiste-los">Neu berechnen</button></div>
 
   <footer>AG-Planer für Welt 259: AGs einzeln oder als 2er- oder 4er-Train auf die Ziele, mit Begleitschutz, je Spieler ein Export für DS-Ultimate nach Abschickzeit.
     Die Clean-Prognose ist eine Schätzung ohne Flaggen, Paladinwaffen und Boni; Formeln wie in DS Workbench.

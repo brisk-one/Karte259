@@ -33,7 +33,7 @@ function optZeile(name, felder, text, extra) {
   f.append(...felder); if (extra) t.append(" ", el("b", null, extra));
   z.append(el("b", null, name), f, t); return z;
 }
-const leererPlan = () => ({fremd: [], bereich: {}, dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], dochOff: [], tr: []});
+const leererPlan = () => ({fremd: [], bereich: {}, dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], dochOff: [], tr: [], fest: {}, nach: {}});
 /* Friedenszeit Silvester 2026 laut Ankündigung im Spiel (Dennis 30.12.2026 18:17): Frieden ab 31.12. 10:00, Ende zufällig zwischen 01.01.
    17:30 und 18:30, hier das späteste; vom 31.12. 16:00 bis 01.01. 16:00 lassen sich keine Angriffe schicken. */
 const VORGABE = {modus: "zug4", alle: true, schutzVon: "31.12.2026 10:00", schutzBis: "01.01.2027 18:30", sendeVon: "31.12.2026 16:00", sendeBis: "01.01.2027 16:00"};
@@ -60,6 +60,8 @@ function laden() {
   if (!Array.isArray(S.keinOff)) S.keinOff = [];
   if (!Array.isArray(S.dochOff)) S.dochOff = [];
   if (!Array.isArray(S.tr)) S.tr = [];
+  if (!S.fest || typeof S.fest !== "object") S.fest = {};
+  if (!S.nach || typeof S.nach !== "object") S.nach = {};
   S.tr = S.tr.filter(t => t && typeof t.text === "string").map(t => ({name: String(t.name || ""), text: t.text, ags: t.ags && typeof t.ags === "object" ? t.ags : {},
     versand: t.versand && typeof t.versand === "object" ? t.versand : {}}));
   // bis 30.12.2026 gab es nur eine Truppenübersicht; der Name kommt mit den Weltdaten dazu (namenErgaenzen)
@@ -176,8 +178,10 @@ function bereichFelder() {
 }
 
 /* ---------- Rechnen ---------- */
-function rechnen() {
-  const now = Date.now(), ank = A.parseZeit(S.ankunft, now);
+/* Der Plan ändert sich nur mit „Neu berechnen“ (Dennis 30.12.2026 16:08 und 20:41). rechnen() liest die Eingaben für Abschnitt 2 bis 4 neu
+   und behält den letzten Plan; rechnen(true) plant neu. jetzt: Zeitpunkt, nur beim Wiederherstellen nach dem Laden. */
+function rechnen(neu, jetzt) {
+  const now = jetzt || Date.now(), ank = A.parseZeit(S.ankunft, now);
   const z = A.leseZiele(S.ziele, ank, now), bef = S.befehle.trim() ? K.parseBefehle(S.befehle, now, SPALTEN) : {befehle: [], fehler: []};
   // andere Spieler (Dennis 18.12.2026 05:50): ihre Befehlsübersichten zählen wie die eigene
   const fremd = S.fremd.map(f => K.parseBefehle(f.text, now, SPALTEN).befehle.map(b => Object.assign({}, b, {von: Object.assign({}, b.von, {name: f.name})})));
@@ -187,13 +191,19 @@ function rechnen() {
   const seitenPlan = seiten.map(s => Object.assign({}, s, {befehle: A.ohneSchutz(s.t, s.befehle, S.cfg, wahl())}));
   z.ziele = A.zieleMitOffs(z.ziele, seitenPlan, S.keinOff, S.cfg, S.dochOff);
   // Clean-Prognose je Ziel mit laufenden Angriffen; auf Dorfseiten fehlt die Herkunft, dort gilt der eigene Spieler als Angreifer
-  const spieler = S.tr.map(t => Object.assign({name: t.name, ags: t.ags, versand: t.versand}, standVon(t)));
-  const ich = besitzer(bef.befehle.map(b => b.von)) || (spieler.length ? besitzer(spieler[0].villages) : null);
+  const alleSp = S.tr.map(t => Object.assign({name: t.name, ags: t.ags, versand: t.versand}, standVon(t)));
+  const spieler = alleSp.filter(x => !istFest(x.name)), fest = festZuege();          // feste Pläne werden nicht neu gerechnet
+  const ich = besitzer(bef.befehle.map(b => b.von)) || (alleSp.length ? besitzer(alleSp[0].villages) : null);
   const je = new Map(seitenPlan.map(x => [koord(x.t), x])), w = wahl();
   z.ziele.forEach(x => { const i = byXY.get(x.t.x * 1000 + x.t.y); x.punkte = i != null ? V.rows[i][2] : null; });
   z.ziele.forEach(x => { const st = je.get(koord(x.t)); if (st && st.befehle.length) x.prognose = A.prognose(x.t, st.befehle, S.cfg, {wer, ich, wahl: w, world: W}); });
-  const eingabe = {ziele: z.ziele, spieler, world: W, now, cfg: S.cfg, wer}, plan = z.ziele.some(x => x.ankunft != null) ? A.planen(eingabe) : null;
-  ERG = {now, ank, z, seiten, alle, bef, fremd, spieler, plan, eingabe, varianten: {}, stand: JSON.stringify(S)};
+  const eigene = alleSp.flatMap(x => x.villages), mitZiel = z.ziele.some(x => x.ankunft != null);
+  // Ziele nach dem neuesten Stand ohne Verteilung, für die Vorschläge zu vergessenen AGs
+  const frisch = mitZiel ? A.planen({ziele: z.ziele, spieler: [], world: W, now: Date.now(), cfg: S.cfg, wer, eigene}).ziele : [];
+  const basis = {ank, z, seiten, alle, bef, fremd, frisch, gelesen: now};
+  if (!neu) { ERG = Object.assign({now: null, spieler: [], plan: null, eingabe: null, varianten: {}, stand: null}, ERG || {}, basis); return; }
+  const eingabe = {ziele: z.ziele, spieler, world: W, now, cfg: S.cfg, wer, fest, eigene}, plan = mitZiel ? A.planen(eingabe) : null;
+  ERG = Object.assign(basis, {now, spieler, plan, eingabe, varianten: {}, stand: kennung()});
 }
 const wahl = () => ({keinOff: new Set(S.keinOff), dochOff: new Set(S.dochOff)});
 
@@ -257,6 +267,30 @@ function versandZeile(t) {
 /** Karten je Spieler: Kopfzeile, Versandart, Tabelle mit der AG-Zahl je Dorf. */
 const TR_OFFEN = new Map();
 let TR_GEZEIGT = "";
+/** Alle Eingaben, die den Plan ändern; feste Pläne und Vorschläge gehören nicht dazu. */
+const kennung = () => JSON.stringify(Object.assign({}, S, {fest: 0, nach: 0, sortierung: 0, cfg: A.einstellungen(S.cfg)}));
+const PLANSPEICHER = "k259-ag-plan";
+/** Neu berechnen: angekreuzte feste Pläne aufheben, planen, Stand für das nächste Laden merken. */
+function neuPlanen() {
+  Object.values(S.fest).forEach(f => { if (f.neu) { f.aktiv = false; delete f.neu; } });
+  rechnen(true); speichern();
+  try { localStorage.setItem(PLANSPEICHER, JSON.stringify({now: ERG.now, S, zuege: planZuege()})); } catch (e) { try { localStorage.removeItem(PLANSPEICHER); } catch (e2) { /* ohne Speicher */ } }
+}
+/** Der gerechnete Plan je Spieler als Züge. */
+const planZuege = () => Object.fromEntries((ERG.plan ? ERG.plan.spieler : []).filter(sp => sp.befehle.length).map(sp => [sp.name, alsZuege(sp.name, A.alsTrains(sp.befehle))]));
+/** Nach dem Laden: den letzten Plan mit seinen damaligen Eingaben und seiner Uhrzeit wiederherstellen, dann die heutigen Eingaben lesen. */
+function planZurueck() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(PLANSPEICHER) || "null"); } catch (e) { d = null; }
+  if (d && d.now && d.S && Array.isArray(d.S.tr)) {
+    const heute = S;
+    try { S = d.S; rechnen(true, d.now); } catch (e) { ERG = null; } finally { S = heute; }
+    // Weltdaten (Punkte, Besitzer) ändern sich stündlich: Kommt dadurch etwas anderes heraus, gelten die gespeicherten Befehle
+    const jetzt = ERG ? planZuege() : {}, text = l => JSON.stringify((l || []).map(g => [g.id, g.n, g.units]).sort());
+    Object.entries(d.zuege || {}).forEach(([name, zuege]) => { if (!istFest(name) && text(zuege) !== text(jetzt[name])) S.fest[name] = {stand: d.now, aktiv: true, neu: true, zuege, loeschen: []}; });
+  }
+  rechnen();
+}
 /** Kennung der Dorf- und AG-Zahlen aus den Übersichten: ändern neue Befehle den Abzug, baut zeigen() die Karten neu auf. */
 const trKennung = () => S.tr.map(t => { const g = standVon(t); return g.stamm ? t.name + ":" + g.abzug.befehle + ":" + g.villages.map(v => v.eigene.snob).join(",") : ""; }).join("|");
 function truppenListe() {
@@ -313,7 +347,7 @@ function truppenListe() {
 }
 
 /* ---------- Anzeige ---------- */
-function zeigen() {
+function zeigen(neu) {
   const e = ERG, c = A.einstellungen(S.cfg);
   $("modi").querySelectorAll(".ag-modus").forEach(b => b.classList.toggle("an", b.dataset.m === c.modus));
   if ($("modi-lz").hidden !== (c.modus !== "laufzeit") || (c.modus === "laufzeit" && !$("modi-lz").childNodes.length)) {
@@ -344,7 +378,7 @@ function zeigen() {
   zeigenSeiten();
   if (S.tr.length && trKennung() !== TR_GEZEIGT) truppenListe();
   $("cfg-note").textContent = "Welche Dörfer AGs bekommen, legt Abschnitt 6 fest. Wie die AGs losgehen, steht in Abschnitt 1 und je Spieler in Abschnitt 4.";
-  zeigenClean();
+  if (neu || !e.plan) zeigenClean();          // sonst stünden in den Feldern wieder die Werte des letzten Plans
   zeigenPlan();
   zeigenStand();
 }
@@ -354,14 +388,16 @@ const uhr = new Intl.DateTimeFormat("de-DE", {timeZone: "Europe/Berlin", hour: "
 /** Felder mit eingefügtem Text, der erst nach einem Knopf in den Plan kommt: [Feld, wo, Knopf]. */
 const OFFEN = [["upd-bef", "Plan aktualisieren", "Aktualisieren"], ["upd-tr", "Plan aktualisieren", "Aktualisieren"], ["fremd", "Abschnitt 2", "Hinzufügen"], ["dorf", "Abschnitt 2", "Hinzufügen"], ["tr", "Abschnitt 4", null]];
 function zeigenStand(zusatz) {
-  const e = ERG, n = $("neu-stand"), p = e.plan, c = A.einstellungen(S.cfg), liegt = OFFEN.filter(([id]) => $(id).value.trim());
+  neuWer();
+  const e = ERG, n = $("neu-stand"), p = e.plan, c = p ? p.c : A.einstellungen(S.cfg), liegt = OFFEN.filter(([id]) => $(id).value.trim());
   $("neu-los").disabled = false;
-  const aktuell = e.stand === JSON.stringify(S);
+  const nie = e.stand == null, aktuell = !nie && e.stand === kennung(), leiste = $("neu-leiste"), leer = !S.befehle.trim() && !S.tr.length && !S.ziele.trim();
+  leiste.hidden = aktuell || leer; $("neu-leiste-text").textContent = nie ? "Noch nicht berechnet." : "Eingaben geändert. Es gilt weiter der Plan von " + uhr.format(new Date(e.now)) + " Uhr.";
   n.className = liegt.length || !aktuell ? "ap-warn" : "ap-done";
-  n.textContent = (aktuell ? "Berechnet um " + uhr.format(new Date(e.now)) + " Uhr" + (liegt.length ? "." : " mit allen Eingaben.") : "Eingaben geändert, noch nicht berechnet.") + (zusatz ? " " + zusatz : "") +
+  n.textContent = (aktuell ? "Berechnet um " + uhr.format(new Date(e.now)) + " Uhr" + (liegt.length ? "." : " mit allen Eingaben.") : nie ? "Noch nicht berechnet." : "Eingaben geändert. Es gilt weiter der Plan von " + uhr.format(new Date(e.now)) + " Uhr, bis du neu berechnest.") + (zusatz ? " " + zusatz : "") +
     liegt.map(([, wo, knopf]) => " Nicht enthalten: eingefügter Text bei „" + wo + "“" + (knopf ? ", dort fehlt noch „" + knopf + "“." : ", er wurde nicht erkannt.")).filter((x, i, a) => a.indexOf(x) === i).join("");
   const hand = S.tr.reduce((s, t) => s + Object.keys(t.ags).length, 0), quellen = p ? p.doerfer.reduce((s, d) => s + d.ags, 0) : 0, vor = VORRANG.find(v => v[0] === c.vorrang)[1];
-  $("neu-inhalt").textContent = p && S.tr.length ? "Enthalten: " + plural(S.tr.length, "Spieler", "Spieler") + " mit zusammen " + plural(quellen, "AG", "AGs") + (hand ? " (AG-Zahl in " + plural(hand, "Dorf", "Dörfern") + " von Hand)" : "") + ", " + plural(p.ziele.length, "Ziel", "Ziele") +
+  $("neu-inhalt").textContent = p && p.spieler.length ? "Enthalten: " + plural(p.spieler.length, "Spieler", "Spieler") + " mit zusammen " + plural(quellen, "AG", "AGs") + (hand ? " (AG-Zahl in " + plural(hand, "Dorf", "Dörfern") + " von Hand)" : "") + ", " + plural(p.ziele.length, "Ziel", "Ziele") +
     ", Vorrang „" + vor + "“" + (c.schutz ? ", keine Ankunft ab " + zeit(c.schutz.von).slice(0, 12).trim() + " Uhr (Angriffsschutz)" : "") + (c.maxLaufH ? ", Laufzeit höchstens " + nf1.format(c.maxLaufH) + " Stunden" : "") + (c.minOffs > 1 ? ", mindestens " + c.minOffs + " Offs" : "") + (c.minVoll ? ", Stärke mindestens " + nf1.format(c.minVoll) + " volle Offs" : "") + (c.minPunkte ? ", nur Dörfer ab " + nf.format(c.minPunkte) + " Punkten" : "") + ", " + plural(c.agsJeZiel, "AG", "AGs") + " je Ziel" + (c.spam ? ", AG-Spam bis " + c.spamMax : "") + "." : "";
 }
 /** Zahl der AGs, die anders sind als vorher; k: woran verglichen wird. */
@@ -513,7 +549,7 @@ function vorrangTabelle() {
   const reihen = VORRANG.map(([k, t, tip]) => {
     const tr = el("tr", e.plan.c.vorrang === k ? "an" : null), b = el("button", "tw", t), td = el("td", "l"); b.type = "button";
     b.setAttribute("aria-pressed", e.plan.c.vorrang === k ? "true" : "false");
-    b.addEventListener("click", () => { S.cfg.vorrang = k; anstossen(); });
+    b.addEventListener("click", () => { S.cfg.vorrang = k; reihen.forEach(([x, z]) => { z.classList.toggle("an", x === k); z.querySelector("button").setAttribute("aria-pressed", x === k ? "true" : "false"); }); anstossen(); });
     td.append(b); tr.append(td, el("td", "l cp-tip", tip), ...Array.from({length: 7}, () => el("td", null, leer))); tb.append(tr);
     if (e.plan.c.vorrang === k) e.varianten[k] = A.kennzahlen(e.plan);
     if (e.varianten[k]) fuellen(tr, e.varianten[k]);
@@ -535,7 +571,7 @@ function vorrangTabelle() {
     const x = el("label", null, n ? "bis " : "von "), j = el("input", "df-in cp-zeit");
     j.value = S.cfg[k] || ""; j.placeholder = n ? "offen" : "aus"; j.setAttribute("aria-label", name + " " + (n ? "bis" : "von"));
     if (S.cfg[k] && A.parseZeit(S.cfg[k]) == null) { j.style.borderColor = "var(--bad)"; j.title = "Zeit nicht lesbar, etwa 31.12.2026 10:00"; }
-    j.addEventListener("change", () => { S.cfg[k] = j.value.trim(); anstossen(); });
+    j.addEventListener("change", () => { S.cfg[k] = j.value.trim(); const gut = !S.cfg[k] || A.parseZeit(S.cfg[k]) != null; j.style.borderColor = gut ? "" : "var(--bad)"; j.title = gut ? "" : "Zeit nicht lesbar, etwa 31.12.2026 10:00"; anstossen(); });
     x.append(j); return x;
   });
   seite.append(el("b", null, "Welche Dörfer kommen für AGs in Frage?"),
@@ -563,6 +599,7 @@ function vorrangTabelle() {
 }
 /** Warum ein Ziel keine neuen AGs bekommt: [kurz, ausführlich]. */
 function ohneAG(z, c) {
+  if (z.festVon && z.festVon.length) return ["fester Plan", "Geht nach dem festen Plan an " + z.festVon.join(", ")];
   if (z.laufend >= c.agsJeZiel) return ["laufen schon", plural(z.laufend, "AG läuft", "AGs laufen") + " schon, keine weiteren nötig"];
   if (z.gesperrt === "eigen") return ["eigenes Dorf", "Das Dorf steht in einer der Truppenübersichten, gehört also schon einem der Spieler"];
   if (z.gesperrt === "schutz") return ["Angriffsschutz", "Das AG käme am " + zeit(z.ankunft).slice(0, -4) + " an, im Angriffsschutz"];
@@ -581,7 +618,7 @@ function laufZelle(z, lang, p) {
 }
 function zeigenClean() {
   const box = $("clean"), p = ERG.plan;
-  if (!p || !p.rang.length) { box.replaceChildren(el("p", "empty", "Erst laufende Befehle einfügen (Abschnitt 2).")); return; }
+  if (!p || !p.rang.length) { box.replaceChildren(el("p", "empty", ERG.stand == null && ERG.frisch.length ? "Noch nicht berechnet: auf „Neu berechnen“ klicken." : "Erst laufende Befehle einfügen (Abschnitt 2).")); return; }
   const c = p.c, mitTr = S.tr.length > 0, mehrere = p.spieler.length > 1, hat = z => z.prognose && z.prognose.offs.length > 0;
   const alt = box.querySelector(".cp-tab"), scroll = alt ? [alt.scrollTop, alt.scrollLeft] : [0, 0];
   // Filterzeile: die Zahlen sind Knöpfe, ein zweiter Klick zeigt wieder alles
@@ -683,12 +720,14 @@ function versandZelle(zg, sp, bau) {
   return z;
 }
 function zeigenPlan() {
-  const box = $("plan"), e = ERG, p = e.plan; box.inert = false; box.classList.remove("alt");
-  if (!p || !S.tr.length) {
-    box.replaceChildren(el("p", "empty", !e.z.ziele.length ? "Erst laufende Befehle (Abschnitt 2) oder Ziele mit Ankunft (Abschnitt 3) eintragen." : !p ? "Erst eine Ankunft eintragen (Abschnitt 3)." : "Erst eine Truppenübersicht einfügen (Abschnitt 4)."));
+  const box = $("plan"), e = ERG, p = e.plan; 
+  const feste = festeTeile();
+  if (!p || !p.spieler.some(sp => !istFest(sp.name))) {
+    if (festeNamen().length) { box.replaceChildren(...feste); return; }
+    box.replaceChildren(...(W ? feste : []), el("p", "empty", e.stand == null && S.tr.length && S.befehle.trim() ? "Noch nicht berechnet: auf „Neu berechnen“ klicken." : !e.z.ziele.length ? "Erst laufende Befehle (Abschnitt 2) oder Ziele mit Ankunft (Abschnitt 3) eintragen." : !p ? "Erst eine Ankunft eintragen (Abschnitt 3)." : "Erst eine Truppenübersicht einfügen (Abschnitt 4)."));
     return;
   }
-  const teile = [], sum = el("div", "df-sum"), knapp = p.ziele.filter(z => !z.erreicht).length, nacht = p.befehle.filter(b => b.nacht).length;
+  const teile = [...feste], sum = el("div", "df-sum"), knapp = p.ziele.filter(z => !z.erreicht).length, nacht = p.befehle.filter(b => b.nacht).length;
   [[p.ziele.length, "Ziele"], [p.befehle.length, "AG-Befehle"], [p.ziele.filter(z => z.erreicht).length + " von " + p.ziele.length, "voll belegt"]]
     .forEach(([n, t]) => { const d = el("div"); d.append(el("b", null, String(n)), " " + t); sum.append(d); });
   teile.push(sum);
@@ -696,6 +735,7 @@ function zeigenPlan() {
   if (nacht) teile.push(el("p", "ap-warn", plural(nacht, "AG kommt", "AGs kommen") + " im Nachtbonus an, weil die letzte Off dort landet."));
   teile.push(el("p", "ap-note", "In DS-Ultimate einen Angriffsplan für Welt 259 öffnen, „Import DS-Ultimate“ (JSON) oder „Import Workbench“ (Zeilen) wählen, einfügen. Ein Train ist dort ein einziger Befehl mit allen AGs und dem gesamten Begleitschutz, etwa 200 Axt und 4 AGs. Symbol: AG. Abschickzeiten, die schon vorbei sind (durchgestrichen), kommen nicht mit."));
   p.spieler.forEach((sp, i) => {
+    if (istFest(sp.name)) return;
     const b0 = sp.befehle, t = el("div", "ag-plan-sp"), trains = b0.filter(b => b.nr === 1).length, bauen = b0.filter(b => b.bauen).length;
     const alleAGs = p.doerfer.filter(d => d.spieler === i).reduce((k, d) => k + d.ags, 0);
     t.append(el("h3", null, sp.name + ": " + (b0.length < alleAGs ? b0.length + " von " + plural(alleAGs, "AG", "AGs") : (alleAGs > 1 ? "alle " : "") + plural(alleAGs, "AG", "AGs")) + " verplant" + (trains && trains < b0.length ? " in " + plural(trains, "Abschickvorgang", "Abschickvorgängen") : "")));
@@ -741,14 +781,164 @@ function zeigenPlan() {
   });
   box.replaceChildren(...teile);
 }
+/* ---------- Feste Pläne und vergessene AGs (Dennis 30.12.2026 20:36 und 20:39) ----------
+   S.fest: {Spieler: {stand, aktiv, zuege, loeschen, vorher}}. Jeder Export merkt den Plan; nach „Aktualisieren“ oder dem Einlesen aus
+   DS-Ultimate gilt er als fest und wird nicht neu gerechnet. S.nach: {Zug-id: Vorschlag} von Hand gewählt. */
+const istFest = name => !!(S.fest[name] && S.fest[name].aktiv && S.fest[name].zuege.length);
+const festeNamen = () => Object.keys(S.fest).filter(istFest);
+const festZuege = () => festeNamen().flatMap(n => S.fest[n].zuege);
+const zugId = g => koord(g.von) + ">" + (g.nach ? koord(g.nach) : "") + "@" + (g.arrivalMs ? Math.round(g.arrivalMs / 1000) : g.nr || 0);
+const ort = (x, y) => { const i = byXY.get(x * 1000 + y); return {x, y, name: i != null ? V.rows[i][4] || "" : ""}; };
+/** Plan eines Spielers als fest merken, nach dem Export oder beim Abwählen neben „Neu berechnen“. befehle: aus alsTrains. */
+function festMerken(name, befehle) {
+  S.fest[name] = {stand: ERG.now, aktiv: true, zuege: alsZuege(name, befehle), loeschen: []};
+  speichern(); neuWer();
+}
+const alsZuege = (name, befehle) => befehle.map(b => ({von: {x: b.von.x, y: b.von.y, name: b.von.name || ""}, nach: {x: b.nach.x, y: b.nach.y}, n: b.units.snob, sendMs: b.sendMs, arrivalMs: b.arrivalMs, units: b.units, spieler: name})).map(g => Object.assign(g, {id: zugId(g)}));
+/** Auswahl neben „Neu berechnen“: wer neu gerechnet wird, wer seinen Plan behält (Dennis 30.12.2026 20:39). */
+function neuWer() {
+  const namen = [...new Set(S.tr.map(t => t.name).concat(festeNamen()))].filter(Boolean), box = $("neu-wer");
+  box.replaceChildren();
+  if (!namen.length) return;
+  box.append(el("b", null, "Neu berechnen für:"));
+  namen.forEach(name => {
+    const f = S.fest[name], l = el("label"), i = el("input"), live = ERG && ERG.plan ? ERG.plan.spieler.find(sp => sp.name === name) : null, mitTr = S.tr.some(t => t.name === name);
+    i.type = "checkbox"; i.checked = mitTr && (!istFest(name) || !!f.neu); i.disabled = !mitTr || (!istFest(name) && !(live && live.befehle.length));
+    i.addEventListener("change", () => {
+      if (istFest(name)) { if (i.checked) S.fest[name].neu = true; else delete S.fest[name].neu; speichern(); }
+      else if (!i.checked) { festMerken(name, A.alsTrains(live.befehle)); zeigenPlan(); }
+      neuWer();
+    });
+    l.append(i, " " + name, el("span", "ap-note", istFest(name) ? f.neu ? " (fester Plan wird ersetzt)" : " (Plan von " + uhr.format(new Date(f.stand)) + " Uhr bleibt)" : "")); box.append(l);
+  });
+}
+/** Plan aus DS-Ultimate oder Workbench-Zeilen einlesen: nur AGs, je Spieler nach dem Herkunftsdorf. Ergebnis: Meldung. */
+function festEinlesen(text) {
+  const plan = K.parsePlan(text), byId = new Map((IDS || []).map((id, i) => [id, i])), m = new Map();
+  let fremd = 0;
+  plan.items.filter(it => K.importArt(it) === "ag").forEach(it => {
+    const a = byId.get(it.source), b = byId.get(it.destination);
+    if (a == null || b == null) { fremd++; return; }
+    const xy = i => [Math.floor(V.rows[i][0] / 1000), V.rows[i][0] % 1000], von = ort(...xy(a)), z = ort(...xy(b)), nach = {x: z.x, y: z.y}, w = wer(von.x, von.y), name = w ? w.name : "Unbekannt";
+    const l = K.travelS(W, "snob", K.dist(von, nach)) * 1000, liste = m.get(name) || m.set(name, []).get(name), n = Math.max(1, it.units.snob || 0);
+    const da = liste.find(g => koord(g.von) === koord(von) && koord(g.nach) === koord(nach) && Math.abs(g.arrivalMs - it.arrivalMs) < 5000);
+    if (da) { da.n += n; K.UNITS.forEach(u => { da.units[u] = (da.units[u] || 0) + (it.units[u] || 0); }); da.units.snob = da.n; return; }          // einzeln eingetragene AGs eines Trains
+    liste.push({von, nach, n, sendMs: it.arrivalMs - l, arrivalMs: it.arrivalMs, units: Object.assign({}, it.units, {snob: n}), spieler: name});
+  });
+  m.forEach((zuege, name) => { S.fest[name] = {stand: Date.now(), aktiv: true, zuege: zuege.map(g => Object.assign(g, {id: zugId(g)})), loeschen: []}; });
+  const n = [...m.values()].reduce((k, l) => k + l.length, 0);
+  return {n, text: n ? plural(n, "AG-Befehl", "AG-Befehle") + " eingelesen: " + [...m].map(([k, l]) => k + " " + l.length).join(", ") + (fremd ? "; " + fremd + " ohne bekanntes Dorf" : "") + "." : plan.fehler[0] || "Keine AG-Befehle darin gefunden."};
+}
+let NACH_ERG = null;
+/** Vorschläge für alle vergessenen Züge: die übrigen festen Züge und der gerechnete Plan der anderen bleiben. */
+function nachRechnen() {
+  const alle = festZuege(), verpasst = alle.filter(g => g.verpasst), p = ERG.plan;
+  if (!verpasst.length) return NACH_ERG = null;
+  const live = p ? p.spieler.filter(sp => !istFest(sp.name)).flatMap(sp => A.alsTrains(sp.befehle).map(b => ({id: "", von: b.von, nach: b.nach, n: b.units.snob, sendMs: b.sendMs, arrivalMs: b.arrivalMs, units: b.units, spieler: sp.name}))) : [];
+  const ziele = ERG.frisch.map(z => ({t: z.t, ankunft: z.ankunft, laufendeAGs: z.laufend, agHer: z.agHer, prognose: z.prognose, gesperrt: z.gesperrt}));
+  const ein = {verpasst, bleibt: alle.filter(g => !g.verpasst).concat(live), ziele, world: W, now: Date.now(), cfg: S.cfg};
+  const beste = new Map(A.nachplanen(ein).map(r => [r.zug.id, r.wahl ? r.wahl.key : "-"]));
+  const hand = Object.fromEntries(Object.entries(S.nach).filter(([id]) => beste.has(id)));
+  return NACH_ERG = {r: A.nachplanen(Object.assign({gewaehlt: hand}, ein)), beste};
+}
+/** Neue und zu löschende Befehle der aktuellen Auswahl eines Spielers. */
+function nachAuswahl(name) {
+  const r = NACH_ERG ? NACH_ERG.r.filter(x => x.zug.spieler === name && x.wahl) : [];
+  return {r, neu: r.flatMap(x => x.wahl.neu), weg: r.map(x => x.zug).concat(r.flatMap(x => x.wahl.ersetzt))};
+}
+const zugText = g => koord(g.von) + (g.nach ? " auf " + koord(g.nach) + ", Ankunft " + zeit(g.arrivalMs) : "");
+function nachUebernehmen(name) {
+  const f = S.fest[name], {neu, weg, r} = nachAuswahl(name), raus = new Set(weg.map(g => g.id));
+  const vorher = JSON.stringify({zuege: f.zuege, loeschen: f.loeschen || []}), frisch = neu.map(g => Object.assign({}, g, {verpasst: false, neu: true})).map(g => Object.assign(g, {id: zugId(g)}));
+  f.zuege = f.zuege.filter(g => !raus.has(g.id)).concat(frisch); f.vorher = vorher; f.loeschen = weg.filter(g => g.nach).map(zugText);
+  r.forEach(x => { delete S.nach[x.zug.id]; });
+  speichern();
+}
+const LAGE_ZUG = {laeuft: ["läuft", "cp-gut"], offen: ["noch offen", ""], fehlt: ["Zeit vorbei, nicht unter den laufenden Befehlen", "cp-nein"], vorbei: ["Zeit vorbei", "cp-knapp"], da: ["angekommen", ""]};
+/** Je Spieler mit festem Plan ein Block: vergessene Befehle ankreuzen, Vorschläge, Liste. */
+function festeTeile() {
+  const e = ERG, now = Date.now(), namen = festeNamen();
+  const einlesen = el("details", "ag-mehr"), ta = el("textarea", "ap-ta"), los = el("button", "tw", "Als festen Plan einlesen"), note = el("span", FEST_NOTE[0], FEST_NOTE[1]), zeile = el("div", "ap-row");
+  einlesen.append(el("summary", null, "Bestehenden Plan aus DS-Ultimate einlesen"), el("p", "ap-note", "Den Angriffsplan in DS-Ultimate exportieren (JSON oder Workbench-Zeilen) und hier einfügen, nacheinander auch die Pläne der Mitangreifer. Eingelesene Pläne sind fest: Sie werden nicht neu berechnet, und ihre Ziele bekommt kein anderer."), ta, zeile);
+  ta.spellcheck = false; ta.style.minHeight = "60px"; ta.setAttribute("aria-label", "Plan aus DS-Ultimate"); los.type = "button"; zeile.append(los, note); einlesen.open = FEST_NOTE[2];
+  einlesen.addEventListener("toggle", () => { FEST_NOTE[2] = einlesen.open; });
+  los.addEventListener("click", () => { const r = festEinlesen(ta.value); FEST_NOTE[0] = r.n ? "ap-done" : "ap-warn"; FEST_NOTE[1] = r.text; if (r.n) { speichern(); zeigenPlan(); zeigenStand(); } else { note.className = "ap-warn"; note.textContent = r.text; } });
+  const aus = [einlesen];
+  if (!namen.length) { NACH_ERG = null; return aus; }
+  const befehle = e.bef.befehle.concat(...e.fremd), laufend = new Set(befehle.filter(b => b.units && b.units.snob > 0 && b.von && b.nach).map(b => koord(b.von) + ">" + koord(b.nach)));
+  const mitBefehlen = new Set(befehle.filter(b => b.von).map(b => (wer(b.von.x, b.von.y) || {}).name));
+  const lage = g => laufend.has(koord(g.von) + ">" + (g.nach ? koord(g.nach) : "")) ? "laeuft" : g.sendMs > now ? "offen" : g.arrivalMs < now && !mitBefehlen.has(g.spieler) ? "da" : mitBefehlen.has(g.spieler) && g.arrivalMs > now ? "fehlt" : "vorbei";
+  nachRechnen();
+  namen.forEach(name => {
+    const f = S.fest[name], t = el("div", "ag-plan-sp"), knoepfe = el("div", "ap-row"), knopf = (text, fn, tip) => { const b = el("button", "tw", text); b.type = "button"; if (tip) b.title = tip; b.addEventListener("click", () => fn(b)); return b; };
+    const neuRechnen = () => { speichern(); zeigenPlan(); neuWer(); }, verpasst = f.zuege.filter(g => g.verpasst), fehlen = f.zuege.filter(g => !g.verpasst && lage(g) === "fehlt");
+    t.append(el("h3", null, name + ": fester Plan mit " + plural(f.zuege.length, "Befehl", "Befehlen")),
+      el("p", "ap-note", "Stand " + uhr.format(new Date(f.stand)) + " Uhr. Er bleibt, bis " + name + " oben bei „Neu berechnen für“ angekreuzt ist. Hast du einen Befehl nicht abgeschickt, kreuz ihn unten in der Liste an, dann erscheinen Vorschläge für diese AGs."));
+    if (fehlen.length) knoepfe.append(knopf(plural(fehlen.length, "fehlenden Befehl", "fehlende Befehle") + " ankreuzen", () => { fehlen.forEach(g => { g.verpasst = true; }); delete f.neu; neuRechnen(); }, "Abschickzeit vorbei, aber nicht unter den laufenden Befehlen"));
+    const offene = () => f.zuege.filter(g => !g.verpasst && g.nach && g.sendMs > Date.now());
+    if (offene().length) knoepfe.append(knopf("Für DS-Ultimate kopieren (" + offene().length + ")", b => { const ex = A.exportDSU(offene().map(x => Object.assign({slow: "snob"}, x)), idVon, {title: "AGs " + name, world: WELT}); kopieren(ex.text, b, ex.n); delete f.neu; speichern(); neuWer(); }, "Alle noch offenen Befehle dieses festen Plans"));
+    if (f.vorher) knoepfe.append(knopf("Letzte Änderung zurücknehmen", () => { const v = JSON.parse(f.vorher); f.zuege = v.zuege; f.loeschen = v.loeschen; delete f.vorher; neuRechnen(); }));
+    t.append(knoepfe);
+    const wahl = nachAuswahl(name);
+    if (verpasst.length) {
+      t.append(el("p", "ap-note", "Vorschläge gerechnet für " + uhr.format(new Date(now)) + " Uhr, Abschick frühestens " + A.einstellungen(S.cfg).vorlaufMin + " Minuten später (Abschnitt 5). „Nach der letzten Off“: je länger, desto eher steht wieder Deff im Dorf."));
+      verpasst.forEach(g => t.append(vorschlagKasten(g)));
+      const senden = (text, fn) => knopf(text, b => { const neu = nachAuswahl(name).neu; fn(neu, b); nachUebernehmen(name); setTimeout(neuRechnen, 900); });
+      const r = el("div", "ap-row"), n = wahl.neu.length;
+      if (n) r.append(senden("Übernehmen und für DS-Ultimate kopieren (" + n + ")", (neu, b) => { const ex = A.exportDSU(neu.map(x => Object.assign({slow: "snob"}, x)), idVon, {title: "AGs " + name + " Nachtrag", world: WELT}); kopieren(ex.text, b, ex.n); }),
+        senden("Übernehmen und als Workbench-Zeilen kopieren", (neu, b) => { const ex = A.exportWB(neu.map(x => Object.assign({slow: "snob"}, x)), idVon); kopieren(ex.text, b, ex.n); }));
+      if (wahl.weg.some(g => g.nach)) t.append(el("p", "ap-note", "Dafür in DS-Ultimate löschen: " + wahl.weg.filter(g => g.nach).map(zugText).join("; ") + "."));
+      t.append(r);
+    } else if (f.loeschen && f.loeschen.length) t.append(el("p", "ag-hinweis cp-knapp", "Übernommen. In DS-Ultimate noch löschen: " + f.loeschen.join("; ") + "."));
+    const rang = {fehlt: 0, vorbei: 1, offen: 2, laeuft: 3, da: 4}, liste = f.zuege.slice().sort((a, b) => a.sendMs - b.sendMs);
+    const tab = table([["Nicht geschickt", "l"], ["Abschick", "num", true], ["Herkunft", "l", "text"], ["Ziel", "l", "text"], ["AGs", "num", true], ["Laufzeit", "num", true], ["Ankunft", "num", true], ["Stand", "l", true]], liste.map(g => {
+      const l = el("label"), i = el("input"), s = LAGE_ZUG[lage(g)]; i.type = "checkbox"; i.checked = !!g.verpasst; i.setAttribute("aria-label", "Nicht geschickt: " + zugText(g));
+      i.addEventListener("change", () => { g.verpasst = i.checked; if (!i.checked) delete S.nach[g.id]; delete f.neu; neuRechnen(); });
+      l.append(i, g.verpasst ? " vergessen" : ""); l.className = "ag-lauf-z";
+      return [[l, "l"], [g.nach ? zeit(g.sendMs) : "–", "num", g.sendMs], [koord(g.von) + " " + (g.von.name || ""), "l"], [g.nach ? zielText(g.nach) : "von Hand eingetragen", "l"], [String(g.n), "num", g.n], [g.nach ? dauer(g.arrivalMs - g.sendMs) : "–", "num", g.nach ? g.arrivalMs - g.sendMs : 0],
+        [g.nach ? zeit(g.arrivalMs) : "–", "num", g.arrivalMs || 0], [el("span", s[1], (g.neu ? "neu, " : "") + s[0]), "l", rang[lage(g)]]];
+    }), {sort: 1, dir: "asc"}), platz = el("div", "ap-scroll cp-tab ag-lauf"); platz.append(tab);
+    t.append(klapp("fest-" + name, "Befehle im festen Plan (" + f.zuege.length + ")", platz));
+    aus.push(t);
+  });
+  return aus;
+}
+const FEST_NOTE = ["ap-note", "", false];
+const VORSCHLAG = {spaeter: "gleiches Ziel, später", ziel: "anderes Ziel", tausch: "Tausch"};
+/** Vorschläge für einen vergessenen Zug, zum Auswählen. */
+function vorschlagKasten(g) {
+  const r = NACH_ERG.r.find(x => x.zug.id === g.id), box = el("div", "ag-nach"), gewaehlt = r.wahl ? r.wahl.key : "-", beste = NACH_ERG.beste.get(g.id);
+  box.append(el("b", null, koord(g.von) + " " + (g.von.name || "") + ": " + plural(g.n, "AG", "AGs") + (g.nach ? ", geplant auf " + zielText(g.nach) + " um " + zeit(g.sendMs).slice(7, 15) : "")));
+  if (!r.vorschlaege.length) { box.append(el("p", "ap-warn", "Kein Vorschlag: Kein Ziel mit passender Zahl freier Plätze ist noch erreichbar. Die AGs bleiben im Dorf.")); return box; }
+  const liste = r.vorschlaege.slice(0, 6), gleich = r.vorschlaege.find(v => v.art === "spaeter"); if (gleich && !liste.includes(gleich)) liste.push(gleich); if (r.wahl && !liste.some(v => v.key === gewaehlt)) liste.push(r.wahl);
+  const waehlen = key => { if (key === beste) delete S.nach[g.id]; else S.nach[g.id] = key; speichern(); zeigenPlan(); };
+  const radio = key => { const i = el("input"); i.type = "radio"; i.name = "nach-" + g.id; i.checked = key === gewaehlt; i.setAttribute("aria-label", key === "-" ? "Im Dorf lassen" : "Vorschlag wählen"); i.addEventListener("change", () => waehlen(key)); return i; };
+  const spaet = ms => ms < 60000 ? "pünktlich" : ms < 3600000 ? Math.round(ms / 60000) + " min später" : dauer(ms).slice(0, -3) + " h später";
+  const zeilen = liste.map(v => {
+    const x = v.neu[0], y = v.neu[1], pr = v.z.prognose, art = el("span"), d = pr && pr.offs.length ? lageKurz("Volle Deff im Dorf", pr.deff, pr.offs) : null;
+    art.append(VORSCHLAG[v.art] + (v.art === "tausch" ? " mit " + koord(y.von) + ": " + koord(y.von) + " übernimmt " + koord(y.nach) + ", Abschick " + zeit(y.sendMs).slice(7, 15) + ", " + spaet(y.arrivalMs - zielAnkunft(y)) : ""));
+    if (v.key === beste) art.append(" ", el("b", "cp-gut", "empfohlen"));
+    return [[radio(v.key), "l"], [art, "l"], [zielText(x.nach), "l"], [zeit(x.sendMs), "num"], [dauer(x.laufMs), "num"], [zeit(x.arrivalMs), "num"], [spaet(x.arrivalMs - zielAnkunft(x)), "l " + (x.arrivalMs - zielAnkunft(x) < 60000 ? "cp-gut" : "cp-knapp")],
+      [d ? el("span", "cp-text cp-" + d.art, d.text) : "unbekannt", "l", null, d ? d.hinweis : null]];
+  }).concat([[[radio("-"), "l"], ["im Dorf lassen", "l"], ["–", "l"], ["–", "num"], ["–", "num"], ["–", "num"], ["–", "l"], ["–", "l"]]]);
+  const platz = el("div", "ap-scroll cp-tab"); platz.append(table([["", "l"], ["Vorschlag", "l"], ["Ziel", "l"], ["Abschick", "num"], ["Laufzeit", "num"], ["Ankunft", "num"], ["Nach der letzten Off", "l"], ["Clean bei voller Deff", "l"]], zeilen));
+  box.append(platz); return box;
+}
+/** Früheste Ankunft am Ziel hinter der letzten Off; Ziele ohne laufende Befehle: die Ankunft aus dem festen Plan. */
+function zielAnkunft(g) {
+  const z = ERG.frisch.find(x => koord(x.t) === koord(g.nach));
+  if (z) return z.ankunft;
+  const alt = festZuege().find(x => x.nach && koord(x.nach) === koord(g.nach) && x.id); return alt ? alt.arrivalMs : g.arrivalMs;
+}
+setInterval(() => { if (ERG && NACH_ERG && !document.hidden && !$("plan").contains(document.activeElement)) zeigenPlan(); }, 30000);          // Abschickzeiten der Vorschläge laufen mit
 function exportZeile(p) {          // p: Abschickplan eines Spielers {name, befehle}
   const alle = A.alsTrains(p.befehle), offen = () => alle.filter(b => b.sendMs > Date.now());
   const meta = () => ({title: "AGs " + p.name + " " + K.fmtZeit(ERG.now).slice(0, 6), world: WELT});
   const row = el("div", "ap-row"), n = offen().length;
   const knopf = (t, f) => { const b = el("button", "tw", t); b.type = "button"; b.addEventListener("click", () => f(b)); row.append(b); };
-  knopf("Für DS-Ultimate kopieren (" + n + ")", b => { const ex = A.exportDSU(offen(), idVon, meta()); kopieren(ex.text, b, ex.n); });
-  knopf("als Workbench-Zeilen kopieren", b => { const ex = A.exportWB(offen(), idVon); kopieren(ex.text, b, ex.n); });
-  knopf("als Datei", () => herunterladen(A.exportDSU(offen(), idVon, meta()).text, "ags_" + p.name.replace(/[^\p{L}\p{N}_-]+/gu, "_") + "_" + K.fmtZeit(ERG.now).slice(0, 5).replace(".", "-") + ".json"));
+  knopf("Für DS-Ultimate kopieren (" + n + ")", b => { const ex = A.exportDSU(offen(), idVon, meta()); kopieren(ex.text, b, ex.n); festMerken(p.name, alle); });
+  knopf("als Workbench-Zeilen kopieren", b => { const ex = A.exportWB(offen(), idVon); kopieren(ex.text, b, ex.n); festMerken(p.name, alle); });
+  knopf("als Datei", () => { festMerken(p.name, alle); herunterladen(A.exportDSU(offen(), idVon, meta()).text, "ags_" + p.name.replace(/[^\p{L}\p{N}_-]+/gu, "_") + "_" + K.fmtZeit(ERG.now).slice(0, 5).replace(".", "-") + ".json"); });
   const weg = alle.length - n, fehlt = A.exportDSU(offen(), idVon, {}).fehlt.length;
   if (weg || fehlt) row.append(el("span", "ap-note", (weg ? plural(weg, "Abschickzeit", "Abschickzeiten") + " schon vorbei, nicht im Export" : "") +
     (weg && fehlt ? "; " : "") + (fehlt ? plural(fehlt, "Befehl", "Befehle") + " ohne Dorf-ID in den Weltdaten" : "") + "."));
@@ -759,12 +949,10 @@ function exportZeile(p) {          // p: Abschickplan eines Spielers {name, befe
 let timer = null;
 function spaeter(f, ms = 250) { clearTimeout(timer); timer = setTimeout(f, ms); }
 /** Eingabe geändert: erst rechnen, wenn kurz nichts mehr kommt (Dennis 30.12.2026 17:50, jeder Pfeilklick rechnete neu). ms: ZAHL für
-    Zahlenfelder, sonst nur so viel, dass Häkchen und Auswahl sofort sichtbar umspringen. Bis dahin ist der alte Abschickplan gesperrt. */
+    Zahlenfelder, sonst nur so viel, dass Häkchen und Auswahl sofort sichtbar umspringen. Der Plan selbst wartet auf „Neu berechnen“. */
 const ZAHL = 600;
 function anstossen(ms = 30) {
-  speichern(); variantenLauf++;
-  const n = $("neu-stand"); n.className = "ap-note"; n.textContent = "Wird neu berechnet …";
-  $("plan").inert = true; $("plan").classList.add("alt");
+  speichern(); zeigenStand();
   spaeter(() => { rechnen(); zeigen(); }, ms);
 }
 function felder() {
@@ -803,17 +991,18 @@ $("tr").addEventListener("input", () => {          // eingefügte Übersicht sof
   n.textContent = x.name + ": " + plural(x.villages.length, "Dorf", "Dörfer") + (x.neu ? " übernommen." : ", alter Stand ersetzt.") + " Weitere Übersichten können jetzt hier eingefügt werden.";
 });
 /* Plan leeren (Dennis 30.12.2026 13:46): alles außer Modus und Einstellungen; der alte Stand bleibt bis zum Neuladen für „rückgängig“. */
-let VORHER = null;
-function allesNeu() { clearTimeout(timer); speichern(); felder(); truppenListe(); ["tr-note", "upd-note", "fremd-note", "dorf-note"].forEach(id => { $(id).textContent = ""; }); rechnen(); zeigen(); }
+let VORHER = null, VORHER_PLAN = null;
+function allesNeu(zurueck) { clearTimeout(timer); speichern(); felder(); truppenListe(); ["tr-note", "upd-note", "fremd-note", "dorf-note"].forEach(id => { $(id).textContent = ""; }); if (zurueck) planZurueck(); else rechnen(); zeigen(true); }
 $("leeren").addEventListener("click", () => { $("leeren-frage").hidden = !$("leeren-frage").hidden; $("leeren-note").hidden = true; });
 $("leeren-nein").addEventListener("click", () => { $("leeren-frage").hidden = true; });
 $("leeren-ja").addEventListener("click", () => {
-  VORHER = JSON.stringify(S);
+  VORHER = JSON.stringify(S); try { VORHER_PLAN = localStorage.getItem(PLANSPEICHER); localStorage.removeItem(PLANSPEICHER); } catch (e) { VORHER_PLAN = null; }
+  ERG = null;
   S = Object.assign(leererPlan(), {sortierung: S.sortierung, cfg: S.cfg});
   $("leeren-frage").hidden = true;
   allesNeu();
   const n = $("leeren-note"), z = el("button", "tw", "Rückgängig"); z.type = "button";
-  z.addEventListener("click", () => { S = JSON.parse(VORHER); n.hidden = true; allesNeu(); });
+  z.addEventListener("click", () => { S = JSON.parse(VORHER); n.hidden = true; try { if (VORHER_PLAN) localStorage.setItem(PLANSPEICHER, VORHER_PLAN); } catch (e) { /* ohne Speicher */ } allesNeu(true); });
   n.replaceChildren("Der Plan ist leer. ", z); n.hidden = false;
 });
 $("upd-wer").addEventListener("change", () => { $("upd-name-l").hidden = $("upd-wer").value !== "\u0000neu"; });
@@ -824,6 +1013,7 @@ $("upd-los").addEventListener("click", () => {          // Plan aktualisieren (D
   const w = $("upd-wer").value, name = w === "\u0000neu" ? $("upd-name").value.trim() || spielerDerBefehle(b) : w;
   if (b.trim() && w === "\u0000neu" && !name) return warnen("Für einen neuen Spieler einen Namen eintragen.");
   if (t.trim() && !lies(t).villages.length) return warnen("Truppenübersicht nicht erkannt (Übersichten › Truppen, Ansicht „Alle“, oder Stamm › Mitglieder › Truppen, Strg+A). Nichts geändert.");
+  const vorher = JSON.stringify(S);          // für „Rückgängig“ (Dennis 30.12.2026 20:44)
   if (b.trim()) {
     if (w === "") S.befehle = b;
     else S.fremd = S.fremd.filter(f => f.name !== name).concat({name, text: b});   // anderer Spieler: seine Übersicht ersetzen oder neu
@@ -836,7 +1026,10 @@ $("upd-los").addEventListener("click", () => {          // Plan aktualisieren (D
   const p = ERG.plan;
   n.className = "ap-done";
   n.textContent = "Aktualisiert " + hmf.format(new Date()) + " Uhr: " + [b.trim() && (w === "" ? "deine Befehle" : "Befehle von " + name), x && "Truppen von " + x.name].filter(Boolean).join(" und ") + (x && x.neu ? " übernommen" : " ersetzt") +
-    (p ? "; " + plural(p.ziele.reduce((m, z) => m + z.laufend, 0), "AG läuft", "AGs laufen") + ", " + plural(p.befehle.length, "AG", "AGs") + " neu verplant." : ".");
+    "; " + plural(ERG.frisch.reduce((m, z) => m + z.laufend, 0), "AG läuft", "AGs laufen") + ". " + (p || festeNamen().length ? "Der Plan ist unverändert. Zum Anpassen „Neu berechnen“, vergessene AGs in Abschnitt 7 ankreuzen." : "Jetzt „Neu berechnen“.");
+  const zk = el("button", "tw", "Rückgängig"); zk.type = "button"; zk.title = "Übersichten von vor dem Aktualisieren wiederherstellen";
+  zk.addEventListener("click", () => { const fest = S.fest, nach = S.nach; S = Object.assign(JSON.parse(vorher), {fest, nach}); speichern(); felder(); truppenListe(); rechnen(); zeigen(); n.className = "ap-note"; n.textContent = "Übersichten von vorher wiederhergestellt."; });
+  n.append(" ", zk);
 });
 /** Spieler, aus dessen Dörfern die meisten Befehle einer Übersicht kommen. */
 function spielerDerBefehle(text) { const w = besitzer(K.parseBefehle(text, Date.now(), SPALTEN).befehle.map(b => b.von)); return w ? w.name : ""; }
@@ -859,9 +1052,10 @@ $("dorf-dazu").addEventListener("click", () => {
   n.textContent = seiten.map(x => koord(x.t) + ": " + plural(x.befehle.length, "laufender Angriff", "laufende Angriffe")).join("; ") + ", Plan neu gerechnet.";
 });
 $("neu-los").addEventListener("mousedown", () => { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); });   // Feld, in dem noch getippt wird, übernehmen
+$("neu-leiste-los").addEventListener("click", () => { if (document.activeElement) document.activeElement.blur(); $("neu-los").click(); });
 $("neu-los").addEventListener("click", () => {
-  clearTimeout(timer); speichern(); rechnen(); zeigen();
-  // Vergleich mit dem Plan beim letzten Klick, denn dazwischen wurde schon von selbst gerechnet
+  clearTimeout(timer); neuPlanen(); zeigen(true);
+  // Vergleich mit dem Plan beim letzten Klick
   const neu = ERG.plan ? ERG.plan.befehle : [], weg = b => koord(b.von) + ">" + koord(b.nach), n = andersAls(VERGLEICH.befehle, neu, weg);
   const m = n ? 0 : andersAls(VERGLEICH.befehle, neu, b => weg(b) + "@" + b.sendMs + JSON.stringify(b.units));
   zeigenStand("Seit " + VERGLEICH.seit + (n ? (n === 1 ? " ist 1 AG" : " sind " + n + " AGs") + " anders verplant." : m ? " haben " + plural(m, "AG", "AGs") + " eine andere Zeit oder anderen Begleitschutz." : " hat sich am Plan nichts geändert."));
@@ -896,7 +1090,7 @@ $("zusatz-sperren").addEventListener("click", () => { zusatzSperren(); location.
   namenErgaenzen();
   speichern();
   truppenListe();
-  rechnen();
-  if (ERG.plan) VERGLEICH.befehle = ERG.plan.befehle;
-  zeigen();
+  planZurueck();
+  if (ERG.plan) VERGLEICH = {befehle: ERG.plan.befehle, seit: "dem letzten Klick"};
+  zeigen(true);
 })();

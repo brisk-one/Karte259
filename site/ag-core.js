@@ -614,7 +614,11 @@ function planen(eingabe) {
   const laufMs = (v, t) => K.travelS(world, "snob", K.dist(v, t)) * 1000;
   const spieler = eingabe.spieler || [{name: "", villages: eingabe.villages}], schon = new Set();
   // Dörfer der planenden Spieler, etwa gerade geadelte mit noch laufenden Offs, sind keine Ziele
-  const eigene = new Set(spieler.flatMap(s => (s.villages || []).map(xyVon)));
+  const eigene = new Set(spieler.flatMap(s => (s.villages || []).map(xyVon)).concat((eingabe.eigene || []).map(xyVon)));
+  // Feste Pläne (Dennis 30.12.2026 20:39, Mitangreifer haben ihren Plan schon): ihre Züge zählen fürs Ziel wie laufende AGs, das Ziel ist
+  // für alle anderen tabu. Züge, die schon in den laufenden Befehlen stehen, zählen nicht doppelt.
+  const festJe = new Map();
+  (eingabe.fest || []).forEach(g => { if (g.nach) { const k = koord(g.nach); if (!festJe.has(k)) festJe.set(k, []); festJe.get(k).push(g); } });
   const art = spieler.map(s => versand(s.versand, c));
   // Reihenfolge (Dennis 30.12.2026 17:10, Ausnahmen sollen selten sein): 0 volle Trains bis zur Grenze und Größe fern, 1 dazu volle Trains
   // bis zur Toleranz, 2 dazu 2er-Trains. Jede Stufe bekommt nur, was die vorige übrig lässt.
@@ -640,6 +644,10 @@ function planen(eingabe) {
     const namen = new Set((eingabe.wer ? z.agHer.map(h => eingabe.wer(h.x, h.y)) : []).filter(Boolean).map(w => w.name));
     const fest = spieler.map((s, p) => p).filter(p => namen.has(spieler[p].name));
     z.nurSpieler = fest.length ? new Set(fest) : null;
+    const zuege = festJe.get(koord(z.t)) || [];
+    z.festAGs = zuege.filter(g => !z.agHer.some(h => h.x === g.von.x && h.y === g.von.y)).reduce((n, g) => n + g.n, 0);
+    z.festVon = [...new Set(zuege.map(g => g.spieler))];
+    if (zuege.length) { z.laufend += z.festAGs; z.nurSpieler = new Set(); }
     const pr = z.prognose;
     // Grund, aus dem ein Ziel keine AGs bekommen darf: "eigen" (gehört schon einem der Spieler), "schutz" (Ankunft im Angriffsschutz, gilt immer), "clean" (Einstellung nur), "offs" (minOffs), "voll" (minVoll), "punkte" (minPunkte), sonst ""
     const frei = z.vonHand || z.laufend > 0;
@@ -949,6 +957,80 @@ function alsTrains(befehle) {
   });
   return [...m.values()];
 }
+/* ---------- Vergessene AGs nachplanen (Dennis 30.12.2026 20:36) ----------
+   Ein Zug: {id, von:{x,y,name}, nach:{x,y}, n (AGs), sendMs, arrivalMs, units, spieler}. Alle nicht vergessenen Züge bleiben, wie sie sind;
+   nur ein Tausch ändert einen weiteren Zug, der noch nicht los ist. */
+/** Wert eines AG-Zugs auf ein Ziel in Punkten: cleaner, pünktlicher und kürzer ist besser. */
+const zugWert = (z, spaetMs, laufMs, nacht) => 100 - 35 * guete(z) - 0.4 * spaetMs / 60000 - 0.05 * laufMs / 60000 - (nacht ? 40 : 0);
+/**
+ * Vorschläge für einen vergessenen Zug. bleibt: alle übrigen Züge samt schon gewählter Vorschläge. ziele: wie aus planen (t, ankunft,
+ * laufendeAGs, agHer, prognose, gesperrt). Ergebnis nach Wert: [{key, art: "spaeter" (gleiches Ziel) | "ziel" (anderes Ziel) | "tausch",
+ * z, neu: [Züge], ersetzt: [Züge aus bleibt], spaetMs, wert}].
+ */
+function nachVorschlaege({zug, bleibt, ziele, world, now, cfg}) {
+  const c = einstellungen(cfg), ab = now + c.vorlaufMin * 60000, weit = world.snob_max_dist > 0 ? world.snob_max_dist + 1e-9 : Infinity, maxLauf = c.maxLaufH > 0 ? c.maxLaufH * 3600000 : Infinity;
+  const lauf = (a, b) => K.travelS(world, "snob", K.dist(a, b)) * 1000, trainMs = world.attack_gap_ms > 0 ? world.attack_gap_ms : 200;
+  const je = new Map(ziele.map(z => [koord(z.t), z]));
+  // Ziele, die nicht mehr in den laufenden Befehlen stehen (Offs schon eingeschlagen): der alte Zug kennt die Ankunft
+  const zielVon = g => je.get(koord(g.nach)) || {t: g.nach, ankunft: g.arrivalMs, unbekannt: true};
+  const laeuft = (g, z) => (z.agHer || []).some(h => h.x === g.von.x && h.y === g.von.y);
+  const belegt = (z, ohne) => (z.laufendeAGs || 0) + bleibt.filter(g => g !== ohne && koord(g.nach) === koord(z.t) && !laeuft(g, z)).reduce((n, g) => n + g.n, 0);
+  /** Zug aus einem Dorf auf ein Ziel: so früh wie erlaubt, mit Pause zu den anderen Befehlen des Spielers. null, wenn es nicht geht. */
+  const lege = (g, z, ohne) => {
+    const l = lauf(g.von, z.t);
+    if (z.ankunft == null || K.dist(g.von, z.t) > weit || l > maxLauf) return null;
+    let los = Math.max(z.ankunft - l, ab);
+    const andere = bleibt.filter(x => x !== ohne && x.spieler === g.spieler && x.sendMs > now).map(x => x.sendMs).sort((a, b) => a - b), pause = c.versatzS * 1000;
+    andere.forEach(t => { if (Math.abs(t - los) < pause) los = t + pause; });
+    const an = los + l, ende = an + (g.n - 1) * trainMs;
+    if (imSchutz(c, an, 60000) || imSchutz(c, ende, 60000) || (c.sendesperre && los >= c.sendesperre.von - 60000 && los < c.sendesperre.bis)) return null;
+    return {zug: Object.assign({}, g, {nach: z.t, sendMs: los, arrivalMs: an, laufMs: l, neu: true}), spaetMs: Math.max(0, an - z.ankunft), wert: zugWert(z, Math.max(0, an - z.ankunft), l, K.istNacht(world, an))};
+  };
+  const aus = [], z0 = zug.nach ? zielVon(zug) : null;
+  const dazu = (art, z, key, neu, ersetzt, spaetMs, wert) => aus.push({key, art, z, neu, ersetzt, spaetMs, wert});
+  if (z0 && !(z0.gesperrt === "eigen") && c.agsJeZiel - belegt(z0) >= zug.n) {
+    const r = lege(zug, z0);
+    if (r) dazu("spaeter", z0, "s", [r.zug], [], r.spaetMs, r.wert + 5);
+  }
+  ziele.forEach(z => {          // freies Ziel, das dieser Zug genau voll macht
+    if (z.gesperrt || (z0 && koord(z.t) === koord(z0.t)) || c.agsJeZiel - belegt(z) !== zug.n) return;
+    const r = lege(zug, z);
+    if (r) dazu("ziel", z, "z" + koord(z.t), [r.zug], [], r.spaetMs, r.wert);
+  });
+  if (z0 && z0.gesperrt !== "eigen" && c.agsJeZiel - belegt(z0) >= zug.n) bleibt.forEach(g => {          // Tausch mit einem Zug, der noch nicht los ist
+    if (g.spieler !== zug.spieler || g.n !== zug.n || g.sendMs <= ab || koord(g.nach) === koord(z0.t) || koord(g.von) === koord(zug.von)) return;
+    const z1 = zielVon(g);
+    if (laeuft(g, z1)) return;
+    const a = lege(zug, z1, g), b = lege(g, z0, g);
+    if (!a || !b) return;
+    const alt = zugWert(z1, Math.max(0, g.arrivalMs - z1.ankunft), lauf(g.von, z1.t), K.istNacht(world, g.arrivalMs));
+    dazu("tausch", z1, "t" + koord(g.von) + ">" + koord(g.nach), [a.zug, b.zug], [g], Math.max(a.spaetMs, b.spaetMs), a.wert + b.wert - alt - 10);
+  });
+  return aus.sort((a, b) => b.wert - a.wert || (a.key < b.key ? -1 : 1));
+}
+/** Vorschlag anwenden: die übrigen Züge danach. */
+const nachAnwenden = (bleibt, v) => v ? bleibt.filter(g => !v.ersetzt.includes(g)).concat(v.neu) : bleibt;
+/**
+ * Mehrere vergessene Züge zusammen: die Kombination mit dem höchsten Gesamtwert, bei mehr als 5 der Reihe nach. gewaehlt: {Zug-id: key}
+ * von Hand gewählt ("-" = im Dorf lassen). Ergebnis [{zug, wahl, vorschlaege}], vorschlaege jeweils passend zu den übrigen gewählten.
+ */
+function nachplanen({verpasst, bleibt, ziele, world, now, cfg, gewaehlt}) {
+  const hand = gewaehlt || {}, lage = (zug, b) => nachVorschlaege({zug, bleibt: b, ziele, world, now, cfg}), ordnung = verpasst.slice().sort((a, b) => (hand[b.id] ? 1 : 0) - (hand[a.id] ? 1 : 0));
+  let best = null;
+  const breite = verpasst.length > 5 ? 1 : verpasst.length > 3 ? 4 : 7;
+  (function weiter(i, b, summe, wahl) {
+    if (i === ordnung.length) { if (!best || summe > best.summe) best = {summe, wahl: new Map(wahl)}; return; }
+    const g = ordnung[i], l = lage(g, b), fest = hand[g.id] ? l.filter(v => v.key === hand[g.id]) : [];
+    const moeglich = hand[g.id] === "-" ? [null] : fest.length ? fest : l.slice(0, breite).concat(l.length ? [] : [null]);
+    moeglich.forEach(v => { wahl.set(g.id, v); weiter(i + 1, nachAnwenden(b, v), summe + (v ? v.wert : -200), wahl); });
+  })(0, bleibt, 0, new Map());
+  return verpasst.map(zug => {
+    let b = bleibt;
+    verpasst.forEach(x => { if (x !== zug) b = nachAnwenden(b, best.wahl.get(x.id)); });
+    const v = best.wahl.get(zug.id), l = lage(zug, b);
+    return {zug, wahl: v ? l.find(x => x.key === v.key) || v : null, vorschlaege: l};
+  });
+}
 /** Export für den JSON-Import von DS-Ultimate (nach Abschickzeit); idVon(x, y) liefert die Dorf-ID. */
 function exportDSU(befehle, idVon, meta) {
   const m = meta || {}, items = [], fehlt = [];
@@ -976,7 +1058,7 @@ function exportWB(befehle, idVon) {
 }
 
 const api = {MODI, STANDARD, GRENZEN, NUR, VOLLE_OFF, DSU_AG, einstellungen, begleit, begleitJe, parseZeit, leseZiele, leseDorfseiten, seitenAusBefehle, seitenZusammen, befehlKey, istOff, ohneSchutz, offBH,
-             prognose, zieleMitOffs, leseTruppen, ohneUnterwegs, agDoerfer, agsNachUpdate, versand, verteilen, verteilenKurz, verteilenGemischt, UMWEG, varianten, kennzahlen, planen, alsTrains, exportDSU, exportWB};
+             prognose, zieleMitOffs, leseTruppen, ohneUnterwegs, agDoerfer, agsNachUpdate, versand, verteilen, verteilenKurz, verteilenGemischt, UMWEG, varianten, kennzahlen, planen, alsTrains, nachVorschlaege, nachplanen, exportDSU, exportWB};
 if (node) module.exports = api;
 else root.AG = api;
 })(typeof window !== "undefined" ? window : globalThis);

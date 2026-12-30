@@ -396,6 +396,27 @@ test("Ein Dorf der planenden Spieler ist kein Ziel, auch wenn noch Offs darauf l
   const p = A.planen({ziele: [[500, 500], [502, 500]].map(([x, y]) => ({t: {x, y}, ankunft: T0, ausOffs: 1, vonHand: true})), villages: lage([{name: "A", x: 501, y: 500, eigene: OFF(8)}, {name: "neu geadelt", x: 500, y: 500, eigene: OFF(0)}]), world: W, now: NOW, cfg: {modus: "zug4"}});
   assert.deepEqual(p.ziele.map(z => [z.gesperrt, z.ags]), [["eigen", 0], ["", 4]]);
 });
+test("Feste Pläne: Ziele der Mitangreifer bleiben tabu, laufende Züge zählen nicht doppelt (Dennis 30.12.2026 20:39)", () => {
+  const fest = [{von: {x: 510, y: 500}, nach: {x: 502, y: 500}, n: 4, spieler: "Mit"}, {von: {x: 511, y: 500}, nach: {x: 503, y: 500}, n: 4, spieler: "Mit"}];
+  const ziele = [502, 503, 504].map(x => ({t: {x, y: 500}, ankunft: T0, ausOffs: 1})); Object.assign(ziele[1], {laufendeAGs: 4, agHer: [{x: 511, y: 500}]});
+  const p = A.planen({ziele, villages: lage([{name: "A", x: 500, y: 500, eigene: OFF(12)}]), world: W, now: NOW, cfg: {modus: "zug4"}, fest});
+  assert.deepEqual(p.ziele.map(z => [z.ags, z.laufend, z.festVon.join()]), [[0, 4, "Mit"], [0, 4, "Mit"], [4, 0, ""]]);
+});
+test("Vergessene AGs: gleiches Ziel später, freies Ziel, Tausch; die Kombination nimmt kein Ziel doppelt (Dennis 30.12.2026 20:36)", () => {
+  const h = 3600000, zug = (id, vx, vy, nx, ny, ank, n = 4) => { const von = {x: vx, y: vy, name: id}, nach = {x: nx, y: ny}, l = K.travelS(W, "snob", K.dist(von, nach)) * 1000; return {id, von, nach, n, sendMs: ank - l, arrivalMs: ank, units: {snob: n}, spieler: "P"}; };
+  const z = (x, y, ankunft, extra) => Object.assign({t: {x, y}, ankunft, laufendeAGs: 0, agHer: []}, extra), a = zug("a", 500, 500, 503, 500, T0), b = zug("b", 503, 501, 506, 500, T0 + 3 * h), now = a.sendMs + 20 * 60000;
+  const ziele = [z(503, 500, T0), z(506, 500, T0 + 3 * h), z(501, 503, T0 + 2 * h), z(509, 500, T0 + 4 * h, {gesperrt: "punkte"}), z(500, 504, T0 + 2 * h, {laufendeAGs: 4})], cfg = {};
+  const v = A.nachVorschlaege({zug: a, bleibt: [b], ziele, world: W, now, cfg});
+  assert.deepEqual(v.map(x => x.art).sort(), ["spaeter", "tausch", "ziel"], "gesperrte und volle Ziele fehlen");
+  assert.equal(Math.round(v.find(x => x.art === "spaeter").spaetMs / 60000), 25, "20 min zu spät und 5 min Vorlauf"); assert.equal(v.find(x => x.art === "ziel").spaetMs, 0);
+  const t = v.find(x => x.art === "tausch"); assert.deepEqual(t.neu.map(g => [g.von.name, g.nach.x]), [["a", 506], ["b", 503]]); assert.deepEqual(t.ersetzt, [b]);
+  // zwei vergessene Züge: nie beide auf dasselbe freie Ziel, Wahl von Hand gilt
+  const c = zug("c", 500, 501, 505, 505, T0), zwei = A.nachplanen({verpasst: [a, c], bleibt: [], ziele, world: W, now, cfg}), k = r => r.wahl.neu[0].nach.x + "|" + r.wahl.neu[0].nach.y;
+  assert.notEqual(k(zwei[0]), k(zwei[1]));
+  const hand = A.nachplanen({verpasst: [a, c], bleibt: [], ziele, world: W, now, cfg, gewaehlt: {a: "z506|500", c: "-"}}); assert.equal(k(hand[0]), "506|500"); assert.equal(hand[1].wahl, null);
+  // Angriffsschutz gilt auch hier
+  assert.equal(A.nachVorschlaege({zug: a, bleibt: [], ziele: ziele.slice(0, 1), world: W, now, cfg: {schutzVon: K.fmtZeit(T0 - h).slice(0, 16)}}).length, 0);
+});
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);
   const ags = {500500: 4, 501500: 0, 502500: 4}, q = A.agDoerfer(v, ags);
