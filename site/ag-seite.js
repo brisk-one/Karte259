@@ -535,6 +535,8 @@ function zeigenClean() {
   platz.scrollTop = scroll[0]; platz.scrollLeft = scroll[1];
 }
 const spielerZuZiel = t => { const w = wer(t.x, t.y); return w ? w.name : w === null ? "Barbaren" : ""; };
+/** Kleiner als der volle Train, den die Versandart bei dieser Laufzeit vorsieht? */
+const klein = (b, sp) => !b.spam && b.zugN < (b.laufMs <= sp.versand.grenze ? sp.versand.nah : sp.versand.fern);
 function zeigenPlan() {
   const box = $("plan"), e = ERG, p = e.plan;
   if (!p || !S.tr.length) {
@@ -550,13 +552,14 @@ function zeigenPlan() {
   teile.push(el("p", "ap-note", "In DS-Ultimate einen Angriffsplan für Welt 259 öffnen, „Import DS-Ultimate“ (JSON) oder „Import Workbench“ (Zeilen) wählen, einfügen. Ein Train ist dort ein einziger Befehl mit allen AGs und dem gesamten Begleitschutz, etwa 200 Axt und 4 AGs. Symbol: AG. Abschickzeiten, die schon vorbei sind (durchgestrichen), kommen nicht mit."));
   p.spieler.forEach((sp, i) => {
     const b0 = sp.befehle, t = el("div", "ag-plan-sp"), trains = b0.filter(b => b.nr === 1).length, bauen = b0.filter(b => b.bauen).length;
-    t.append(el("h3", null, sp.name + ": " + plural(b0.length, "AG", "AGs") + (trains < b0.length ? " in " + plural(trains, "Abschickvorgang", "Abschickvorgängen") : ""))); t.append(el("p", "ap-note", "Versandart: " + versandText(sp.versand) + (sp.versand.nah > 1 && p.ziele.some(z => z.gemischt && z.spieler === i) ? "; übrige AGs auch in kleineren Trains" : "") + "."));
+    t.append(el("h3", null, sp.name + ": " + plural(b0.length, "AG", "AGs") + (trains < b0.length ? " in " + plural(trains, "Abschickvorgang", "Abschickvorgängen") : ""))); t.append(el("p", "ap-note", "Versandart: " + versandText(sp.versand) + (sp.versand.nah > 1 && b0.some(b => klein(b, sp)) ? sp.versand.nah === sp.versand.fern ? "; Dörfer mit weniger AGs schicken kleinere Trains" : "; Dörfer mit weniger als " + sp.versand.nah + " übrigen AGs schicken sie " + TRAIN[sp.versand.fern] : "") + "."));
     if (!b0.length) { t.append(el("p", "ap-note", "Keine AGs verplant. " + (p.doerfer.some(d => d.spieler === i) ? "Kein Ziel ist rechtzeitig erreichbar oder alle sind schon belegt." : "In dieser Übersicht steht kein Dorf mit AGs, die Zahl lässt sich in Abschnitt 4 anpassen."))); teile.push(t); return; }
     const wenig = b0.filter(b => b.knapp).length;
     if (wenig) t.append(el("p", "ap-warn", plural(wenig, "AG hat", "AGs haben") + " weniger als " + plural(Math.min(p.c.begleitMin, p.c.begleitAxt), "Axt", "Äxte") + " Begleitschutz, unten markiert."));
     if (bauen) t.append(el("p", "ap-warn", plural(bauen, "AG ist", "AGs sind") + " bis zum Abschicken noch zu bauen, unten markiert."));
     t.append(exportZeile(sp));
     // eine Zeile je Abschickvorgang (Dennis 30.12.2026 16:29): ein Train wird im Spiel mit einem Klick geschickt
+    p.ziele.filter(z => z.spieler === i && z.laufend).forEach(z => z.zuege.forEach(zg => { zg[0].fehlten = plural(z.laufend, "AG läuft", "AGs laufen") + " schon"; }));
     const zuege = p.ziele.filter(z => z.spieler === i).flatMap(z => z.zuege).sort((x, y) => x[0].sendMs - y[0].sendMs);
     const schutz = zg => {
       const m = new Map();
@@ -566,7 +569,7 @@ function zeigenPlan() {
     t.append(tabelle(["Abschick", "Herkunft", "Ziel", "Versand", "Laufzeit", "Begleitschutz", "Ankunft"], zuege.map(zg => {
       const b = zg[0], letztes = zg[zg.length - 1], bau = zg.filter(x => x.bauen).length;
       return {cls: b.sendMs < Date.now() ? "vorbei" : null, zellen: [zeit(b.sendMs), koord(b.von) + " " + (b.von.name || ""), zielText(b.nach),
-        (zg.length > 1 ? zg.length + "er-Train" : "einzeln") + (bau ? zg.length > 1 ? " (" + bau + " AG" + (bau > 1 ? "s" : "") + " noch bauen)" : " (noch bauen)" : ""), dauer(b.laufMs), schutz(zg),
+        (zg.length > 1 ? zg.length + "er-Train" : "einzeln") + (b.spam ? " (zusätzlich)" : klein(b, sp) ? b.fehlten ? " (" + b.fehlten + ")" : " (Rest im Dorf)" : "") + (bau ? zg.length > 1 ? " (" + bau + " AG" + (bau > 1 ? "s" : "") + " noch bauen)" : " (noch bauen)" : ""), dauer(b.laufMs), schutz(zg),
         zeit(b.arrivalMs) + (zg.length > 1 ? " bis " + zeit(letztes.arrivalMs).slice(7) : "") + (b.versatzMs >= 1000 ? " (+" + nf1.format(b.versatzMs / 1000) + " s)" : "")]};
     })));
     if (zuege.some(zg => zg[0].versatzMs >= 1000)) t.append(el("p", "ap-note", "„+ s“ hinter der Ankunft: so viel später als das früheste AG hinter der letzten Off, damit zwischen zwei Abschickvorgängen Zeit bleibt."));
