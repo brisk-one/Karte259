@@ -32,7 +32,7 @@
      offen, wer das Dorf bekommt. AG-Zahl je Dorf von Hand (ags), Fehlende sind als „bauen“ markiert.
    - Versatz (30.12.2026): zwischen zwei Trains desselben Spielers liegen beim Abschicken mindestens versatzS Sekunden; dafür kommt
      ein Train wenn nötig etwas später an, nie früher.
-   - Begleitschutz je AG (Dennis 18.12.2026 05:55): nur Äxte, LKav oder SKav, nie Speer oder Schwert (daran stirbt das AG). Standard
+   - Begleitschutz je AG (Dennis 18.12.2026 05:55): Äxte, LKav oder SKav, nie Speer (daran stirbt das AG); reicht es nicht, seit 30.12.2026 auch Schwert, Bogen, Katapult. Standard
      begleitAxt = 100 Äxte, ersatzweise LKav, sonst SKav, je 1 für 2 Äxte (also 50 LKav oder 50 SKav); aus der Zeile „eigene“ des Dorfs.
      Reicht es nicht für alle AGs des Dorfs, bekommen alle gleich viel (Dennis 30.12.2026 15:30: der Wall ist bei Ankunft der AGs
      in der Regel 0, sie brauchen nur sehr wenig). Knapp ist ein AG erst unter begleitMin Äxten. Gerechnet mit ag-kampf.js, 25 % Pech:
@@ -246,13 +246,19 @@ function istOff(t, b, c, wahl) {
   if (wahl && wahl.dochOff && wahl.dochOff.has(k)) return true;
   return b.units ? offBH(b) >= c.offAb : true;
 }
-/** Begleitschutz in Äxten gerechnet: LKav und SKav zählen je 2. */
-const inAxt = u => (u.axe || 0) + 2 * (u.light || 0) + 2 * (u.heavy || 0);
-/** Truppen eines Dorfs auf n AGs verteilen: je AG soll Äxte (begleit), reicht es nicht, für alle gleich viel. */
-function begleitJe(truppen, n, soll) {
-  for (let je = Math.min(soll, Math.floor(inAxt(truppen) / n)); ; je--) {
-    const av = Object.assign({}, truppen), l = Array.from({length: n}, () => begleit(av, je));
-    if (je <= 0 || l.every(e => inAxt(e) >= je)) return l;
+/** Ersatz, wenn Axt, LKav und SKav nicht reichen, etwa in Deff-Dörfern (Dennis 30.12.2026 17:56): Schwert, Bogen, im Notfall Katapulte;
+    [Einheit, so viele Äxte zählt eine]. Schwert wie bei „Fakes aufstocken“ 60 für 50 Äxte, Bogen und Katapult nach Angriffskraft
+    gerundet (Claude). Kein Speer (Dennis 18.12.2026). */
+const ERSATZ = [["sword", 5 / 6], ["archer", 0.5], ["catapult", 2.5]];
+/** Begleitschutz in Äxten gerechnet: LKav, SKav und BBogen zählen je 2, dazu der Ersatz. */
+const inAxt = u => (u.axe || 0) + 2 * (u.light || 0) + 2 * (u.heavy || 0) + 2 * (u.marcher || 0) + ERSATZ.reduce((s, [x, w]) => s + w * (u[x] || 0), 0);
+/** Truppen eines Dorfs auf n AGs verteilen: je AG soll Äxte (begleit), reicht es nicht, für alle gleich viel. hat: was jedes AG schon
+    dabeihat, dann wird nur aufgefüllt. */
+function begleitJe(truppen, n, soll, hat) {
+  const da = hat || Array.from({length: n}, () => ({})), vorhanden = Object.assign({}, truppen, {marcher: 0});
+  for (let je = Math.min(soll, Math.ceil(Math.min(...da.map(inAxt)) + inAxt(vorhanden))); ; je--) {
+    const av = Object.assign({}, truppen), l = da.map(h => begleit(av, Math.max(0, je - inAxt(h))));
+    if (je <= 0 || l.every((e, i) => inAxt(e) + inAxt(da[i]) >= je - 1e-9)) return l;
   }
 }
 /**
@@ -301,12 +307,15 @@ function zieleMitOffs(ziele, seiten, keinOff, cfg, dochOff) {
 }
 
 /** Begleitschutz eines AG: n Äxte, fehlende Äxte durch LKav ersetzt, dann durch SKav (je 1 für 2 Äxte, also 50 LKav oder 50 SKav
-    für 100 Äxte; Verhältnis SKav von Claude angenommen, wie LKav); zieht die Einheiten von av ab. */
+    für 100 Äxte; Verhältnis SKav von Claude angenommen, wie LKav), zuletzt durch den ERSATZ; zieht die Einheiten von av ab. */
 function begleit(av, n) {
-  const axe = Math.min(av.axe || 0, n), light = Math.min(av.light || 0, Math.ceil((n - axe) / 2));
-  const heavy = Math.min(av.heavy || 0, Math.ceil(Math.max(0, n - axe - 2 * light) / 2));
-  av.axe = (av.axe || 0) - axe; av.light = (av.light || 0) - light; av.heavy = (av.heavy || 0) - heavy;
-  return {axe, light, heavy};
+  const e = {axe: 0, light: 0, heavy: 0, sword: 0, archer: 0, catapult: 0};
+  let fehlt = n;
+  [["axe", 1], ["light", 2], ["heavy", 2], ...ERSATZ].forEach(([u, w]) => {
+    if (fehlt < 1e-9) return;
+    e[u] = Math.min(av[u] || 0, Math.ceil(fehlt / w - 1e-9)); av[u] = (av[u] || 0) - e[u]; fehlt -= e[u] * w;
+  });
+  return e;
 }
 
 /* ---------- Verteilung mit kleinster Summe der Laufzeiten ----------
@@ -882,9 +891,13 @@ function planen(eingabe) {
       const n = d.truppen[u] || 0, je = Math.floor(n / cmds.length);
       cmds.forEach((b, i) => { b.units[u] = je + (i < n % cmds.length ? 1 : 0); });
     });
+    // Deff-Dörfer und fast leere Offs: bis begleitAxt auffüllen, sonst gingen AGs ohne Schutz los (Dennis 30.12.2026 17:56)
+    const rest = Object.assign({}, d.truppen);
+    cmds.forEach(b => OFF_SPLIT.forEach(u => { rest[u] = (rest[u] || 0) - b.units[u]; }));
+    begleitJe(rest, cmds.length, c.begleitAxt, cmds.map(b => b.units)).forEach((e, i) => K.UNITS.forEach(u => { cmds[i].units[u] += e[u] || 0; }));
     cmds.forEach(b => {
       b.begleitBH = bhVon(b.units);
-      b.knapp = inAxt(b.units) + 2 * b.units.marcher < minAxt;
+      b.knapp = inAxt(b.units) < minAxt;
       b.slow = K.langsamste(b.units, world); b.split = true;
     });
   });

@@ -14,13 +14,13 @@ const VERSAND = [["", "wie in Abschnitt 1"], ["einzeln", "einzeln"], ["zug2", "a
 const CFG = [
   ["Alle AGs verplanen", [["alle?", ""]], () => "Hat Vorrang vor den Grenzen der Versandart. Was nicht hineinpasst, geht mit längeren 4er-Trains auf freie Ziele, der Rest einzeln als Reserve auf voll belegte. Beides ist im Abschickplan markiert."],
   ["AGs je Ziel", [["agsJeZiel", "AGs"]], () => "So viele AGs bekommt ein Dorf insgesamt, bereits laufende zählen mit. Alle kommen vom selben Spieler."],
-  ["Begleitschutz je AG", [["begleitAxt", "Äxte"]], () => "Höchstens so viele Äxte gehen mit, ersatzweise halb so viele LKav oder SKav, nie Speer oder Schwert. Reichen die Truppen nicht, bekommen alle AGs des Dorfs gleich viel."],
+  ["Begleitschutz je AG", [["begleitAxt", "Äxte"]], () => "Höchstens so viele Äxte gehen mit, ersatzweise halb so viele LKav oder SKav. Reicht das nicht, etwa in Deff-Dörfern, folgen Schwert, Bogen und im Notfall Katapulte. Ist auch das zu wenig, bekommen alle AGs des Dorfs gleich viel."],
   ["Warnung unter", [["begleitMin", "Äxten"]], () => "Hat ein AG weniger Begleitschutz, wird es im Abschickplan markiert. Gegen ein leeres Dorf mit Wall 0 genügen rechnerisch 3 Äxte."],
   ["AG nach der letzten Off", [["nachOffMs", "ms"]], () => "So lange nach der letzten laufenden Off kommt das erste AG an."],
   ["Abstand zwischen AGs", [["abstandMs", "ms"]], () => "Abstand der Ankunft, wenn AGs aus verschiedenen Dörfern auf dasselbe Ziel laufen. Innerhalb eines Trains gibt das Spiel " + (W && W.attack_gap_ms || 200) + " ms vor."],
   ["Abschick frühestens in", [["vorlaufMin", "Minuten"]], () => "Zeit nach dem Berechnen, die zum Exportieren bleibt. AGs, die früher losmüssten, werden nicht verplant."],
   ["Pause beim Abschicken", [["versatzS", "Sekunden"]], () => "Mindestabstand zwischen zwei Befehlen desselben Spielers, damit nie zwei in derselben Sekunde losmüssen. Ein Train zählt als ein Befehl."],
-  ["Off mit den AGs schicken", [["offSplit?", ""]], () => "Verteilt die gesamten Off-Truppen eines Dorfs gleichmäßig auf seine AGs, statt nur Begleitschutz mitzugeben. Aus Deff-Dörfern geht nur SKav mit."],
+  ["Off mit den AGs schicken", [["offSplit?", ""]], () => "Verteilt die gesamten Off-Truppen eines Dorfs gleichmäßig auf seine AGs, statt nur Begleitschutz mitzugeben. Aus Deff-Dörfern geht die SKav mit, fehlender Begleitschutz wird aufgefüllt."],
   ["AG-Spam", [["spam?", "bis"], ["spamMax", "AGs je Ziel"]], () => "Bleiben AGs übrig, gehen sie zusätzlich auf Ziele, die ihre volle Zahl schon haben, höchstens bis zu dieser Zahl."]];
 const CFG_CLEAN = [
   ["Wall im Zieldorf", [["wall", ""]], () => "Wallstufe, bevor die erste Off ankommt."],
@@ -632,6 +632,8 @@ function zeigenPlan() {
     if (!b0.length) { t.append(el("p", "ap-note", "Keine AGs verplant. " + (p.doerfer.some(d => d.spieler === i) ? "Kein Ziel ist rechtzeitig erreichbar oder alle sind schon belegt." : "In dieser Übersicht steht kein Dorf mit AGs, die Zahl lässt sich in Abschnitt 4 anpassen."))); teile.push(t); return; }
     const wenig = b0.filter(b => b.knapp).length;
     if (wenig) t.append(el("p", "ap-warn", plural(wenig, "AG hat", "AGs haben") + " weniger als " + plural(Math.min(p.c.begleitMin, p.c.begleitAxt), "Axt", "Äxte") + " Begleitschutz, unten markiert."));
+    const ersatz = b0.filter(b => b.units.sword > 0 || b.units.archer > 0 || (b.units.catapult > 0 && !b.split)).length;
+    if (ersatz) t.append(el("p", "ap-note", plural(ersatz, "AG geht", "AGs gehen") + " mit Schwert, Bogen oder Katapulten als Begleitschutz, weil Axt, LKav und SKav im Dorf nicht reichen."));
     if (bauen) t.append(el("p", "ap-warn", plural(bauen, "AG ist", "AGs sind") + " bis zum Abschicken noch zu bauen, unten markiert."));
     t.append(exportZeile(sp));
     // eine Zeile je Abschickvorgang (Dennis 30.12.2026 16:29): ein Train wird im Spiel mit einem Klick geschickt

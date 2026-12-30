@@ -70,14 +70,23 @@ test("Verteilung: Ziel mit mehr Offs zuerst, nur ganz belegen", () => {
   assert.deepEqual(p.ziele.map(x => x.ags), [0, 4]);
   assert.ok(p.ziele[0].zuWenig, "Ziel mit 1 Off bekommt keinen halben Train");
 });
-test("Begleitschutz: nur Äxte oder LKav, nie Speer", () => {
-  const v = lage([{name: "A", x: 500, y: 500, eigene: {spear: 5000, sword: 500, axe: 150, light: 30, heavy: 10, snob: 4}}]);
+test("Begleitschutz: Äxte, LKav, SKav, sonst Schwert, Bogen, Katapult, nie Speer", () => {
+  const v = lage([{name: "A", x: 500, y: 500, eigene: {spear: 5000, axe: 150, light: 30, heavy: 10, snob: 4}}]);
   const p = A.planen({ziele: [ZIELE[0]], villages: v, world: W, now: NOW, cfg: {modus: "zug4"}});
   const u = p.ziele[0].zuege[0].map(b => [b.units.axe, b.units.light, b.units.heavy, b.units.spear + b.units.sword, b.knapp]);
   // 150 Äxte, 30 LKav, 10 SKav (zusammen 230 Äxte wert) reichen nicht für 4 mal 100: alle bekommen gleich viel, keins ist knapp
   assert.ok(u.every(([a, l, h, deff, knapp]) => a + 2 * l + 2 * h >= 56 && a + 2 * l + 2 * h <= 58 && !deff && !knapp), JSON.stringify(u));
   const eng = A.planen({ziele: [ZIELE[0]], villages: lage([{name: "A", x: 500, y: 500, eigene: {spear: 5000, axe: 40, snob: 4}}]), world: W, now: NOW, cfg: {modus: "zug4"}}).befehle;
   assert.deepEqual(eng.map(b => [b.units.axe, b.units.spear, b.knapp]), [[10, 0, true], [10, 0, true], [10, 0, true], [10, 0, true]], "unter begleitMin: markiert");
+  // Ersatz in Deff-Dörfern (Dennis 30.12.2026 17:56), mit und ohne „Off mit den AGs schicken“: 40 Äxte = 48 Schwert = 80 Bogen = 16 Katapulte
+  const schutz = (eigene, cfg) => A.planen({ziele: [ZIELE[0]], villages: lage([{name: "A", x: 500, y: 500, eigene: Object.assign({snob: 4}, eigene)}]), world: W, now: NOW, cfg: Object.assign({modus: "zug4", begleitAxt: 40}, cfg)}).befehle
+    .map(b => K.UNITS.filter(u => u !== "snob" && b.units[u]).map(u => b.units[u] + u).join(" ") + (b.knapp ? " knapp" : ""));
+  for (const offSplit of [false, true]) {
+    assert.deepEqual(schutz({spear: 8000, sword: 8000}, {offSplit}), Array(4).fill("48sword")); assert.deepEqual(schutz({spear: 8000, archer: 900}, {offSplit}), Array(4).fill("80archer"));
+    assert.deepEqual(schutz({spear: 8000, catapult: 64}, {offSplit}), Array(4).fill("16catapult")); assert.deepEqual(schutz({spear: 8000}, {offSplit}), Array(4).fill(" knapp"));
+    assert.deepEqual(schutz({axe: 160, sword: 8000}, {offSplit}), Array(4).fill("40axe"), "Äxte gehen vor");
+  }
+  ["sword", "archer", "catapult"].forEach((u, i) => assert.equal(B.kampf({[u]: [24, 40, 8][i], snob: 1}, {}, {wall: 0, moral: 0.3, glueck: -0.25}).off.snob, 1, u));
   // Minimum gegen die Kampfrechnung: leeres Dorf ohne Wall, 30 % Moral, 25 % Pech
   assert.equal(B.kampf({axe: A.STANDARD.begleitMin, snob: 1}, {}, {wall: 0, moral: 0.3, glueck: -0.25}).off.snob, 1);
 });
