@@ -34,8 +34,9 @@ function optZeile(name, felder, text, extra) {
   z.append(el("b", null, name), f, t); return z;
 }
 const leererPlan = () => ({fremd: [], bereich: {}, dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], dochOff: [], tr: []});
-/* Angriffsschutz an Silvester 2026: Beginn von Dennis (30.12.2026 18:15), das Ende ist nicht bekannt gegeben und vorsichtig angenommen. */
-const VORGABE = {modus: "zug4", alle: true, schutzVon: "31.12.2026 10:00", schutzBis: "02.01.2027 00:00"};
+/* Friedenszeit Silvester 2026 laut Ankündigung im Spiel (Dennis 30.12.2026 18:17): Frieden ab 31.12. 10:00, Ende zufällig zwischen 01.01.
+   17:30 und 18:30, hier das späteste; vom 31.12. 16:00 bis 01.01. 16:00 lassen sich keine Angriffe schicken. */
+const VORGABE = {modus: "zug4", alle: true, schutzVon: "31.12.2026 10:00", schutzBis: "01.01.2027 18:30", sendeVon: "31.12.2026 16:00", sendeBis: "01.01.2027 16:00"};
 let S = Object.assign(leererPlan(), {sortierung: "x", cfg: Object.assign({}, VORGABE)});
 let P = null, pIdx = {}, V = null, IDS = null, W = null, SPALTEN, WELT = "de259", JOIN = null;
 const byXY = new Map();
@@ -44,7 +45,7 @@ let ERG = null;
 function laden() {
   try {
     const d = JSON.parse(localStorage.getItem(SPEICHER) || "null");
-    if (d && typeof d === "object") S = Object.assign(S, d, {cfg: Object.assign({}, VORGABE, d.cfg)});
+    if (d && typeof d === "object") S = Object.assign(S, d, {cfg: Object.assign({}, VORGABE, d.cfg, d.cfg && d.cfg.schutzBis === "02.01.2027 00:00" ? {schutzBis: VORGABE.schutzBis} : {})});
   } catch (e) { /* Speicher gesperrt oder kaputt: leer */ }
   if (typeof S.seiten !== "string") S.seiten = "";
   if (typeof S.befehle !== "string") S.befehle = "";
@@ -480,15 +481,16 @@ function vorrangTabelle() {
   const nur = el("select"); NUR.forEach(([v, t]) => nur.append(new Option(t, v))); nur.value = c.nur; nur.setAttribute("aria-label", "Clean-Prognose");
   nur.addEventListener("change", () => { S.cfg.nur = nur.value; anstossen(); });
   const voll = A.VOLLE_OFF;
-  const schutz = ["schutzVon", "schutzBis"].map((k, n) => {
+  const zeitraum = (name, schluessel) => schluessel.map((k, n) => {
     const x = el("label", null, n ? "bis " : "von "), j = el("input", "df-in cp-zeit");
-    j.value = S.cfg[k] || ""; j.placeholder = n ? "offen" : "aus"; j.setAttribute("aria-label", "Angriffsschutz " + (n ? "bis" : "von"));
+    j.value = S.cfg[k] || ""; j.placeholder = n ? "offen" : "aus"; j.setAttribute("aria-label", name + " " + (n ? "bis" : "von"));
     if (S.cfg[k] && A.parseZeit(S.cfg[k]) == null) { j.style.borderColor = "var(--bad)"; j.title = "Zeit nicht lesbar, etwa 31.12.2026 10:00"; }
     j.addEventListener("change", () => { S.cfg[k] = j.value.trim(); anstossen(); });
     x.append(j); return x;
   });
   seite.append(el("b", null, "Welche Dörfer kommen für AGs in Frage?"),
-    optZeile("Angriffsschutz", schutz, "In dieser Zeit kommt kein AG an, auch nicht hinter laufenden Offs. Offs, die dann ankommen, zählen nicht mit; läuft vorher schon eine andere Off, plant der Planer das AG hinter diese. Leerer Beginn schaltet die Sperre aus.", weg("schutz")),
+    optZeile("Angriffsschutz", zeitraum("Angriffsschutz", ["schutzVon", "schutzBis"]), "In dieser Zeit kommt kein AG an, auch nicht hinter laufenden Offs. Offs, die dann ankommen, zählen nicht mit; läuft vorher schon eine andere Off, plant der Planer das AG hinter diese. Das Ende ist im Spiel zufällig zwischen 17:30 und 18:30 Uhr, eingetragen ist das späteste.", weg("schutz")),
+    optZeile("Abschicksperre", zeitraum("Abschicksperre", ["sendeVon", "sendeBis"]), "In dieser Zeit lassen sich keine neuen Angriffe schicken, der Planer legt keinen Abschick hinein. Ein leerer Beginn schaltet die jeweilige Sperre aus."),
     feld("maxLaufH", "Laufzeit der AGs", "höchstens", "Stunden", 0.5, 0, "Längere Wege vom eigenen Dorf zum Ziel werden nicht verplant."),
     feld("minOffs", "Anzahl der Offs", "mindestens", "Offs", 1, null, "So viele Offs müssen schon auf das Dorf laufen, unabhängig von ihrer Stärke. Fakes zählen nicht.", weg("offs")),
     feld("minVoll", "Stärke der Offs", "mindestens", "volle Offs", 0.1, 0, "Dieselben Offs nach Kampfkraft zusammengerechnet. 1 volle Off: " + nf.format(voll.axe) + " Axt, " + nf.format(voll.light) + " LKav, " + voll.ram + " Rammen bei 100 % Moral. Eine halbe Off zählt 0,5, eine volle bei 50 % Moral ebenfalls 0,5.", weg("voll")),

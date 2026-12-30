@@ -386,6 +386,10 @@ test("Angriffsschutz: kein AG kommt darin an, auch nicht hinter laufenden Offs (
   // Offs im Schutz zählen nicht: AG hinter die letzte Off davor; nur Offs im Schutz: unverändert, also gesperrt
   const t = {x: 1, y: 1}, b = ms => ({arrivalMs: ms, von: "x"}), frueh = b(utc(31, 8)), spaet = b(utc(31, 10, 30));
   assert.deepEqual(A.ohneSchutz(t, [frueh, spaet], cfg), [frueh]); assert.deepEqual(A.ohneSchutz(t, [spaet], cfg), [spaet]); assert.deepEqual(A.ohneSchutz(t, [frueh, spaet], {}), [frueh, spaet]);
+  // Abschicksperre: Ankunft nach dem Frieden, Abschick nur vor 16 Uhr oder ab 16 Uhr am 1.1.
+  const sperre = {modus: "zug4", schutzVon: "31.12.2026 10:00", schutzBis: "01.01.2027 18:30", sendeVon: "31.12.2026 16:00", sendeBis: "01.01.2027 16:00"}, ziel = [{t: {x: 510, y: 500}, ankunft: K.berlinToUtc(2027, 1, 1, 19, 0, 0, 0), ausOffs: 1}];
+  const von = x => A.planen({ziele: ziel, villages: lage([{name: "A", x, y: 500, eigene: OFF(4)}]), world: W, now, cfg: sperre}).befehle.length;
+  assert.equal(von(500), 0, "Abschick läge in der Sperre"); assert.equal(von(508), 4, "kurzer Weg: Abschick nach 16 Uhr");
   assert.equal(A.einstellungen({schutzVon: "Quatsch"}).schutz, null); assert.equal(A.einstellungen({schutzVon: "31.12.2026 10:00"}).schutz.bis, Infinity);
 });
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {

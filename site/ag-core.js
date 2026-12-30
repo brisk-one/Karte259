@@ -92,6 +92,9 @@ function einstellungen(cfg) {
   // Angriffsschutz (Dennis 30.12.2026 18:15): {von, bis} in ms, bis Infinity ohne Ende, null ohne lesbaren Beginn
   const von = cfg && cfg.schutzVon ? parseZeit(cfg.schutzVon) : null, bis = cfg && cfg.schutzBis ? parseZeit(cfg.schutzBis) : null;
   c.schutz = von != null && (bis == null || bis > von) ? {von, bis: bis == null ? Infinity : bis} : null;
+  // Abschicksperre (Ankündigung im Spiel, 18:17): in dieser Zeit lassen sich keine neuen Angriffe schicken
+  const sv = cfg && cfg.sendeVon ? parseZeit(cfg.sendeVon) : null, sb = cfg && cfg.sendeBis ? parseZeit(cfg.sendeBis) : null;
+  c.sendesperre = sv != null && (sb == null || sb > sv) ? {von: sv, bis: sb == null ? Infinity : sb} : null;
   Object.keys(STANDARD).forEach(k => {
     const v = cfg && cfg[k] != null && cfg[k] !== "" ? +String(cfg[k]).replace(",", ".") : NaN;
     const r = ["maxLaufH", "grenzeH", "minVoll"].includes(k) ? 100 : 1;             // mit Nachkommastellen, sonst ganze Zahlen
@@ -625,7 +628,8 @@ function planen(eingabe) {
   const doerfer = gruppen.flat();
   const ziele = (eingabe.ziele || []).filter(z => z.ankunft != null).map(z => ({t: z.t, ankunft: z.ankunft, offs: z.ausOffs || 0, laufend: z.laufendeAGs || 0,
     agHer: z.agHer || [], vonHand: !!z.vonHand, punkte: z.punkte != null ? z.punkte : null, prognose: z.prognose || null, zuege: [], ags: 0, soll: c.agsJeZiel, spieler: null}));
-  const erreichbar = (d, z) => K.dist(d, z.t) <= weit && laufMs(d, z.t) <= maxLauf && z.ankunft - laufMs(d, z.t) >= ab;
+  const sendbar = ms => ms >= ab && !(c.sendesperre && ms >= c.sendesperre.von - 60000 && ms < c.sendesperre.bis);
+  const erreichbar = (d, z) => K.dist(d, z.t) <= weit && laufMs(d, z.t) <= maxLauf && sendbar(z.ankunft - laufMs(d, z.t));
   const bedarf = z => Math.max(0, c.agsJeZiel - z.laufend);                  // fehlende AGs
   ziele.forEach(z => {
     z.kandidaten = doerfer.filter(d => erreichbar(d, z));
