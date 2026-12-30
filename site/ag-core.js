@@ -59,18 +59,18 @@ const MODI = {einzeln: 1, zug2: 2, zug4: 4};
 /** Ein Train hat 4, 2 oder 1 AG, nie 3 (Dennis 30.12.2026 16:51). */
 const ganz = m => m >= 4 ? 4 : m >= 2 ? 2 : m;
 /** Wie AGs losgehen: {nah, fern: AGs je Train, grenze: Laufzeit in ms, bis zu der nah gilt, weit: so weit dürfen volle Trains über die
-    Grenze hinaus (toleranzMin), zweier: 2er-Trains als Ausnahme, wenn sonst AGs im Dorf bleiben}. o (Spieler) geht vor c (allgemein). */
+    Grenze hinaus (toleranzMin), zweier: 2er-Trains als Ausnahme, wenn sonst AGs im Dorf bleiben, höchstens zweierMax ms lang}. o (Spieler) geht vor c (allgemein). */
 function versand(o, c) {
   const v = o && (MODI[o.modus] || o.modus === "laufzeit") ? o : c;
-  if (v.modus !== "laufzeit") return {nah: MODI[v.modus], fern: MODI[v.modus], grenze: Infinity, weit: Infinity, zweier: false};
+  if (v.modus !== "laufzeit") return {nah: MODI[v.modus], fern: MODI[v.modus], grenze: Infinity, weit: Infinity, zweier: false, zweierMax: 0};
   const zahl = k => { const x = v[k] != null && v[k] !== "" ? +String(v[k]).replace(",", ".") : NaN; return Number.isFinite(x) ? Math.min(GRENZEN[k][1], Math.max(0, x)) : c[k]; };
   const grenze = zahl("grenzeH") * 3600000;
-  return {nah: MODI[v.nah] || MODI[c.nah], fern: MODI[v.fern] || MODI[c.fern], grenze, weit: grenze + zahl("toleranzMin") * 60000, zweier: v.zweier != null ? !!v.zweier : c.zweier};
+  return {nah: MODI[v.nah] || MODI[c.nah], fern: MODI[v.fern] || MODI[c.fern], grenze, weit: grenze + zahl("toleranzMin") * 60000, zweier: v.zweier != null ? !!v.zweier : c.zweier, zweierMax: zahl("zweierH") * 3600000};
 }
 const STANDARD = {spamMax: 6, agsJeZiel: 4, begleitAxt: 100, begleitMin: 20, vorlaufMin: 5, abstandMs: 50, nachOffMs: 100, versatzS: 5,
-                  wall: 20, deffSpeer: 8000, deffSchwert: 8000, offAb: 3000, maxLaufH: 0, grenzeH: 2, toleranzMin: 30, minOffs: 1, minVoll: 0, minPunkte: 0};
+                  wall: 20, deffSpeer: 8000, deffSchwert: 8000, offAb: 3000, maxLaufH: 0, grenzeH: 2, toleranzMin: 30, zweierH: 2, minOffs: 1, minVoll: 0, minPunkte: 0};
 const GRENZEN = {spamMax: [1, 40], agsJeZiel: [1, 20], begleitAxt: [0, 5000], begleitMin: [0, 5000], vorlaufMin: [0, 600], abstandMs: [0, 999], nachOffMs: [0, 600000], versatzS: [0, 300],
-                 wall: [0, 20], deffSpeer: [0, 100000], deffSchwert: [0, 100000], offAb: [0, 20000], maxLaufH: [0, 200], grenzeH: [0, 48], toleranzMin: [0, 600], minOffs: [1, 20], minVoll: [0, 20], minPunkte: [0, 15000]};
+                 wall: [0, 20], deffSpeer: [0, 100000], deffSchwert: [0, 100000], offAb: [0, 20000], maxLaufH: [0, 200], grenzeH: [0, 48], toleranzMin: [0, 600], zweierH: [0, 48], minOffs: [1, 20], minVoll: [0, 20], minPunkte: [0, 15000]};
 /** Vorrang: so viele Stunden längere Laufzeit darf ein Ziel mit bester gegenüber einem mit schlechter Prognose kosten; rang: Rang entscheidet allein. */
 const UMWEG = {rang: Infinity, ausgewogen: 6, kurz: 2, kuerzeste: 0};
 /** Welche Ziele AGs bekommen dürfen: alle, mindestens gegen eine Off im Dorf clean, nur gegen eine volle Deff clean. */
@@ -469,7 +469,7 @@ function verteilenGemischt({liste, frei, kosten, art, bedarf, darf, malus, teil,
   const kand = frei.map((f, p) => liste.map(z => {
     if (!darf(z, p)) return [];
     const k = kosten(p, z), l = [];
-    for (let i = 0; i < f.length; i++) if (f[i] > 0 && k[i] < Infinity) l.push([i, k[i] + (zuschlag ? zuschlag(p, i) : 0), k[i] <= art[p].grenze ? art[p].nah : art[p].fern, k[i] <= art[p].grenze, k[i] <= art[p].weit]);
+    for (let i = 0; i < f.length; i++) if (f[i] > 0 && k[i] < Infinity) l.push([i, k[i] + (zuschlag ? zuschlag(p, i) : 0), k[i] <= art[p].grenze ? art[p].nah : art[p].fern, k[i] <= art[p].grenze, k[i] <= art[p].weit, k[i] <= art[p].zweierMax]);
     return l.sort((a, b) => a[1] - b[1]);
   }));
   const wahl = z => {
@@ -477,7 +477,7 @@ function verteilenGemischt({liste, frei, kosten, art, bedarf, darf, malus, teil,
     for (let p = 0; p < frei.length; p++) {
       const a = art[p], f = frei[p], alle = kand[p][nr.get(z)];
       let da = 0;                                                       // schnell raus, wenn die AGs sowieso nicht reichen
-      for (const x of alle) da += Math.min(f[x[0]], teil && x[4] ? Math.max(a.nah, x[2]) : teil && a.zweier ? Math.max(2, x[2]) : x[2]);
+      for (const x of alle) da += Math.min(f[x[0]], teil && x[4] ? Math.max(a.nah, x[2]) : teil && a.zweier && x[5] ? Math.max(2, x[2]) : x[2]);
       if (da < bedarf(z)) continue;
       for (const weg of a.nah !== a.fern ? ["nah", "einzel", ...(teil && a.weit > a.grenze ? ["weit"] : []), ...(teil && a.zweier && a.fern === 1 ? ["zweier"] : [])] : teil && a.nah > 1 ? ["voll", "teil"] : ["voll"]) {
         let offen = bedarf(z), k = 0;
@@ -497,7 +497,7 @@ function verteilenGemischt({liste, frei, kosten, art, bedarf, darf, malus, teil,
           nimm(alle, () => a.fern, teil);
         } else if (weg === "einzel") nimm(alle, () => a.fern, teil);
         else if (weg === "zweier") {                                   // so wenige 2er wie möglich: nur so viele, wie Dörfer für einzelne fehlen
-          const da = alle.filter(x => f[x[0]] > 0), doppelt = offen - da.length, zwei = new Set(da.filter(x => f[x[0]] > 1).slice(0, Math.max(0, doppelt)).map(x => x[0]));
+          const da = alle.filter(x => f[x[0]] > 0), doppelt = offen - da.length, zwei = new Set(da.filter(x => f[x[0]] > 1 && x[5]).slice(0, Math.max(0, doppelt)).map(x => x[0]));
           if (zwei.size >= doppelt) nimm(da, x => zwei.has(x[0]) ? 2 : 1, true);
         }
         else if (weg === "teil") nimm(alle.filter(x => f[x[0]] < x[2]).concat(alle.filter(x => f[x[0]] >= x[2])), x => x[2], true);
@@ -629,6 +629,13 @@ function planen(eingabe) {
      werden dann zuerst abgebaut. Ohne ihn bleiben dort AGs liegen, wenn je Dorf nur ein AG auf ein Ziel darf. */
   // Ausnahme: Train aus einem Dorf, den die Versandart ohne Toleranz und 2er-Trains nicht vorsieht
   const istAusnahme = (z, [d, m]) => m > 1 && m > (d.lauf[z.nr] <= art[d.spieler].grenze ? art[d.spieler].nah : art[d.spieler].fern);
+  /* Nachteil einer Belegung [[Dorf, AGs]]: voller Train innerhalb der Grenze -6, voller Train darüber 4, 2er-Train als Ausnahme 2 bis 5,5
+     je nach Laufzeit (Dennis 30.12.2026 17:30: 2er bei 4 Stunden ungünstig). Ein AG im Dorf zählt 3. */
+  const nachteil = (z, l) => l.reduce((n, x) => {
+    const [d, m] = x, a = art[d.spieler], lauf = d.lauf[z.nr];
+    if (!istAusnahme(z, x)) return n - (a.nah > a.fern && m === a.nah && lauf <= a.grenze ? 1.5 * m : 0);
+    return n + (m === 2 && a.nah !== 2 ? 2 + 3.5 * Math.min(1, lauf / Math.max(1, Math.min(a.zweierMax, 4 * 3600000))) : 4);
+  }, 0);
   const vorrat = Math.max(1, ...doerfer.map(d => d.ags));
   const zuteilen = (hang, ab) => {
     doerfer.forEach(d => { d.uebrig = d.ags; });
@@ -709,24 +716,91 @@ function planen(eingabe) {
         }
       });
     };
+    /* Ziele mit Ausnahmen gegen andere tauschen: je zwei Ziele eines Spielers in allen Versandarten neu besetzen, die beste Kombination gilt.
+       So übernehmen einzelne AGs die langen Wege, 2er-Trains die kurzen; ein voller Train darf dafür aufgehen. */
+    const wege = {nah: (a, lauf) => lauf <= a.grenze, weit: (a, lauf) => lauf <= a.weit};
+    const nahBei = new Map(), kandidaten = (z, p) => {
+      const k = z.nr * gruppen.length + p;
+      if (!nahBei.has(k)) nahBei.set(k, gruppen[p].filter(d => d.ags > 0 && d.lauf[z.nr] < Infinity).sort((x, y) => x.lauf[z.nr] - y.lauf[z.nr]));
+      return nahBei.get(k);
+    };
+    const fuelle = (z, p, weg) => {
+      const a = art[p], l = kandidaten(z, p).filter(d => d.uebrig > 0), aus = [], hat = new Set();
+      let offen = bedarf(z);
+      const nimm1 = (d, m) => { if (offen >= m && d.uebrig >= m && m > 0 && !hat.has(d)) { aus.push([d, m]); hat.add(d); offen -= m; } };
+      const viele = () => l.slice().sort((x, y) => y.uebrig - x.uebrig || x.lauf[z.nr] - y.lauf[z.nr]);
+      if (wege[weg]) {
+        const m = ganz(Math.min(a.nah, offen));
+        for (const d of l) { if (offen < m || !wege[weg](a, d.lauf[z.nr])) break; nimm1(d, m); }
+        if (!aus.length) return null;
+      } else if (weg === "zweier" || weg === "zweierV") {
+        const doppelt = offen - l.length;
+        let zwei = Math.max(1, doppelt);
+        for (const d of l) if (zwei > 0 && d.lauf[z.nr] <= a.zweierMax && d.uebrig > 1 && offen > 1) { nimm1(d, 2); zwei--; }
+        if (!aus.length) return null;
+      }
+      for (const d of weg === "einzelV" || weg === "zweierV" ? viele() : l) { if (!offen) break; nimm1(d, Math.min(a.fern, offen)); }
+      return offen ? null : aus;
+    };
+    const tausche = () => {
+      const zahl = l => l.reduce((n, [, m]) => n + m, 0), weg = (l, f) => l.forEach(([d, m]) => { d.uebrig += f * m; });
+      for (let runde = 0, anders = true; anders && runde < 4; runde++) {
+        anders = false;
+        const mit = [...zuteilung].filter(([z, l]) => l.some(x => istAusnahme(z, x))).map(([z, l]) => [z, nachteil(z, l)]).sort((x, y) => y[1] - x[1]);
+        for (const [z] of mit) {
+          const altZ = zuteilung.get(z), p = altZ[0][0].spieler, a = art[p], arten = ["nah", "einzel", "einzelV"].concat(a.weit > a.grenze ? ["weit"] : [], a.zweier && a.fern === 1 ? ["zweier", "zweierV"] : []);
+          const wertZ = nachteil(z, altZ);
+          let best = null;
+          weg(altZ, 1);
+          for (const y of offen) {
+            if (y === z || !darf(y, p)) continue;
+            const altY = zuteilung.get(y);
+            if (altY && altY[0][0].spieler !== p) continue;
+            if (altY) weg(altY, 1);
+            const soll = zahl(altZ) + (altY ? zahl(altY) : 0), bisher = wertZ + (altY ? nachteil(y, altY) : 0) - 3 * soll;
+            for (const [u, v] of [[z, y], [y, z]]) for (const wu of arten) {
+              const lu = fuelle(u, p, wu);
+              if (!lu) continue;
+              const nu = nachteil(u, lu), pruef = lv => {
+                const n = zahl(lu) + (lv ? zahl(lv) : 0);
+                if (n < soll) return;
+                // geht ein Ziel leer aus, das bisher AGs bekam: der schlechtere Clean-Rang zählt mit
+                const besser = bisher - (nu + (lv ? nachteil(v, lv) : 0) - 3 * n + (lv ? 0 : 4 * (guete(u) - guete(v))));
+                if (besser > 0.2 && (!best || besser > best.besser + 1e-9)) best = {besser, y, neu: lv ? [[u, lu], [v, lv]] : [[u, lu]]};
+              };
+              if (!altY && u === y) pruef(null);
+              weg(lu, -1);
+              for (const wv of arten) { const lv = fuelle(v, p, wv); if (lv) pruef(lv); }
+              weg(lu, 1);
+            }
+            if (altY) weg(altY, -1);
+          }
+          if (!best) { weg(altZ, -1); continue; }
+          if (zuteilung.has(best.y)) weg(zuteilung.get(best.y), 1);
+          zuteilung.delete(z); zuteilung.delete(best.y);
+          best.neu.forEach(([x, l]) => { weg(l, -1); zuteilung.set(x, l); });
+          anders = true;
+        }
+      }
+    };
     const mehr = st => stufen[st].some((a, p) => a.weit > stufen[st - 1][p].weit || a.zweier !== stufen[st - 1][p].zweier) && doerfer.some(d => d.uebrig > 0);
     stufe(0);
     if (mehr(1)) stufe(1);
     if (mehr(2)) stufe(2);
     ohneAusnahme();
+    if (!n) { tausche(); if (doerfer.some(d => d.uebrig > 0)) { stufe(2); tausche(); } }
     return {zuteilung, uebrig: doerfer.map(d => d.uebrig), frei: doerfer.reduce((n, d) => n + d.uebrig, 0)};
   };
   // Volle Trains und alle AGs widersprechen sich: gehen alle nahen Trains los, bleiben in großen Dörfern AGs liegen, weil je Dorf nur
-  // ein einzelnes auf ein Ziel darf. Mehrere Aufteilungen rechnen, es gilt die mit der höchsten Summe aus verplanten AGs und AGs in
-  // vollen nahen Trains; ein AG im Dorf kostet drei Punkte, jede Ausnahme (Train über der Grenze, 2er-Train) vier,
-  // bei Gleichstand mehr Trains. ab: ein Dorf muss so viele AGs haben, damit seine
+  // ein einzelnes auf ein Ziel darf. Mehrere Aufteilungen rechnen, es gilt die mit dem kleinsten Nachteil (nachteil, ein AG im
+  // Dorf zählt 3), bei Gleichstand mehr Trains. ab: ein Dorf muss so viele AGs haben, damit seine
   // Trains vorab vergeben werden; danach können sie immer noch gewählt werden.
   let best = null;
   for (const [hang, ab] of n ? [[0, 0], [5, 0], [12, 0]] : [[0, 0], [5, 0], [12, 0], [0, 5], [12, 5], [0, Infinity], [5, Infinity], [12, Infinity]]) {
     const v = zuteilen(hang, ab);
     v.trains = [...v.zuteilung].reduce((s, [z, l]) => s + l.reduce((t, [d, m]) => { const x = art[d.spieler]; return t + (x.nah > x.fern && m === x.nah && laufMs(d, z.t) <= x.grenze ? m : 0); }, 0), 0);
     v.ausnahmen = [...v.zuteilung].reduce((s, [z, l]) => s + l.filter(x => istAusnahme(z, x)).length, 0);
-    v.wert = v.trains - 3 * v.frei - 4 * v.ausnahmen;
+    v.wert = -3 * v.frei - [...v.zuteilung].reduce((s, [z, l]) => s + nachteil(z, l), 0);
     if (!best || v.wert > best.wert || (v.wert === best.wert && v.trains > best.trains)) best = v;
     if ((!best.frei && !best.ausnahmen) || (v === best && ab === 0 && v.frei < c.agsJeZiel && !v.ausnahmen) || !offen.some(z => !best.zuteilung.has(z))) break;
   }
@@ -741,7 +815,7 @@ function planen(eingabe) {
     doerfer.filter(d => d.uebrig > 0).forEach(d => ziele.forEach(z => {
       if (z.gesperrt || z.ags + z.laufend < c.agsJeZiel || (z.spieler != null && z.spieler !== d.spieler) || (z.nurSpieler && !z.nurSpieler.has(d.spieler))) return;
       const a = stufen[st][d.spieler], g = laufMs(d, z.t) <= a.weit ? a.nah : a.fern, platz = Math.min(d.uebrig, c.spamMax - z.laufend - z.ags);
-      const m = st === 2 ? a.zweier && platz > 1 ? 2 : 0 : ganz(platz >= g || a.nah === a.fern ? Math.min(g, platz) : Math.min(a.fern, platz));          // „nach Laufzeit“: voller Train oder Größe fern, zuletzt 2er
+      const m = st === 2 ? a.zweier && platz > 1 && laufMs(d, z.t) <= a.zweierMax ? 2 : 0 : ganz(platz >= g || a.nah === a.fern ? Math.min(g, platz) : Math.min(a.fern, platz));          // „nach Laufzeit“: voller Train oder Größe fern, zuletzt 2er
       if (m < 1 || z.zuege.some(zg => zg[0].von.x === d.x && zg[0].von.y === d.y)) return;
       if (!erreichbar(d, z)) return;
       const los = z.ankunft - laufMs(d, z.t);

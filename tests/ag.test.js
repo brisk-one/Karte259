@@ -231,8 +231,8 @@ test("Vorrang: kurze Laufzeit wählt das nahe Ziel, Obergrenze der Laufzeit, Ver
   assert.deepEqual(p.ziele.map(x => p.spieler[x.spieler].name), ["Er", "Ich"]);
 });
 test("Versandart: je Spieler und nach Laufzeit, nahe Dörfer als Train, ferne einzeln", () => {
-  assert.deepEqual(A.versand({modus: "laufzeit", nah: "zug2", grenzeH: "1,5"}, A.einstellungen({})), {nah: 2, fern: 1, grenze: 5400000, weit: 7200000, zweier: true});
-  assert.deepEqual(A.versand({modus: ""}, A.einstellungen({modus: "zug4"})), {nah: 4, fern: 4, grenze: Infinity, weit: Infinity, zweier: false});
+  assert.deepEqual(A.versand({modus: "laufzeit", nah: "zug2", grenzeH: "1,5"}, A.einstellungen({})), {nah: 2, fern: 1, grenze: 5400000, weit: 7200000, zweier: true, zweierMax: 7200000});
+  assert.deepEqual(A.versand({modus: ""}, A.einstellungen({modus: "zug4"})), {nah: 4, fern: 4, grenze: Infinity, weit: Infinity, zweier: false, zweierMax: 0});
   const zeig = p => p.ziele.map(z => z.zuege.map(g => g[0].von.name + g.length).sort().join(" "));
   const c = {modus: "laufzeit", grenzeH: 2}, fern = [0, 1, 2, 3].map(i => ({name: "F" + i, x: 520, y: 500 + i, eigene: OFF(2)}));
   // Ziel 1 hat ein nahes Dorf mit 4 AGs (3 Felder, 1:45 h), Ziel 2 nur ferne: vier Dörfer mit je einem AG
@@ -311,7 +311,7 @@ test("Export: ein Train ist ein Befehl mit allen AGs und dem gesamten Begleitsch
   assert.equal(A.exportWB(p.befehle, id).n, 4); assert.equal(p.befehle[0].units.snob, 1, "der Plan selbst bleibt unverändert");
 });
 test("Volle Trains bis 30 min über der Grenze, 2er nur als Ausnahme, 3er nie (Dennis 30.12.2026 16:51)", () => {
-  const zeig = p => p.ziele.map(z => z.zuege.map(g => g[0].von.name + g.length).sort().join(" ")), c = {modus: "laufzeit", grenzeH: 2}, z = x => [{t: {x, y: 500}, ankunft: T0, ausOffs: 1}];
+  const zeig = p => p.ziele.map(z => z.zuege.map(g => g[0].von.name + g.length).sort().join(" ")), c = {modus: "laufzeit", grenzeH: 2, zweierH: 48}, z = x => [{t: {x, y: 500}, ankunft: T0, ausOffs: 1}];
   const plan = (ziele, l, cfg) => A.planen({ziele, villages: lage(l.map(([n, x, y, k]) => ({name: n, x, y, eigene: OFF(k)}))), world: W, now: NOW, cfg: Object.assign({}, c, cfg)});
   const lauf = f => Math.round(K.travelS(W, "snob", f) / 60);
   // 4 Felder liegen je nach Weltwerten zwischen 2:00 und 2:30 h, 5 darüber
@@ -337,6 +337,21 @@ test("Ausnahmen sind selten: erst volle Trains bis zur Grenze und einzelne AGs, 
   assert.deepEqual(zeig(vier), Array(4).fill("A1 B1 C1 D1"));
   // zwei Dörfer reichen einzeln nicht: je ein Train mit Zuschlag statt 2er-Trains
   assert.deepEqual(zeig(plan([[504, 500], [504, 501]], [["A", 500, 500, 4], ["B", 500, 501, 4]])).sort(), ["A4", "B4"]);
+});
+test("2er-Trains nur auf kurzen Wegen, lange Wege einzeln (Dennis 30.12.2026 17:30 und 17:31)", () => {
+  const std = Math.round(K.travelS(W, "snob", 1)) / 3600, OFFS = (n, x, y, k) => ({name: n, x, y, eigene: OFF(k)});
+  const plan = (xs, l, cfg) => A.planen({ziele: xs.map(([x, y]) => ({t: {x, y}, ankunft: T0, ausOffs: 1})), villages: lage(l), world: W, now: NOW, cfg: Object.assign({modus: "laufzeit", grenzeH: 1.5 * std, toleranzMin: 0, zweierH: 3 * std}, cfg)});
+  const zeig = p => p.ziele.map(z => z.zuege.map(g => g[0].von.name + g.length).sort().join(" "));
+  // zwei Dörfer, 10 Felder entfernt: bleibt im Dorf statt 2 + 2; bei 2,x Feldern erlaubt
+  const zwei = [OFFS("A", 500, 500, 2), OFFS("B", 500, 501, 2)];
+  assert.deepEqual(zeig(plan([[510, 500]], zwei)), [""]); assert.deepEqual(zeig(plan([[502, 500]], zwei)), ["A2 B2"]);
+  assert.deepEqual(zeig(plan([[510, 500]], zwei, {zweierH: 48})), ["A2 B2"], "Grenze einstellbar");
+  // Tausch: ein nahes Ziel übernimmt den 2er, das ferne bekommt vier einzelne AGs
+  const p = plan([[502, 500], [510, 500]], [OFFS("A", 500, 500, 3), OFFS("B", 500, 501, 2), OFFS("C", 500, 502, 2), OFFS("D", 500, 503, 1)], {zweierH: 48});
+  assert.equal(p.befehle.length, 8); assert.equal(zeig(p)[1], "A1 B1 C1 D1"); assert.ok(p.ziele[0].zuege.some(g => g.length === 2));
+  // AG-Spam schickt übrige AGs auf langen Wegen nur einzeln
+  const s = plan([[510, 500]], [OFFS("A", 500, 500, 4), OFFS("B", 500, 501, 1), OFFS("C", 500, 502, 1), OFFS("D", 500, 503, 1), OFFS("E", 500, 504, 3)], {spam: true, spamMax: 10});
+  assert.ok(s.befehle.length >= 5 && s.ziele[0].zuege.every(g => g.length === 1));
 });
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);
