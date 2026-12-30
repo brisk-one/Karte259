@@ -202,6 +202,10 @@ test("Alle AGs verplanen: übrige AGs aus mehreren Dörfern eines Spielers auf Z
   // laufen schon 2 AGs, gehen nur 2 des Trains dorthin, die anderen 2 mit E2 auf das nächste Ziel
   const l = A.planen({ziele: [Object.assign({laufendeAGs: 2}, z[0]), z[1]], villages: lage([{name: "V", x: 500, y: 500, eigene: OFF(4)}, {name: "E2", x: 502, y: 500, eigene: OFF(2)}]), world: W, now: NOW, cfg: {modus: "zug4"}});
   assert.deepEqual(l.ziele.map(x => x.ags), [2, 4]); assert.equal(l.doerfer.reduce((n, d) => n + d.uebrig, 0), 0);
+  // L und R erreichen zusammen nur das erste Ziel, das M schon hat: sie übernehmen es, M geht auf das zweite
+  const w = A.planen({ziele: [{t: {x: 530, y: 505}, ankunft: T0, ausOffs: 3}, {t: {x: 530, y: 530}, ankunft: T0, ausOffs: 1}], world: W, now: NOW, cfg: {modus: "zug4"},
+    villages: lage([{name: "M", x: 530, y: 500, eigene: OFF(4)}, {name: "L", x: 500, y: 500, eigene: OFF(2)}, {name: "R", x: 560, y: 500, eigene: OFF(2)}])});
+  assert.deepEqual(w.ziele.map(x => x.zuege.map(g => g[0].von.name + g.length).sort().join(" ")), ["L2 R2", "M4"]);
   // nie aus zwei Spielern gemischt
   const q = A.planen({ziele: [z[0]], spieler: [{name: "Ich", villages: lage([{name: "I", x: 500, y: 500, eigene: OFF(2)}])}, {name: "Er", villages: lage([{name: "E", x: 505, y: 500, eigene: OFF(2)}])}], world: W, now: NOW, cfg: {modus: "zug4"}});
   assert.equal(q.befehle.length, 0);
@@ -220,6 +224,22 @@ test("Vorrang: kurze Laufzeit wählt das nahe Ziel, Obergrenze der Laufzeit, Ver
   const zz = [505, 515].map(x => ({t: {x, y: 500}, ankunft: T0, ausOffs: 1}));
   const p = A.planen({ziele: zz, spieler: [{name: "Ich", villages: lage([{name: "I", x: 508, y: 500, eigene: OFF(4)}])}, {name: "Er", villages: lage([{name: "E", x: 500, y: 500, eigene: OFF(4)}])}], world: W, now: NOW, cfg: {modus: "zug4", vorrang: "kurz"}});
   assert.deepEqual(p.ziele.map(x => p.spieler[x.spieler].name), ["Er", "Ich"]);
+});
+test("Versandart: je Spieler und nach Laufzeit, nahe Dörfer als Train, ferne einzeln", () => {
+  assert.deepEqual(A.versand({modus: "laufzeit", nah: "zug2", grenzeH: "1,5"}, A.einstellungen({})), {nah: 2, fern: 1, grenze: 5400000});
+  assert.deepEqual(A.versand({modus: ""}, A.einstellungen({modus: "zug4"})), {nah: 4, fern: 4, grenze: Infinity});
+  const zeig = p => p.ziele.map(z => z.zuege.map(g => g[0].von.name + g.length).sort().join(" "));
+  const c = {modus: "laufzeit", grenzeH: 2}, fern = [0, 1, 2, 3].map(i => ({name: "F" + i, x: 520, y: 500 + i, eigene: OFF(2)}));
+  // Ziel 1 hat ein nahes Dorf mit 4 AGs (3 Felder, 1:45 h), Ziel 2 nur ferne: vier Dörfer mit je einem AG
+  const z = [{t: {x: 503, y: 500}, ankunft: T0, ausOffs: 2}, {t: {x: 503, y: 520}, ankunft: T0, ausOffs: 1}];
+  assert.deepEqual(zeig(A.planen({ziele: z, villages: lage([{name: "N", x: 500, y: 500, eigene: OFF(4)}, ...fern]), world: W, now: NOW, cfg: c})), ["N4", "F01 F11 F21 F31"]);
+  // nahes Dorf mit 3 AGs: zusammen los, eins kommt einzeln dazu
+  assert.deepEqual(zeig(A.planen({ziele: [z[0]], villages: lage([{name: "N", x: 500, y: 500, eigene: OFF(3)}, ...fern]), world: W, now: NOW, cfg: c})), ["F01 N3"]);
+  // je Spieler: „Ich“ schickt Trains, „Er“ einzeln, obwohl allgemein 2er gelten
+  const vier = (x, y, k) => lage([0, 1, 2, 3].map(i => ({name: k + i, x, y: y + i, eigene: OFF(4)})));
+  const p = A.planen({ziele: [{t: {x: 503, y: 500}, ankunft: T0, ausOffs: 1}, {t: {x: 553, y: 500}, ankunft: T0, ausOffs: 1}], world: W, now: NOW, cfg: {modus: "zug2"},
+    spieler: [{name: "Ich", villages: vier(500, 500, "I"), versand: {modus: "zug4"}}, {name: "Er", villages: vier(550, 500, "E"), versand: {modus: "einzeln"}}]});
+  assert.deepEqual(zeig(p), ["I04", "E01 E11 E21 E31"]);
 });
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);

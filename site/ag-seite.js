@@ -6,8 +6,10 @@ const SPEICHER = "k259-ag";
 const EINHEIT = {spear: "Speer", sword: "Schwert", axe: "Axt", archer: "Bogen", spy: "Späher", light: "LKav", marcher: "BBogen",
                  heavy: "SKav", ram: "Ramme", catapult: "Katapult", knight: "Paladin", snob: "AG"};
 const MODI = [["einzeln", "Einzeln", "jedes AG eines Dorfs auf ein anderes Ziel"], ["zug2", "2er-Train", "je 2 AGs eines Dorfs zusammen"],
-              ["zug4", "4er-Train", "je 4 AGs eines Dorfs zusammen"]];
-const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitAxt", "Begleitschutz je AG (Äxte, ersatzweise halb so viele LKav oder SKav)"], ["abstandMs", "Abstand der AGs (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Vorlauf (Minuten)"],
+              ["zug4", "4er-Train", "je 4 AGs eines Dorfs zusammen"], ["laufzeit", "Nach Laufzeit", "bei kurzer Laufzeit als Train, darüber einzeln"]];
+/* Versandart je Spieler (Dennis 30.12.2026 15:09), leer: wie in Abschnitt 1 */
+const VERSAND = [["", "wie in Abschnitt 1"], ["einzeln", "einzeln"], ["zug2", "als 2er-Trains"], ["zug4", "als 4er-Trains"], ["laufzeit", "nach Laufzeit"]];
+const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitAxt", "Begleitschutz je AG (Äxte, ersatzweise halb so viele LKav oder SKav)"], ["abstandMs", "Abstand der AGs (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Abschick frühestens in (Minuten)"],
              ["versatzS", "Versatz zwischen zwei Trains beim Abschicken (Sekunden)"]];
 const CFG_CLEAN = [["wall", "Wall"], ["deffSpeer", "Volle Deff: Speerträger"], ["deffSchwert", "Schwertkämpfer"], ["offAb", "Angriff gilt als Off ab (BH Off-Truppen)"]];
 const NUR = [["alle", "alle Ziele, nach Rang"], ["off", "nur Ziele, die mindestens gegen eine Off im Dorf clean sind"], ["deff", "nur Ziele, die auch gegen eine volle Deff clean sind"]];
@@ -35,9 +37,10 @@ function laden() {
   if (!Array.isArray(S.keinOff)) S.keinOff = [];
   if (!Array.isArray(S.dochOff)) S.dochOff = [];
   if (!Array.isArray(S.tr)) S.tr = [];
-  S.tr = S.tr.filter(t => t && typeof t.text === "string").map(t => ({name: String(t.name || ""), text: t.text, ags: t.ags && typeof t.ags === "object" ? t.ags : {}}));
+  S.tr = S.tr.filter(t => t && typeof t.text === "string").map(t => ({name: String(t.name || ""), text: t.text, ags: t.ags && typeof t.ags === "object" ? t.ags : {},
+    versand: t.versand && typeof t.versand === "object" ? t.versand : {}}));
   // bis 30.12.2026 gab es nur eine Truppenübersicht; der Name kommt mit den Weltdaten dazu (namenErgaenzen)
-  if (typeof S.truppen === "string" && S.truppen.trim() && !S.tr.length) S.tr = [{name: "", text: S.truppen, ags: {}}];
+  if (typeof S.truppen === "string" && S.truppen.trim() && !S.tr.length) S.tr = [{name: "", text: S.truppen, ags: {}, versand: {}}];
   delete S.truppen;
 }
 /** Gelesene Dorfseiten übernehmen; eine neue Seite zum selben Ziel ersetzt die alte. */
@@ -145,7 +148,7 @@ function rechnen() {
   const seiten = alle.filter(imBereich).sort(SORT[S.sortierung] || SORT.x);
   z.ziele = A.zieleMitOffs(z.ziele, seiten, S.keinOff, S.cfg, S.dochOff);
   // Clean-Prognose je Ziel mit laufenden Angriffen; auf Dorfseiten fehlt die Herkunft, dort gilt der eigene Spieler als Angreifer
-  const spieler = S.tr.map(t => Object.assign({name: t.name, ags: t.ags}, lies(t.text)));
+  const spieler = S.tr.map(t => Object.assign({name: t.name, ags: t.ags, versand: t.versand}, lies(t.text)));
   const ich = besitzer(bef.befehle.map(b => b.von)) || (spieler.length ? besitzer(spieler[0].villages) : null);
   const je = new Map(seiten.map(x => [koord(x.t), x])), w = wahl();
   z.ziele.forEach(x => { const st = je.get(koord(x.t)); if (st && st.befehle.length) x.prognose = A.prognose(x.t, st.befehle, S.cfg, {wer, ich, wahl: w, world: W}); });
@@ -168,14 +171,40 @@ function truppenDazu(text) {
   }
   let name = w ? w.name : "";
   for (let i = S.tr.length + 1; P && !name; i++) if (!S.tr.some(t => t.name === "Spieler " + i)) name = "Spieler " + i;
-  S.tr.push({name, text, ags: {}});
+  S.tr.push({name, text, ags: {}, versand: {}});
   return {name, neu: true, villages: g.villages};
 }
 /** Übersicht aus der alten Fassung ohne Namen: Spieler nachtragen, sobald die Weltdaten da sind. */
 function namenErgaenzen() {
   S.tr.forEach((t, i) => { if (!t.name) { const w = besitzer(lies(t.text).villages); t.name = w ? w.name : "Spieler " + (i + 1); } });
 }
-/** Karten je Spieler: Kopfzeile, Tabelle mit der AG-Zahl je Dorf. */
+/** Felder zu „nach Laufzeit“ für o (S.cfg oder die Versandart eines Spielers): Traingröße, Grenze, darüber. */
+function laufzeitFelder(o, neu) {
+  const c = A.einstellungen(S.cfg), z = el("span", "ag-lz");
+  const wahl = (k, liste, wert) => {
+    const s = el("select"); liste.forEach(([v, t]) => s.append(new Option(t, v)));
+    s.value = o[k] || wert; s.addEventListener("change", () => { o[k] = s.value; neu(); }); return s;
+  };
+  const i = el("input", "df-in"); i.type = "number"; i.min = 0; i.max = A.GRENZEN.grenzeH[1]; i.step = 0.5; i.value = o.grenzeH != null && o.grenzeH !== "" ? o.grenzeH : c.grenzeH;
+  i.setAttribute("aria-label", "Grenze der Laufzeit in Stunden");
+  i.addEventListener("change", () => { o.grenzeH = i.value; neu(); });
+  z.append(wahl("nah", [["zug4", "4er-Trains"], ["zug2", "2er-Trains"]], c.nah), " bis ", i, " Stunden Laufzeit, darüber ", wahl("fern", [["einzeln", "einzeln"], ["zug2", "2er-Trains"]], c.fern));
+  return z;
+}
+const TRAIN = {1: "einzeln", 2: "2er-Trains", 4: "4er-Trains"};
+const versandText = v => v.grenze === Infinity ? TRAIN[v.nah] : TRAIN[v.nah] + " bis " + nf1.format(v.grenze / 3600000) + " h Laufzeit, darüber " + TRAIN[v.fern];
+/** Zeile „AGs schicken“ in der Karte eines Spielers. */
+function versandZeile(t) {
+  const row = el("div", "ap-row"), l = el("label", null, "AGs schicken "), s = el("select"), extra = el("span");
+  const neu = () => { speichern(); rechnen(); zeigen(); };
+  VERSAND.forEach(([v, x]) => s.append(new Option(x, v)));
+  s.value = t.versand.modus || "";
+  const zeig = () => extra.replaceChildren(...(s.value === "laufzeit" ? [laufzeitFelder(t.versand, neu)] : []));
+  s.addEventListener("change", () => { t.versand.modus = s.value; zeig(); neu(); });
+  zeig(); l.append(s); row.append(l, extra);
+  return row;
+}
+/** Karten je Spieler: Kopfzeile, Versandart, Tabelle mit der AG-Zahl je Dorf. */
 const TR_OFFEN = new Map();
 function truppenListe() {
   $("tr-liste").replaceChildren(...S.tr.map(t => {
@@ -217,7 +246,7 @@ function truppenListe() {
     det.open = TR_OFFEN.has(t.name) ? TR_OFFEN.get(t.name) : true;
     det.addEventListener("toggle", () => TR_OFFEN.set(t.name, det.open));
     kopfText();
-    box.append(kopf, det);
+    box.append(kopf, versandZeile(t), det);
     return box;
   }));
 }
@@ -226,6 +255,10 @@ function truppenListe() {
 function zeigen() {
   const e = ERG, c = A.einstellungen(S.cfg);
   $("modi").querySelectorAll(".ag-modus").forEach(b => b.classList.toggle("an", b.dataset.m === c.modus));
+  if ($("modi-lz").hidden !== (c.modus !== "laufzeit") || (c.modus === "laufzeit" && !$("modi-lz").childNodes.length)) {
+    $("modi-lz").hidden = c.modus !== "laufzeit";
+    $("modi-lz").replaceChildren(...(c.modus === "laufzeit" ? [laufzeitFelder(S.cfg, () => { speichern(); rechnen(); zeigen(); })] : []));
+  }
   const zn = $("ziele-note"), ohne = e.z.ziele.filter(x => x.ankunft == null).length;
   zn.className = e.z.fehler.length || ohne || (S.ankunft.trim() && e.ank == null) ? "ap-warn" : "ap-note";
   zn.textContent = (S.ankunft.trim() && e.ank == null ? "Ankunft nicht erkannt (Format 20.12.2026 20:00:00:000). " : "") +
@@ -248,9 +281,7 @@ function zeigen() {
     return c;
   }));
   zeigenSeiten();
-  const n = A.MODI[c.modus];
-  $("cfg-note").textContent = "Je Ziel " + plural(c.agsJeZiel, "AG", "AGs") + (n > 1 && c.agsJeZiel <= n ? " als " + n + "er-Train aus einem Dorf" :  n > 1 ? " als " + n + "er-Trains aus verschiedenen Dörfern" : " aus verschiedenen Dörfern") +
-    ", immer vom selben Spieler. Welche Ziele AGs bekommen, bestimmen Rang und Vorrang in Abschnitt 6; die Dörfer sind so verteilt, dass die Laufzeiten zusammen möglichst kurz sind. Übrige AGs gehen aus mehreren Dörfern zusammen auf Ziele, die sonst leer ausgingen. Die AGs eines Trains kommen nacheinander im Abstand von " + c.abstandMs + " ms an, jedes mit " + nf.format(c.begleitAxt) + " Äxten Begleitschutz, ersatzweise " + nf.format(Math.ceil(c.begleitAxt / 2)) + " LKav oder SKav, nie Speer oder Schwert. Abschick frühestens jetzt plus Vorlauf" +
+  $("cfg-note").textContent = "Je Ziel " + plural(c.agsJeZiel, "AG", "AGs") + ", immer vom selben Spieler. Wie sie losgehen, steht in Abschnitt 1 und je Spieler abweichend in Abschnitt 4. Welche Ziele AGs bekommen, bestimmen Rang und Vorrang in Abschnitt 6; die Dörfer sind so verteilt, dass die Laufzeiten zusammen möglichst kurz sind. Übrige AGs gehen aus mehreren Dörfern zusammen auf Ziele, die sonst leer ausgingen. Die AGs eines Trains kommen nacheinander im Abstand von " + c.abstandMs + " ms an, jedes mit " + nf.format(c.begleitAxt) + " Äxten Begleitschutz, ersatzweise " + nf.format(Math.ceil(c.begleitAxt / 2)) + " LKav oder SKav, nie Speer oder Schwert. Verplant werden nur AGs, die frühestens " + plural(c.vorlaufMin, "Minute", "Minuten") + " nach dem Rechnen losmüssen, so bleibt Zeit zum Exportieren" +
     (c.versatzS ? ", zwischen zwei Trains eines Spielers mindestens " + plural(c.versatzS, "Sekunde", "Sekunden") : "") + ".";
   zeigenClean();
   zeigenPlan();
@@ -448,7 +479,7 @@ function zeigenPlan() {
     $("plan-hint").textContent = "";
     return;
   }
-  $("plan-hint").textContent = "gerechnet " + hmf.format(new Date(e.now)) + " Uhr, " + MODI.find(m => m[0] === p.c.modus)[1];
+  $("plan-hint").textContent = "gerechnet " + hmf.format(new Date(e.now)) + " Uhr";
   const teile = [], sum = el("div", "df-sum"), knapp = p.ziele.filter(z => !z.erreicht).length, nacht = p.befehle.filter(b => b.nacht).length;
   [[p.ziele.length, "Ziele"], [p.befehle.length, "AG-Befehle"], [p.ziele.filter(z => z.erreicht).length + " von " + p.ziele.length, "voll belegt"]]
     .forEach(([n, t]) => { const d = el("div"); d.append(el("b", null, String(n)), " " + t); sum.append(d); });
@@ -458,7 +489,7 @@ function zeigenPlan() {
   teile.push(el("p", "ap-note", "In DS-Ultimate einen Angriffsplan für Welt 259 öffnen, „Import DS-Ultimate“ (JSON) oder „Import Workbench“ (Zeilen) wählen, einfügen. Symbol: AG. Abschickzeiten, die schon vorbei sind (durchgestrichen), kommen nicht mit."));
   p.spieler.forEach((sp, i) => {
     const b0 = sp.befehle, t = el("div", "ag-plan-sp"), trains = b0.filter(b => b.nr === 1).length, bauen = b0.filter(b => b.bauen).length;
-    t.append(el("h3", null, sp.name + ": " + plural(b0.length, "AG", "AGs") + (trains < b0.length ? " in " + plural(trains, "Abschickvorgang", "Abschickvorgängen") : "")));
+    t.append(el("h3", null, sp.name + ": " + plural(b0.length, "AG", "AGs") + (trains < b0.length ? " in " + plural(trains, "Abschickvorgang", "Abschickvorgängen") : ""))); t.append(el("p", "ap-note", "Versandart: " + versandText(sp.versand) + (p.ziele.some(z => z.gemischt && z.spieler === i) ? "; übrige AGs auch anders" : "") + "."));
     if (!b0.length) { t.append(el("p", "ap-note", "Keine AGs verplant. " + (p.doerfer.some(d => d.spieler === i) ? "Kein Ziel ist rechtzeitig erreichbar oder alle sind schon belegt." : "In dieser Übersicht steht kein Dorf mit AGs, die Zahl lässt sich in Abschnitt 4 anpassen."))); teile.push(t); return; }
     if (bauen) t.append(el("p", "ap-warn", plural(bauen, "AG ist", "AGs sind") + " bis zum Abschicken noch zu bauen, unten markiert."));
     t.append(exportZeile(sp));
@@ -495,6 +526,7 @@ function felder() {
   bereichFelder(); $("ziele").value = S.ziele; $("ankunft").value = S.ankunft;
   // Felder, deren Inhalt schon übernommen ist: leer, auch wenn der Browser beim Neuladen alten Text wiederherstellt
   ["tr", "upd-bef", "upd-tr", "upd-name", "fremd", "fremd-name", "dorf"].forEach(id => { $(id).value = ""; });
+  $("modi-lz").replaceChildren(); $("modi-lz").hidden = true;          // baut zeigen() neu auf
   $("modi").replaceChildren(...MODI.map(([m, t, s]) => {
     const b = el("button", "ag-modus"); b.type = "button"; b.dataset.m = m;
     b.append(el("b", null, t), el("small", null, s));
