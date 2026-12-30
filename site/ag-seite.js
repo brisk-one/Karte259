@@ -204,11 +204,17 @@ function laufzeitFelder(o, neu) {
   const i = el("input", "df-in"); i.type = "number"; i.min = 0; i.max = A.GRENZEN.grenzeH[1]; i.step = 0.5; i.value = o.grenzeH != null && o.grenzeH !== "" ? o.grenzeH : c.grenzeH;
   i.setAttribute("aria-label", "Grenze der Laufzeit in Stunden");
   i.addEventListener("change", () => { o.grenzeH = i.value; neu(); });
-  z.append(wahl("nah", [["zug4", "4er-Trains"], ["zug2", "2er-Trains"]], c.nah), " bis ", i, " Stunden Laufzeit, darüber ", wahl("fern", [["einzeln", "einzeln"], ["zug2", "2er-Trains"]], c.fern));
+  const t = el("input", "df-in"); t.type = "number"; t.min = 0; t.max = A.GRENZEN.toleranzMin[1]; t.step = 5; t.value = o.toleranzMin != null && o.toleranzMin !== "" ? o.toleranzMin : c.toleranzMin;
+  t.setAttribute("aria-label", "Minuten, die ein voller Train länger laufen darf");
+  t.addEventListener("change", () => { o.toleranzMin = t.value; neu(); });
+  const zl = el("label"), zi = el("input"); zi.type = "checkbox"; zi.checked = o.zweier != null ? !!o.zweier : c.zweier;
+  zi.addEventListener("change", () => { o.zweier = zi.checked; neu(); });
+  zl.append(zi, " 2er-Trains als Ausnahme, wenn sonst AGs im Dorf bleiben");
+  z.append(wahl("nah", [["zug4", "4er-Trains"], ["zug2", "2er-Trains"]], c.nah), " bis ", i, " Stunden Laufzeit, volle Trains notfalls bis ", t, " Minuten länger, darüber ", wahl("fern", [["einzeln", "einzeln"], ["zug2", "2er-Trains"]], c.fern), zl);
   return z;
 }
 const TRAIN = {1: "einzeln", 2: "2er-Trains", 4: "4er-Trains"};
-const versandText = v => v.grenze === Infinity ? TRAIN[v.nah] : TRAIN[v.nah] + " bis " + nf1.format(v.grenze / 3600000) + " h Laufzeit, darüber " + TRAIN[v.fern];
+const versandText = v => v.grenze === Infinity ? TRAIN[v.nah] : TRAIN[v.nah] + " bis " + nf1.format(v.grenze / 3600000) + " h Laufzeit" + (v.weit > v.grenze ? " (volle notfalls " + Math.round((v.weit - v.grenze) / 60000) + " min länger)" : "") + ", darüber " + TRAIN[v.fern];
 /** Zeile „AGs schicken“ in der Karte eines Spielers. */
 function versandZeile(t) {
   const row = el("div", "ap-row"), l = el("label", null, "AGs schicken "), s = el("select"), extra = el("span");
@@ -470,6 +476,12 @@ function ohneAG(z, c) {
   if (!z.kandidaten.length) return ["nicht erreichbar", "Kein Dorf mit AGs erreicht es rechtzeitig" + (c.maxLaufH ? " oder innerhalb von " + nf1.format(c.maxLaufH) + " Stunden Laufzeit" : "") + (W && W.snob_max_dist ? " (Reichweite " + W.snob_max_dist + " Felder)" : "")];
   return ["keine AGs frei", "Kein Spieler hat hier noch genug freie AGs in Reichweite, " + (c.vorrang === "rang" ? "Ziele mit höherem Rang gehen vor" : "andere Ziele gehen nach dem gewählten Vorrang vor")];
 }
+/** Laufzeit in der Übersicht, farbig bei einem vollen Train über der Grenze. */
+function laufZelle(z, lang, p) {
+  const plus = Math.max(0, ...z.zuege.map(zg => ueberGrenze(zg[0], p.spieler[z.spieler])));
+  if (!plus) return dauer(lang);
+  const x = el("b", "cp-knapp", dauer(lang)); x.title = "Voller Train, " + plus + " min über der Grenze"; return x;
+}
 function zeigenClean() {
   const box = $("clean"), p = ERG.plan;
   if (!p || !p.rang.length) { box.replaceChildren(el("p", "empty", "Erst laufende Befehle einfügen (Abschnitt 2).")); return; }
@@ -506,7 +518,7 @@ function zeigenClean() {
     const quellen = z.zuege.map(zg => koord(zg[0].von) + " " + (zg[0].von.name || "") + (zg.length > 1 || z.zuege.length > 1 ? " (" + plural(zg.length, "AG", "AGs") + ")" : "") + ", Laufzeit " + dauer(zg[0].laufMs)).join("\n");
     const erster = Math.min(...z.zuege.map(zg => zg[0].sendMs)), lang = Math.max(...z.zuege.map(zg => zg[0].laufMs)), aus = z.zuege.length === 1 ? koord(z.zuege[0][0].von) + " " + (z.zuege[0][0].von.name || "") : z.zuege.map(zg => koord(zg[0].von)).join(", ");
     return r.concat([[z.ags + (z.laufend ? " + " + z.laufend : ""), "num", z.ags, z.laufend ? z.ags + " neu, " + z.laufend + " laufend" : null]], mehrere ? [[kurz(p.spieler[z.spieler].name, 11), "l", null, p.spieler[z.spieler].name]] : [],
-      [[kurz(aus, 21), "l", null, quellen], [dauer(lang), "num", Math.round(lang / 1000)], [zeit(erster).slice(0, -4), "num", Math.round(erster / 1000)]]);
+      [[kurz(aus, 21), "l", null, quellen], [laufZelle(z, lang, p), "num", Math.round(lang / 1000)], [zeit(erster).slice(0, -4), "num", Math.round(erster / 1000)]]);
   };
   const spalten = [["#", "rank", true], ["Ziel", "num", true], ["Spieler", "l", "text"], ["Punkte", "num", true], ["Offs", "num", true], ["Volle Offs", "num", true], ["Moral", "num", true], ["Volle Deff im Dorf", "l", true], ["Off im Dorf", "l", true]]
     .concat(mitTr ? [["AGs", "num", true]].concat(mehrere ? [["Von", "l", "text"]] : [], [["Aus", "l", "text"], ["Laufzeit", "num", true], ["Abschick", "num", true]]) : []);
@@ -535,8 +547,23 @@ function zeigenClean() {
   platz.scrollTop = scroll[0]; platz.scrollLeft = scroll[1];
 }
 const spielerZuZiel = t => { const w = wer(t.x, t.y); return w ? w.name : w === null ? "Barbaren" : ""; };
+/** Voller Train, der länger läuft als die Grenze der Versandart: Minuten darüber, sonst 0. */
+const ueberGrenze = (b, sp) => sp.versand.grenze < Infinity && sp.versand.nah > sp.versand.fern && b.zugN === sp.versand.nah && b.laufMs > sp.versand.grenze ? Math.max(1, Math.round((b.laufMs - sp.versand.grenze) / 60000)) : 0;
+/** 2er-Train als Ausnahme (sonst einzeln oder 4er)? */
+const ausnahme = (b, sp) => b.zugN === 2 && sp.versand.nah === 4 && !b.fehlten;
 /** Kleiner als der volle Train, den die Versandart bei dieser Laufzeit vorsieht? */
 const klein = (b, sp) => !b.spam && b.zugN < (b.laufMs <= sp.versand.grenze ? sp.versand.nah : sp.versand.fern);
+/** Spalte „Versand“: Art des Trains, Abweichungen von der Versandart farbig (Dennis 30.12.2026 16:51: gut sichtbar). */
+function versandZelle(zg, sp, bau) {
+  const b = zg[0], z = el("span"), plus = ueberGrenze(b, sp), warn = (t, tip) => { const x = el("b", "cp-knapp", " " + t); x.title = tip; z.append(x); };
+  z.append(zg.length > 1 ? zg.length + "er-Train" : "einzeln");
+  if (b.spam) z.append(" (zusätzlich)"); else if (b.fehlten && zg.length < sp.versand.nah) z.append(" (" + b.fehlten + ")");
+  if (plus) warn("+" + plus + " min über der Grenze", "Voller Train mit längerer Laufzeit als eingestellt");
+  if (ausnahme(b, sp)) warn("Ausnahme", "Ohne diesen 2er-Train blieben AGs im Dorf");
+  if (zg.length === 1 && !b.spam && !b.fehlten && klein(b, sp)) z.append(" (Rest im Dorf)");
+  if (bau) z.append(zg.length > 1 ? " (" + bau + " AG" + (bau > 1 ? "s" : "") + " noch bauen)" : " (noch bauen)");
+  return z;
+}
 function zeigenPlan() {
   const box = $("plan"), e = ERG, p = e.plan;
   if (!p || !S.tr.length) {
@@ -552,7 +579,7 @@ function zeigenPlan() {
   teile.push(el("p", "ap-note", "In DS-Ultimate einen Angriffsplan für Welt 259 öffnen, „Import DS-Ultimate“ (JSON) oder „Import Workbench“ (Zeilen) wählen, einfügen. Ein Train ist dort ein einziger Befehl mit allen AGs und dem gesamten Begleitschutz, etwa 200 Axt und 4 AGs. Symbol: AG. Abschickzeiten, die schon vorbei sind (durchgestrichen), kommen nicht mit."));
   p.spieler.forEach((sp, i) => {
     const b0 = sp.befehle, t = el("div", "ag-plan-sp"), trains = b0.filter(b => b.nr === 1).length, bauen = b0.filter(b => b.bauen).length;
-    t.append(el("h3", null, sp.name + ": " + plural(b0.length, "AG", "AGs") + (trains < b0.length ? " in " + plural(trains, "Abschickvorgang", "Abschickvorgängen") : ""))); t.append(el("p", "ap-note", "Versandart: " + versandText(sp.versand) + (sp.versand.nah > 1 && b0.some(b => klein(b, sp)) ? sp.versand.nah === sp.versand.fern ? "; Dörfer mit weniger AGs schicken kleinere Trains" : "; Dörfer mit weniger als " + sp.versand.nah + " übrigen AGs schicken sie " + TRAIN[sp.versand.fern] : "") + "."));
+    t.append(el("h3", null, sp.name + ": " + plural(b0.length, "AG", "AGs") + (trains < b0.length ? " in " + plural(trains, "Abschickvorgang", "Abschickvorgängen") : ""))); t.append(el("p", "ap-note", "Versandart: " + versandText(sp.versand) + (sp.versand.nah > 1 && b0.some(b => klein(b, sp)) ? sp.versand.nah === sp.versand.fern ? "; Dörfer mit weniger AGs schicken kleinere Trains" : "; Dörfer mit weniger als " + sp.versand.nah + " übrigen AGs schicken sie " + TRAIN[sp.versand.fern] + (sp.versand.zweier && sp.versand.fern === 1 ? ", zur Not als 2er-Train" : "") : "") + "."));
     if (!b0.length) { t.append(el("p", "ap-note", "Keine AGs verplant. " + (p.doerfer.some(d => d.spieler === i) ? "Kein Ziel ist rechtzeitig erreichbar oder alle sind schon belegt." : "In dieser Übersicht steht kein Dorf mit AGs, die Zahl lässt sich in Abschnitt 4 anpassen."))); teile.push(t); return; }
     const wenig = b0.filter(b => b.knapp).length;
     if (wenig) t.append(el("p", "ap-warn", plural(wenig, "AG hat", "AGs haben") + " weniger als " + plural(Math.min(p.c.begleitMin, p.c.begleitAxt), "Axt", "Äxte") + " Begleitschutz, unten markiert."));
@@ -566,10 +593,13 @@ function zeigenPlan() {
       zg.forEach(b => { const x = truppen(b.units) || "ohne"; m.set(x, (m.get(x) || 0) + 1); });
       return (zg.length === 1 ? [...m.keys()][0] : m.size === 1 ? "je " + [...m.keys()][0] : [...m].map(([x, k]) => k + " × " + x).join("; ")) + (zg[0].split ? " (Off geteilt)" : "") + (zg.some(b => b.knapp) ? " (zu wenig Begleitschutz)" : "");
     };
+    const lang = zuege.filter(zg => ueberGrenze(zg[0], sp)), zwei = zuege.filter(zg => ausnahme(zg[0], sp));
+    if (lang.length) t.append(el("p", "ag-hinweis cp-knapp", plural(lang.length, "voller Train läuft", "volle Trains laufen") + " länger als die Grenze von " + nf1.format(sp.versand.grenze / 3600000) + " h, höchstens " + dauer(Math.max(...lang.map(zg => zg[0].laufMs))) + ". In der Tabelle markiert."));
+    if (zwei.length) t.append(el("p", "ag-hinweis cp-knapp", plural(zwei.length, "2er-Train", "2er-Trains") + " als Ausnahme, weil sonst AGs im Dorf blieben. In der Tabelle markiert."));
     t.append(tabelle(["Abschick", "Herkunft", "Ziel", "Versand", "Laufzeit", "Begleitschutz", "Ankunft"], zuege.map(zg => {
       const b = zg[0], letztes = zg[zg.length - 1], bau = zg.filter(x => x.bauen).length;
       return {cls: b.sendMs < Date.now() ? "vorbei" : null, zellen: [zeit(b.sendMs), koord(b.von) + " " + (b.von.name || ""), zielText(b.nach),
-        (zg.length > 1 ? zg.length + "er-Train" : "einzeln") + (b.spam ? " (zusätzlich)" : klein(b, sp) ? b.fehlten ? " (" + b.fehlten + ")" : " (Rest im Dorf)" : "") + (bau ? zg.length > 1 ? " (" + bau + " AG" + (bau > 1 ? "s" : "") + " noch bauen)" : " (noch bauen)" : ""), dauer(b.laufMs), schutz(zg),
+        versandZelle(zg, sp, bau), dauer(b.laufMs), schutz(zg),
         zeit(b.arrivalMs) + (zg.length > 1 ? " bis " + zeit(letztes.arrivalMs).slice(7) : "") + (b.versatzMs >= 1000 ? " (+" + nf1.format(b.versatzMs / 1000) + " s)" : "")]};
     })));
     if (zuege.some(zg => zg[0].versatzMs >= 1000)) t.append(el("p", "ap-note", "„+ s“ hinter der Ankunft: so viel später als das früheste AG hinter der letzten Off, damit zwischen zwei Abschickvorgängen Zeit bleibt."));
