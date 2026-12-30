@@ -634,6 +634,9 @@ function zeigenPlan() {
     if (wenig) t.append(el("p", "ap-warn", plural(wenig, "AG hat", "AGs haben") + " weniger als " + plural(Math.min(p.c.begleitMin, p.c.begleitAxt), "Axt", "Äxte") + " Begleitschutz, unten markiert."));
     const ersatz = b0.filter(b => b.units.sword > 0 || b.units.archer > 0 || (b.units.catapult > 0 && !b.split)).length;
     if (ersatz) t.append(el("p", "ap-note", plural(ersatz, "AG geht", "AGs gehen") + " mit Schwert, Bogen oder Katapulten als Begleitschutz, weil Axt, LKav und SKav im Dorf nicht reichen."));
+    // Stammesübersicht: ob Deff-Truppen im Dorf liegen oder auswärts stehen, zeigt sie nicht (Dennis 30.12.2026 18:00)
+    const unklar = e.spieler[i] && e.spieler[i].stamm ? [...new Set(b0.filter(b => b.units.sword > 0 || b.units.archer > 0 || (b.units.heavy > 0 && !b.units.axe)).map(b => koord(b.von) + " " + (b.von.name || "")))] : [];
+    if (unklar.length) t.append(el("p", "ap-note cp-knapp", "Vor dem Abschicken prüfen, ob der Begleitschutz im Dorf liegt: Die Stammesübersicht zählt auch Truppen mit, die als Unterstützung auswärts stehen. Betrifft " + unklar.join(", ") + ". Mit der eigenen Übersicht dieses Spielers (Truppen, Ansicht „Alle“) plant der Planer nur Truppen ein, die im Dorf liegen."));
     if (bauen) t.append(el("p", "ap-warn", plural(bauen, "AG ist", "AGs sind") + " bis zum Abschicken noch zu bauen, unten markiert."));
     t.append(exportZeile(sp));
     // eine Zeile je Abschickvorgang (Dennis 30.12.2026 16:29): ein Train wird im Spiel mit einem Klick geschickt
