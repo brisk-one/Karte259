@@ -206,6 +206,21 @@ test("Alle AGs verplanen: übrige AGs aus mehreren Dörfern eines Spielers auf Z
   const q = A.planen({ziele: [z[0]], spieler: [{name: "Ich", villages: lage([{name: "I", x: 500, y: 500, eigene: OFF(2)}])}, {name: "Er", villages: lage([{name: "E", x: 505, y: 500, eigene: OFF(2)}])}], world: W, now: NOW, cfg: {modus: "zug4"}});
   assert.equal(q.befehle.length, 0);
 });
+test("Vorrang: kurze Laufzeit wählt das nahe Ziel, Obergrenze der Laufzeit, Vergleich der Stufen", () => {
+  const z = mitPrognose(ang({x: 520, y: 500}, 3).concat(ang(T1, 1))), v = lage([{name: "A", x: 507, y: 500, eigene: OFF(4)}]);
+  const wohin = cfg => A.planen({ziele: z, villages: v, world: W, now: NOW, cfg: Object.assign({modus: "zug4"}, cfg), wer}).befehle.map(b => b.nach.x);
+  assert.deepEqual([...new Set(wohin({}))], [520], "Rang zuerst: das Ziel mit 3 Offs, 13 Felder");
+  assert.deepEqual([...new Set(wohin({vorrang: "kuerzeste"}))], [510], "3 Felder");
+  assert.deepEqual([...new Set(wohin({maxLaufH: 5}))], [510]); assert.equal(wohin({maxLaufH: 1}).length, 0);
+  assert.equal(A.einstellungen({maxLaufH: "2,5"}).maxLaufH, 2.5);
+  const s = A.varianten({ziele: z, villages: v, world: W, now: NOW, cfg: {modus: "zug4"}, wer});
+  assert.deepEqual(s.map(x => x.vorrang), ["rang", "ausgewogen", "kurz", "kuerzeste"]); assert.ok(s.every(x => x.ags === 4));
+  assert.ok(s[3].schnitt < s[0].schnitt && s[0].deff === 1 && s[3].deff === 0);
+  // zwei Spieler: gemeinsam die kleinste Summe, jeder Train kommt unter
+  const zz = [505, 515].map(x => ({t: {x, y: 500}, ankunft: T0, ausOffs: 1}));
+  const p = A.planen({ziele: zz, spieler: [{name: "Ich", villages: lage([{name: "I", x: 508, y: 500, eigene: OFF(4)}])}, {name: "Er", villages: lage([{name: "E", x: 500, y: 500, eigene: OFF(4)}])}], world: W, now: NOW, cfg: {modus: "zug4", vorrang: "kurz"}});
+  assert.deepEqual(p.ziele.map(x => p.spieler[x.spieler].name), ["Er", "Ich"]);
+});
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);
   const ags = {500500: 4, 501500: 0, 502500: 4}, q = A.agDoerfer(v, ags);

@@ -21,6 +21,10 @@
      Ziele hat die Verteilung über alle Dörfer die kleinste Summe der Laufzeiten (Belegung). Ein Ziel wird nur ganz belegt, sonst
      gar nicht, damit keine AGs in halben Trains stecken. Erreichbar heißt Abschick frühestens jetzt plus vorlaufMin und
      höchstens snob_max_dist Felder.
+   - Vorrang (Dennis 30.12.2026 15:00: kurze Laufzeiten höher gewichten): „rang“ wie oben. Sonst werden Ziele und Dörfer zusammen
+     gewählt: so viele Trains wie möglich, darunter die kleinste Summe aus Laufzeit und Aufschlag. Der Aufschlag ist für ein
+     Ziel umso größer, je schlechter seine Prognose ist, höchstens rund UMWEG Stunden („ausgewogen“ 6, „kurz“ 2, „kuerzeste“ 0).
+     maxLaufH: AGs laufen nie länger, 0 = keine Grenze.
    - Mehrere Spieler (30.12.2026): je Spieler eine Truppenübersicht; ein Ziel bekommt seine AGs immer von einem Spieler, sonst ist
      offen, wer das Dorf bekommt. AG-Zahl je Dorf von Hand (ags), Fehlende sind als „bauen“ markiert.
    - Versatz (30.12.2026): zwischen zwei Trains desselben Spielers liegen beim Abschicken mindestens versatzS Sekunden; dafür kommt
@@ -44,9 +48,11 @@ const Ka = node ? require("./ag-kampf.js") : root.AGKampf;
 
 const MODI = {einzeln: 1, zug2: 2, zug4: 4};
 const STANDARD = {spamMax: 6, agsJeZiel: 4, begleitAxt: 100, vorlaufMin: 5, abstandMs: 50, nachOffMs: 100, versatzS: 5,
-                  wall: 20, deffSpeer: 8000, deffSchwert: 8000, offAb: 3000};
+                  wall: 20, deffSpeer: 8000, deffSchwert: 8000, offAb: 3000, maxLaufH: 0};
 const GRENZEN = {spamMax: [1, 40], agsJeZiel: [1, 20], begleitAxt: [0, 5000], vorlaufMin: [0, 600], abstandMs: [0, 999], nachOffMs: [0, 600000], versatzS: [0, 300],
-                 wall: [0, 20], deffSpeer: [0, 100000], deffSchwert: [0, 100000], offAb: [0, 20000]};
+                 wall: [0, 20], deffSpeer: [0, 100000], deffSchwert: [0, 100000], offAb: [0, 20000], maxLaufH: [0, 200]};
+/** Vorrang: so viele Stunden längere Laufzeit darf ein Ziel mit bester gegenüber einem mit schlechter Prognose kosten; rang: Rang entscheidet allein. */
+const UMWEG = {rang: Infinity, ausgewogen: 6, kurz: 2, kuerzeste: 0};
 /** Welche Ziele AGs bekommen dürfen: alle, mindestens gegen eine Off im Dorf clean, nur gegen eine volle Deff clean. */
 const NUR = ["alle", "off", "deff"];
 /** Volle Off: Annahme für Angriffe ohne bekannte Truppen und für die Off, die im Zieldorf stehen kann. */
@@ -61,10 +67,12 @@ const koord = d => d.x + "|" + d.y;
 
 function einstellungen(cfg) {
   const c = Object.assign({}, STANDARD, {modus: cfg && MODI[cfg.modus] ? cfg.modus : "einzeln", offSplit: !!(cfg && cfg.offSplit), spam: !!(cfg && cfg.spam),
-                                         nur: cfg && NUR.includes(cfg.nur) ? cfg.nur : "alle"});
+                                         nur: cfg && NUR.includes(cfg.nur) ? cfg.nur : "alle",
+                                         vorrang: cfg && UMWEG[cfg.vorrang] != null ? cfg.vorrang : "rang"});
   Object.keys(STANDARD).forEach(k => {
     const v = cfg && cfg[k] != null && cfg[k] !== "" ? +String(cfg[k]).replace(",", ".") : NaN;
-    if (Number.isFinite(v)) c[k] = Math.min(GRENZEN[k][1], Math.max(GRENZEN[k][0], Math.round(v)));
+    const r = k === "maxLaufH" ? 100 : 1;                       // Stunden mit Nachkommastellen, sonst ganze Zahlen
+    if (Number.isFinite(v)) c[k] = Math.min(GRENZEN[k][1], Math.max(GRENZEN[k][0], Math.round(v * r) / r));
   });
   return c;
 }
@@ -283,6 +291,17 @@ class Belegung {
     }
     return mehr;
   }
+  /** Mehrkosten je Dorf, um dort einen Train frei zu haben: 0, wenn einer frei ist, sonst über Umbesetzungen, Infinity wenn unmöglich. */
+  zugang() {
+    const n = this.d.length, g = Float64Array.from(this.frei, f => f > 0 ? 0 : Infinity), reihen = [...this.zu].map(([z, l]) => [l, this.kosten(z)]);
+    for (let weiter = true; weiter;) {
+      weiter = false;
+      reihen.forEach(([l, k]) => l.forEach(i => {
+        for (let j = 0; j < n; j++) if (k[j] - k[i] + g[j] < g[i] - 1e-6 && !l.includes(j)) { g[i] = k[j] - k[i] + g[j]; weiter = true; }
+      }));
+    }
+    return g;
+  }
   freie() { return this.frei.reduce((a, b) => a + b, 0); }
   weg(z) { (this.zu.get(z) || []).forEach(i => { this.frei[i]++; }); this.zu.delete(z); }
 }
@@ -337,6 +356,48 @@ function verteilen(liste, gruppen, kosten, brauche, darf) {
   return bel;
 }
 
+/** Wie verteilen, aber Ziele und Dörfer zusammen gewählt: immer das Ziel als nächstes, das je Train am wenigsten Laufzeit plus
+    malus(z) kostet, bis kein Train mehr unterkommt. Braucht jedes Ziel nur einen Train, ist das die kleinstmögliche Summe. */
+function verteilenKurz(liste, gruppen, kosten, brauche, darf, malus) {
+  const bel = gruppen.map((g, p) => new Belegung(g, z => kosten(p, z))), offen = new Set(liste), tot = bel.map(() => new Set());
+  const werte = bel.map(() => null);             // je Spieler [{z, p, w}], nur neu nach einer Änderung bei ihm
+  for (;;) {
+    bel.forEach((b, p) => {
+      if (werte[p]) return;
+      const frei = b.freie(), g = frei ? b.zugang() : null;
+      werte[p] = [];
+      if (frei) offen.forEach(z => {
+        if (brauche(z) > frei || tot[p].has(z) || !darf(z, p)) return;
+        const k = kosten(p, z);
+        let w = Infinity;
+        for (let i = 0; i < k.length; i++) if (k[i] + g[i] < w) w = k[i] + g[i];
+        if (w < Infinity) werte[p].push({z, p, w: w + malus(z)});
+      });
+    });
+    const kand = werte.flat().filter(x => offen.has(x.z) && !tot[x.p].has(x.z)).sort((x, y) => x.w - y.w);
+    if (!kand.length) return bel;
+    // w ist bei mehreren Trains je Ziel eine Untergrenze: die besten drei genau rechnen
+    let best = null, gerechnet = 0;
+    for (const x of kand) {
+      if (best && (x.w >= best.wert || gerechnet >= 3)) break;
+      const k = bel[x.p].kopie(), mehr = k.dazu(x.z, brauche(x.z));
+      if (mehr == null) { tot[x.p].add(x.z); continue; }
+      gerechnet++;
+      const wert = mehr / brauche(x.z) + malus(x.z);
+      if (!best || wert < best.wert) best = {x, k, wert};
+    }
+    if (!best) continue;
+    bel[best.x.p] = best.k; offen.delete(best.x.z); werte[best.x.p] = null;
+  }
+}
+/** Abstand eines Ziels zur besten Prognose, 0 (clean gegen volle Deff, viele Offs) bis etwa 2 (kaum angeschlagen). */
+function guete(z) {
+  const p = z.prognose;
+  if (!p || !p.offs.length) return 1;
+  const rest = p.deff.startBH ? p.deff.restBH / p.deff.startBH : 0;
+  return [0.4 + 0.6 * rest, 0.3, 0][p.deff.status] + [1, 0.4, 0][p.off.status] + 0.05 * (6 - Math.min(6, p.eff));
+}
+
 /** Rang der Ziele: Stufe der Prognose, dann Wirkung in groben Schritten, dann kürzere Laufzeit. Wirkung: bleibt von der vollen Deff
     etwas übrig, der weggeräumte Teil in Zehnteln, sonst die Offs in halben. Ohne Prognose zählt die Zahl der Offs. */
 function rangliste(ziele) {
@@ -354,7 +415,7 @@ function rangliste(ziele) {
  */
 function planen(eingabe) {
   const c = einstellungen(eingabe.cfg), world = eingabe.world || K.WORLD_DEFAULT, pop = world.pop || K.POP, n = MODI[c.modus];
-  const ab = (eingabe.now != null ? eingabe.now : Date.now()) + c.vorlaufMin * 60000, weit = world.snob_max_dist > 0 ? world.snob_max_dist + 1e-9 : Infinity;
+  const ab = (eingabe.now != null ? eingabe.now : Date.now()) + c.vorlaufMin * 60000, weit = world.snob_max_dist > 0 ? world.snob_max_dist + 1e-9 : Infinity, maxLauf = c.maxLaufH > 0 ? c.maxLaufH * 3600000 : Infinity;
   const laufMs = (v, t) => K.travelS(world, "snob", K.dist(v, t)) * 1000;
   const spieler = eingabe.spieler || [{name: "", villages: eingabe.villages}], schon = new Set();
   const gruppen = spieler.map((s, p) => agDoerfer(s.villages, s.ags).filter(d => !schon.has(xyVon(d)) && schon.add(xyVon(d)))
@@ -362,7 +423,7 @@ function planen(eingabe) {
   const doerfer = gruppen.flat(), zuegeJe = Math.ceil(c.agsJeZiel / n);
   const ziele = (eingabe.ziele || []).filter(z => z.ankunft != null).map(z => ({t: z.t, ankunft: z.ankunft, offs: z.ausOffs || 0, laufend: z.laufendeAGs || 0,
     agHer: z.agHer || [], prognose: z.prognose || null, zuege: [], ags: 0, soll: c.agsJeZiel, spieler: null}));
-  const erreichbar = (d, z) => K.dist(d, z.t) <= weit && z.ankunft - laufMs(d, z.t) >= ab;
+  const erreichbar = (d, z) => K.dist(d, z.t) <= weit && laufMs(d, z.t) <= maxLauf && z.ankunft - laufMs(d, z.t) >= ab;
   const brauche = z => Math.ceil(Math.max(0, c.agsJeZiel - z.laufend) / n);
   ziele.forEach(z => {
     z.kandidaten = doerfer.filter(d => erreichbar(d, z));
@@ -390,7 +451,14 @@ function planen(eingabe) {
   const offen = rang.filter(z => !z.gesperrt && brauche(z) > 0);
   const belege = (liste, quellen, bedarf) => {
     const nrZ = new Map(liste.map((z, i) => [z, i])), kosten = quellen.map(g => liste.map(z => Float64Array.from(g, q => erreichbar(q.d, z) ? laufMs(q.d, z.t) : Infinity)));
-    return verteilen(liste, quellen, (p, z) => kosten[p][nrZ.get(z)], bedarf, (z, p) => !z.nurSpieler || z.nurSpieler.has(p));
+    const darf = (z, p) => !z.nurSpieler || z.nurSpieler.has(p), umweg = UMWEG[c.vorrang] * 3600000;
+    const los = (g, k, d) => umweg === Infinity ? verteilen(liste, g, k, bedarf, d) : verteilenKurz(liste, g, k, bedarf, d, z => umweg * guete(z));
+    // Ein Train je Ziel: alle Spieler gemeinsam rechnen, dann ist die Verteilung auch über Spieler hinweg die kürzeste
+    if (quellen.length < 2 || liste.some(z => bedarf(z) !== 1)) return los(quellen, (p, z) => kosten[p][nrZ.get(z)], darf);
+    const von = quellen.flatMap((g, p) => g.map((q, i) => [p, i])), gemeinsam = liste.map((z, nr) => Float64Array.from(von, ([p, i]) => darf(z, p) ? kosten[p][nr][i] : Infinity));
+    const b = los([quellen.flat()], (p, z) => gemeinsam[nrZ.get(z)], () => true)[0], je = quellen.map(() => ({zu: new Map()}));
+    b.zu.forEach((l, z) => { const [p, i] = von[l[0]]; je[p].zu.set(z, [i]); });
+    return je;
   };
   belege(offen, gruppen.map(g => g.map(d => ({d, zuege: d.zuege}))), brauche).forEach((b, p) => b.zu.forEach((l, z) => l.forEach(i => zugDazu(gruppen[p][i], z, Math.min(n, c.agsJeZiel - z.laufend - z.ags)))));   // nur so viele, wie noch fehlen
   // Übrige AGs (Dennis 30.12.2026 14:18 „immer alle AGs verplanen“): jedes AG einzeln verteilt, AGs aus demselben Dorf auf dasselbe Ziel gehen zusammen
@@ -458,6 +526,16 @@ function planen(eingabe) {
   return {ziele, rang, befehle, spieler: spieler.map((s, p) => ({name: s.name, befehle: befehle.filter(b => b.spieler === p)})), doerfer, ab, c, n, zuegeJe};
 }
 
+/** Alle Stufen von „Vorrang“ mit denselben Eingaben: AGs, belegte Ziele, Laufzeiten und wie viele der belegten Ziele clean sind. */
+function varianten(eingabe) {
+  return Object.keys(UMWEG).map(vorrang => kennzahlen(planen(Object.assign({}, eingabe, {cfg: Object.assign({}, eingabe.cfg, {vorrang})}))));
+}
+function kennzahlen(plan) {
+  const lauf = plan.befehle.map(b => b.laufMs), z = plan.ziele.filter(x => x.ags > 0), n = f => z.filter(x => x.prognose && x.prognose.offs.length && f(x.prognose)).length;
+  return {vorrang: plan.c.vorrang, ags: lauf.length, ziele: z.length, schnitt: lauf.length ? lauf.reduce((a, b) => a + b, 0) / lauf.length : null, laengste: lauf.length ? Math.max(...lauf) : null,
+          deff: n(p => p.deff.status === 2), knapp: n(p => p.deff.status === 1), off: n(p => !p.deff.status && p.off.status > 0), nein: n(p => !p.deff.status && !p.off.status)};
+}
+
 /** Export für den JSON-Import von DS-Ultimate (nach Abschickzeit); idVon(x, y) liefert die Dorf-ID. */
 function exportDSU(befehle, idVon, meta) {
   const m = meta || {}, items = [], fehlt = [];
@@ -485,7 +563,7 @@ function exportWB(befehle, idVon) {
 }
 
 const api = {MODI, STANDARD, GRENZEN, NUR, VOLLE_OFF, DSU_AG, einstellungen, begleit, parseZeit, leseZiele, leseDorfseiten, seitenAusBefehle, seitenZusammen, befehlKey, istOff, offBH,
-             prognose, zieleMitOffs, agDoerfer, agsNachUpdate, verteilen, planen, exportDSU, exportWB};
+             prognose, zieleMitOffs, agDoerfer, agsNachUpdate, verteilen, verteilenKurz, UMWEG, varianten, kennzahlen, planen, exportDSU, exportWB};
 if (node) module.exports = api;
 else root.AG = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -149,8 +149,8 @@ function rechnen() {
   const ich = besitzer(bef.befehle.map(b => b.von)) || (spieler.length ? besitzer(spieler[0].villages) : null);
   const je = new Map(seiten.map(x => [koord(x.t), x])), w = wahl();
   z.ziele.forEach(x => { const st = je.get(koord(x.t)); if (st && st.befehle.length) x.prognose = A.prognose(x.t, st.befehle, S.cfg, {wer, ich, wahl: w, world: W}); });
-  const plan = z.ziele.some(x => x.ankunft != null) ? A.planen({ziele: z.ziele, spieler, world: W, now, cfg: S.cfg, wer}) : null;
-  ERG = {now, ank, z, seiten, alle, bef, fremd, spieler, plan};
+  const eingabe = {ziele: z.ziele, spieler, world: W, now, cfg: S.cfg, wer}, plan = z.ziele.some(x => x.ankunft != null) ? A.planen(eingabe) : null;
+  ERG = {now, ank, z, seiten, alle, bef, fremd, spieler, plan, eingabe, varianten: {}};
 }
 const wahl = () => ({keinOff: new Set(S.keinOff), dochOff: new Set(S.dochOff)});
 
@@ -250,7 +250,7 @@ function zeigen() {
   zeigenSeiten();
   const n = A.MODI[c.modus];
   $("cfg-note").textContent = "Je Ziel " + plural(c.agsJeZiel, "AG", "AGs") + (n > 1 && c.agsJeZiel <= n ? " als " + n + "er-Train aus einem Dorf" :  n > 1 ? " als " + n + "er-Trains aus verschiedenen Dörfern" : " aus verschiedenen Dörfern") +
-    ", immer vom selben Spieler. Welche Ziele zuerst AGs bekommen, steht in Abschnitt 6; die Dörfer sind so verteilt, dass die Laufzeiten zusammen möglichst kurz sind. Übrige AGs gehen aus mehreren Dörfern zusammen auf Ziele, die sonst leer ausgingen. Die AGs eines Trains kommen nacheinander im Abstand von " + c.abstandMs + " ms an, jedes mit " + nf.format(c.begleitAxt) + " Äxten Begleitschutz, ersatzweise " + nf.format(Math.ceil(c.begleitAxt / 2)) + " LKav oder SKav, nie Speer oder Schwert. Abschick frühestens jetzt plus Vorlauf" +
+    ", immer vom selben Spieler. Welche Ziele AGs bekommen, bestimmen Rang und Vorrang in Abschnitt 6; die Dörfer sind so verteilt, dass die Laufzeiten zusammen möglichst kurz sind. Übrige AGs gehen aus mehreren Dörfern zusammen auf Ziele, die sonst leer ausgingen. Die AGs eines Trains kommen nacheinander im Abstand von " + c.abstandMs + " ms an, jedes mit " + nf.format(c.begleitAxt) + " Äxten Begleitschutz, ersatzweise " + nf.format(Math.ceil(c.begleitAxt / 2)) + " LKav oder SKav, nie Speer oder Schwert. Abschick frühestens jetzt plus Vorlauf" +
     (c.versatzS ? ", zwischen zwei Trains eines Spielers mindestens " + plural(c.versatzS, "Sekunde", "Sekunden") : "") + ".";
   zeigenClean();
   zeigenPlan();
@@ -330,12 +330,51 @@ function lageKurz(titel, f, offs) {
     })).concat(f.restBH > 0 && truppen(f.rest) ? ["Übrig: " + truppen(f.rest)] : []).join("\n");
   return {balken, text, hinweis, art: ["nein", "knapp", "gut"][f.status], wert: f.status * 100000 + Math.round(10000 * (1 - rest)) + (f.status === 2 ? 1000 - f.nachOff : 0)};
 }
+/* Vorrang der Laufzeit (Dennis 30.12.2026 15:00): vier Stufen mit Vergleich, ein Klick übernimmt; dazu eine feste Obergrenze. Die nicht
+   gewählten Stufen rechnen nach der Anzeige nacheinander im Hintergrund. */
+const VORRANG = [["rang", "Rang zuerst", "Der Rang entscheidet, welche Ziele AGs bekommen; die Laufzeit erst bei etwa gleichem Rang."],
+                 ["ausgewogen", "Ausgewogen", "Ein Ziel mit deutlich besserer Prognose darf bis etwa 6 Stunden längere Laufzeit kosten."],
+                 ["kurz", "Kurze Laufzeit", "Ein Ziel mit deutlich besserer Prognose darf bis etwa 2 Stunden längere Laufzeit kosten."],
+                 ["kuerzeste", "Kürzeste Laufzeit", "Nur die Laufzeit zählt, die Prognose der Ziele spielt keine Rolle."]];
+let variantenLauf = 0;
+function vorrangTabelle() {
+  const e = ERG, box = el("div", "cp-vorrang"), leer = "…";
+  const std = ms => ms == null ? "–" : dauer(ms).replace(/:\d\d$/, "") + " h";
+  const tab = el("table"), kopf = el("tr"), tb = el("tbody"), hd = el("thead");
+  [["Vorrang", "l"], ["AGs", ""], ["Ø Laufzeit", ""], ["längste", ""], ["clean", ""], ["knapp", ""], ["nur gegen Off clean", ""], ["nicht clean", ""]].forEach(([t, c]) => kopf.append(el("th", c || null, t)));
+  const fuellen = (tr, v) => [v.ags, std(v.schnitt), std(v.laengste), v.deff, v.knapp, v.off, v.nein].forEach((x, i) => { tr.cells[i + 1].textContent = String(x); });
+  const reihen = VORRANG.map(([k, t, tip]) => {
+    const tr = el("tr", e.plan.c.vorrang === k ? "an" : null), b = el("button", "tw", t), td = el("td", "l"); b.type = "button"; b.title = tip;
+    b.setAttribute("aria-pressed", e.plan.c.vorrang === k ? "true" : "false");
+    b.addEventListener("click", () => { S.cfg.vorrang = k; speichern(); rechnen(); zeigen(); });
+    td.append(b); tr.append(td, ...Array.from({length: 7}, () => el("td", null, leer))); tb.append(tr);
+    if (e.plan.c.vorrang === k) e.varianten[k] = A.kennzahlen(e.plan);
+    if (e.varianten[k]) fuellen(tr, e.varianten[k]);
+    return [k, tr];
+  });
+  hd.append(kopf); tab.append(hd, tb);
+  const l = el("label", null, "Laufzeit höchstens "), i = el("input", "df-in"), seite = el("div", "cp-grenze");
+  i.type = "number"; i.min = 0; i.max = A.GRENZEN.maxLaufH[1]; i.step = 0.5; i.placeholder = "offen"; i.value = e.plan.c.maxLaufH || "";
+  i.addEventListener("change", () => { S.cfg.maxLaufH = i.value; speichern(); rechnen(); zeigen(); });
+  l.append(i, " Stunden");
+  seite.append(l, el("span", "ap-note", "Gilt für alle Stufen. AGs, die kein Ziel innerhalb der Grenze erreichen, bleiben im Dorf."));
+  box.append(tab, seite);
+  const lauf = ++variantenLauf, offen = reihen.filter(([k]) => !e.varianten[k]);
+  const weiter = () => {
+    if (lauf !== variantenLauf || ERG !== e || !offen.length) return;
+    const [k, tr] = offen.shift();
+    e.varianten[k] = A.kennzahlen(A.planen(Object.assign({}, e.eingabe, {cfg: Object.assign({}, e.eingabe.cfg, {vorrang: k})})));
+    fuellen(tr, e.varianten[k]); setTimeout(weiter, 0);
+  };
+  if (offen.length) setTimeout(weiter, 30);
+  return box;
+}
 /** Warum ein Ziel keine neuen AGs bekommt: [kurz, ausführlich]. */
 function ohneAG(z, c) {
   if (z.laufend >= c.agsJeZiel) return ["laufen schon", plural(z.laufend, "AG läuft", "AGs laufen") + " schon, keine weiteren nötig"];
   if (z.gesperrt) return ["nicht clean", "Voraussichtlich nicht clean, durch die Einstellung „AGs auf“ ausgeschlossen"];
-  if (!z.kandidaten.length) return ["nicht erreichbar", "Kein Dorf mit AGs erreicht es rechtzeitig" + (W && W.snob_max_dist ? " (Reichweite " + W.snob_max_dist + " Felder)" : "")];
-  return ["keine AGs frei", "Kein Spieler hat hier noch genug freie AGs in Reichweite, Ziele mit höherem Rang gehen vor"];
+  if (!z.kandidaten.length) return ["nicht erreichbar", "Kein Dorf mit AGs erreicht es rechtzeitig" + (c.maxLaufH ? " oder innerhalb von " + nf1.format(c.maxLaufH) + " Stunden Laufzeit" : "") + (W && W.snob_max_dist ? " (Reichweite " + W.snob_max_dist + " Felder)" : "")];
+  return ["keine AGs frei", "Kein Spieler hat hier noch genug freie AGs in Reichweite, " + (c.vorrang === "rang" ? "Ziele mit höherem Rang gehen vor" : "andere Ziele gehen nach dem gewählten Vorrang vor")];
 }
 function zeigenClean() {
   const box = $("clean"), p = ERG.plan;
@@ -398,7 +437,7 @@ function zeigenClean() {
   const annahme = el("details", "ag-mehr");
   annahme.append(el("summary", null, "Annahmen der Rechnung"), el("p", "ap-note", "Wall " + c.wall + ", volle Deff aus " + nf.format(c.deffSpeer) + " Speerträgern und " + nf.format(c.deffSchwert) + " Schwertkämpfern (Abschnitt 5), volle Off aus " + truppen(A.VOLLE_OFF) +
     ", Truppen der Angriffe aus der Befehlsübersicht. Verstärkung, Flaggen und Boni kennt der Planer nicht."));
-  box.replaceChildren(kopf, ...(mitTr ? [] : [el("p", "ap-note", "Noch ohne AGs: Truppenübersicht fehlt (Abschnitt 4).")]), platz, legende, annahme);
+  box.replaceChildren(...(mitTr ? [vorrangTabelle()] : []), kopf, ...(mitTr ? [] : [el("p", "ap-note", "Noch ohne AGs: Truppenübersicht fehlt (Abschnitt 4).")]), platz, legende, annahme);
   platz.scrollTop = scroll[0]; platz.scrollLeft = scroll[1];
 }
 const spielerZuZiel = t => { const w = wer(t.x, t.y); return w ? w.name : w === null ? "Barbaren" : ""; };
