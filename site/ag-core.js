@@ -7,15 +7,16 @@
    - als 2er-Train: je zwei AGs eines Dorfs zusammen auf ein Ziel,
    - als 4er-Train: je vier AGs eines Dorfs zusammen auf ein Ziel.
    - nach Laufzeit (Dennis 30.12.2026 15:09): bis grenzeH Stunden Laufzeit als Train (nah), darüber einzeln (fern).
-   Der Modus gilt allgemein (cfg) und je Spieler abweichend (spieler[].versand), dort als Vorliebe: übrige AGs gehen am Ende auch anders.
+   Der Modus gilt allgemein (cfg) und je Spieler abweichend (spieler[].versand). Er ist eine Obergrenze je Dorf und Ziel (16:29).
    Umsetzung (Claude, Code-Ebene):
    - Ein Zug = n AG-Befehle aus einem Dorf auf ein Ziel (n = 1, 2 oder 4). Ein Dorf mit a AGs stellt floor(a / n) Züge.
    - Alle AGs verplanen (Dennis 30.12.2026 14:18): was nach den Zügen übrig ist (Dörfer mit weniger als n AGs, Züge ohne passendes
-     Ziel), geht aus mehreren Dörfern eines Spielers zusammen auf die Ziele, die noch keine AGs haben, wieder nach Rang und mit
-     kleinster Summe der Laufzeiten. Ein Ziel wird auch dabei nur ganz belegt. Was dann noch übrig ist, bleibt im Dorf und wird
+     Ziel), geht aus mehreren Dörfern eines Spielers in kleineren Trains auf die Ziele, die noch keine AGs haben, wieder nach Rang
+     und mit kurzer Laufzeit, je Dorf und Ziel nie mehr, als der Modus erlaubt. Ein Ziel wird auch dabei nur ganz belegt. Was dann noch übrig ist, bleibt im Dorf und wird
      gemeldet oder geht mit AG-Spam auf belegte Ziele.
    - Je Ziel agsJeZiel AGs, also ceil(agsJeZiel / n) Züge aus verschiedenen Dörfern. Ankunft der AGs eines Ziels nacheinander im
-     Abstand abstandMs ab der Zielankunft; die Züge eines Ziels laufen in der Reihenfolge ihres Abschicks ein.
+     Abstand abstandMs ab der Zielankunft; innerhalb eines Trains gibt das Spiel den Abstand vor (attack_gap_ms, 200 ms, Dennis
+     30.12.2026 16:29). Die Züge eines Ziels laufen in der Reihenfolge ihres Abschicks ein.
    - Verteilung (Dennis 18.12.2026 05:26, neu 30.12.2026 13:46): welche Ziele AGs bekommen, entscheidet der Rang: zuerst Ziele, die
      nach der Clean-Prognose auch gegen eine volle Deff leer sind, dann die, die nur gegen eine Off im Dorf leer sind, dann der
      Rest. Ist eine volle Deff nicht zu schaffen, zählt darin, wie viel von ihr die Offs wegräumen, sonst die Offs, gewichtet mit
@@ -608,21 +609,18 @@ function planen(eingabe) {
   const fehlen = z => bedarf(z) - (zuteilung.get(z) || []).reduce((s, [, m]) => s + m, 0);
   if (n) belege(offen, gruppen.map(g => g.map(d => ({d, zuege: Math.floor(d.ags / n)}))), z => Math.ceil(bedarf(z) / n))
     .forEach((b, p) => b.zu.forEach((l, z) => l.forEach(i => nimm(z, gruppen[p][i], Math.min(n, fehlen(z))))));   // nur so viele, wie noch fehlen
-  else [false, true].forEach(teil => {          // erst in den gewünschten Größen, dann auch kleinere Trains
-    const liste = offen.filter(z => !zuteilung.has(z)), nrZ = new Map(liste.map((z, i) => [z, i])), kosten = gruppen.map(g => liste.map(z => Float64Array.from(g, d => erreichbar(d, z) ? laufMs(d, z.t) : Infinity)));
-    verteilenGemischt({liste, frei: gruppen.map(g => g.map(d => d.uebrig)), kosten: (p, z) => kosten[p][nrZ.get(z)], art, bedarf, darf, malus: umweg === Infinity ? null : z => umweg * guete(z), teil})
-      .forEach((o, z) => o.zuege.forEach(([i, s]) => nimm(z, gruppen[o.p][i], s)));
-  });
-  // Übrige AGs (Dennis 30.12.2026 14:18 „immer alle AGs verplanen“): jedes AG einzeln verteilt, AGs aus demselben Dorf auf dasselbe Ziel gehen zusammen
-  const einzelne = g => g.flatMap(d => Array.from({length: d.uebrig}, () => ({d, zuege: 1})));
-  const reste = (liste, ags) => belege(liste, ags, bedarf).map((b, p) => new Map([...b.zu].map(([z, l]) => {
-    const je = new Map();
-    l.forEach(i => je.set(ags[p][i].d, (je.get(ags[p][i].d) || 0) + 1));
-    return [z, je];
-  })));
-  const uebernimm = je => je.forEach((m, z) => { m.forEach((k, d) => nimm(z, d, k)); z.gemischt = true; });
+  /** Ziele aus den AGs im Dorf belegen, je Dorf und Ziel höchstens so viele zusammen, wie die Versandart erlaubt. nur: ein Spieler. */
+  const gemischt = (liste, teil, nur) => {
+    const nrZ = new Map(liste.map((z, i) => [z, i])), kosten = gruppen.map(g => liste.map(z => Float64Array.from(g, d => erreichbar(d, z) ? laufMs(d, z.t) : Infinity)));
+    return verteilenGemischt({liste, frei: gruppen.map((g, p) => g.map(d => nur == null || nur === p ? d.uebrig : 0)), kosten: (p, z) => kosten[p][nrZ.get(z)], art, bedarf, darf,
+      malus: umweg === Infinity ? null : z => umweg * guete(z), teil});
+  };
+  const uebernimm = (m, rest) => m.forEach((o, z) => { o.zuege.forEach(([i, s]) => nimm(z, gruppen[o.p][i], s)); if (rest) z.gemischt = true; });
+  if (!n) uebernimm(gemischt(offen, false), false);
+  // Übrige AGs (Dennis 30.12.2026 14:18 „immer alle AGs verplanen“): auch kleinere Trains, aber nie größere, als die Versandart erlaubt
+  // (16:29: über der Laufzeitgrenze kein Train); lieber bleibt ein AG im Dorf
   let leer = offen.filter(z => !zuteilung.has(z));
-  if (leer.length) reste(leer, gruppen.map(einzelne)).forEach(uebernimm);
+  if (leer.length) uebernimm(gemischt(leer, true), true);
   // Bleiben einem Spieler genug AGs für ein weiteres Ziel, das sie nur nicht gemeinsam erreichen: ein belegtes Ziel gibt seine Dörfer
   // her, wenn sich aus beidem dieses und ein weiteres Ziel belegen lassen (niedrigster Rang zuerst)
   gruppen.forEach((g, p) => {
@@ -634,12 +632,9 @@ function planen(eingabe) {
       for (const y of [...zuteilung.keys()].filter(z => zuteilung.get(z)[0][0].spieler === p).sort((a, b) => b.rang - a.rang)) {
         const alt = zuteilung.get(y);
         alt.forEach(([d, m]) => { d.uebrig += m; });
-        const je = reste([y, ...leer], gruppen.map((x, q) => q === p ? einzelne(x) : []))[p];
+        const neu = gemischt([y, ...leer], true, p);
+        if (neu.has(y) && neu.size > 1) { zuteilung.delete(y); uebernimm(neu, true); weiter = true; break; }
         alt.forEach(([d, m]) => { d.uebrig -= m; });
-        if (!je.has(y) || je.size < 2) continue;
-        alt.forEach(([d, m]) => { d.uebrig += m; }); zuteilung.delete(y);
-        uebernimm(je); weiter = true;
-        break;
       }
     }
   });
@@ -660,8 +655,9 @@ function planen(eingabe) {
     if (!best) break;
     zugDazu(best.d, best.z, best.m); best.z.spam = (best.z.spam || 0) + best.m;
   }
-  // Ankunft: Züge eines Ziels in Abschick-Reihenfolge, innerhalb des Zugs nacheinander, je abstandMs. Versatz (Dennis 30.12.2026):
-  // je Spieler liegen zwischen dem letzten AG eines Trains und dem nächsten Train mindestens versatzS beim Abschicken.
+  // Ankunft: Züge eines Ziels in Abschick-Reihenfolge, dazwischen abstandMs, innerhalb eines Trains der Abstand des Spiels. Versatz (Dennis 30.12.2026):
+  // je Spieler liegen zwischen zwei Abschickvorgängen mindestens versatzS; ein Train ist ein Vorgang.
+  const trainMs = world.attack_gap_ms > 0 ? world.attack_gap_ms : 200;
   spieler.forEach((s, p) => {
     const reihen = rang.filter(z => z.spieler === p).map(z => ({z, ab: z.ankunft, zuege: z.zuege.sort((a, b) => b[0].laufMs - a[0].laufMs), i: 0}));
     let letzte = -Infinity;
@@ -671,10 +667,10 @@ function planen(eingabe) {
       if (!r) break;
       const zug = r.zuege[r.i], frueh = r.ab - zug[0].laufMs, los = Math.max(frueh, letzte + c.versatzS * 1000);
       zug.forEach((b, i) => {
-        b.sendMs = los + i * c.abstandMs; b.arrivalMs = b.sendMs + b.laufMs; b.nr = i + 1; b.zug = r.i + 1; b.versatzMs = b.arrivalMs - r.z.ankunft;
+        b.sendMs = los + i * trainMs; b.arrivalMs = b.sendMs + b.laufMs; b.nr = i + 1; b.zug = r.i + 1; b.versatzMs = b.arrivalMs - r.z.ankunft;
         b.nacht = K.istNacht(world, b.arrivalMs);
       });
-      letzte = zug[zug.length - 1].sendMs; r.ab = zug[zug.length - 1].arrivalMs + c.abstandMs; r.i++;
+      letzte = zug[0].sendMs; r.ab = zug[zug.length - 1].arrivalMs + c.abstandMs; r.i++;
     }
   });
   ziele.forEach(z => { z.erreicht = z.laufend + z.ags >= c.agsJeZiel; });
@@ -719,10 +715,21 @@ function kennzahlen(plan) {
           deff: n(p => p.deff.status === 2), knapp: n(p => p.deff.status === 1), off: n(p => !p.deff.status && p.off.status > 0), nein: n(p => !p.deff.status && !p.off.status)};
 }
 
+/** AGs eines Dorfs auf dasselbe Ziel zu einem Befehl zusammengefasst (Dennis 30.12.2026 16:31): ein Train steht im Plan als ein Befehl
+    mit allen AGs und dem gesamten Begleitschutz, etwa 200 Axt und 4 AGs; Abschick und Ankunft sind die des ersten AG. */
+function alsTrains(befehle) {
+  const m = new Map();
+  befehle.slice().sort((a, b) => a.sendMs - b.sendMs).forEach(b => {
+    const k = koord(b.von) + ">" + koord(b.nach), z = m.get(k);
+    if (!z) { m.set(k, Object.assign({}, b, {units: Object.assign({}, b.units)})); return; }
+    K.UNITS.forEach(u => { z.units[u] = (z.units[u] || 0) + (b.units[u] || 0); });
+  });
+  return [...m.values()];
+}
 /** Export für den JSON-Import von DS-Ultimate (nach Abschickzeit); idVon(x, y) liefert die Dorf-ID. */
 function exportDSU(befehle, idVon, meta) {
   const m = meta || {}, items = [], fehlt = [];
-  befehle.slice().sort((a, b) => a.sendMs - b.sendMs).forEach(b => {
+  alsTrains(befehle).forEach(b => {
     const s = idVon(b.von.x, b.von.y), d = idVon(b.nach.x, b.nach.y);
     if (s == null || d == null) { fehlt.push(b); return; }
     const o = {source: s, destination: d, slowest_unit: K.UNITS.indexOf(b.slow), arrival_time: Math.floor(b.arrivalMs / 1000),
@@ -736,7 +743,7 @@ function exportDSU(befehle, idVon, meta) {
 function exportWB(befehle, idVon) {
   const b64 = t => typeof Buffer !== "undefined" ? Buffer.from(t).toString("base64") : btoa(t);
   const zeilen = [], fehlt = [];
-  befehle.slice().sort((a, b) => a.sendMs - b.sendMs).forEach(b => {
+  alsTrains(befehle).forEach(b => {
     const s = idVon(b.von.x, b.von.y), d = idVon(b.nach.x, b.nach.y);
     if (s == null || d == null) { fehlt.push(b); return; }
     const truppen = K.UNITS.map(u => u + "=" + b64(String(b.units[u] || 0))).concat("militia=" + b64("0"));
@@ -746,7 +753,7 @@ function exportWB(befehle, idVon) {
 }
 
 const api = {MODI, STANDARD, GRENZEN, NUR, VOLLE_OFF, DSU_AG, einstellungen, begleit, begleitJe, parseZeit, leseZiele, leseDorfseiten, seitenAusBefehle, seitenZusammen, befehlKey, istOff, offBH,
-             prognose, zieleMitOffs, leseTruppen, ohneUnterwegs, agDoerfer, agsNachUpdate, versand, verteilen, verteilenKurz, verteilenGemischt, UMWEG, varianten, kennzahlen, planen, exportDSU, exportWB};
+             prognose, zieleMitOffs, leseTruppen, ohneUnterwegs, agDoerfer, agsNachUpdate, versand, verteilen, verteilenKurz, verteilenGemischt, UMWEG, varianten, kennzahlen, planen, alsTrains, exportDSU, exportWB};
 if (node) module.exports = api;
 else root.AG = api;
 })(typeof window !== "undefined" ? window : globalThis);

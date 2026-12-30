@@ -9,7 +9,7 @@ const MODI = [["einzeln", "Einzeln", "jedes AG eines Dorfs auf ein anderes Ziel"
               ["zug4", "4er-Train", "je 4 AGs eines Dorfs zusammen"], ["laufzeit", "Nach Laufzeit", "bei kurzer Laufzeit als Train, darüber einzeln"]];
 /* Versandart je Spieler (Dennis 30.12.2026 15:09), leer: wie in Abschnitt 1 */
 const VERSAND = [["", "wie in Abschnitt 1"], ["einzeln", "einzeln"], ["zug2", "als 2er-Trains"], ["zug4", "als 4er-Trains"], ["laufzeit", "nach Laufzeit"]];
-const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitAxt", "Begleitschutz je AG (Äxte, ersatzweise halb so viele LKav oder SKav)"], ["begleitMin", "mindestens"], ["abstandMs", "Abstand der AGs (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Abschick frühestens in (Minuten)"],
+const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitAxt", "Begleitschutz je AG (Äxte, ersatzweise halb so viele LKav oder SKav)"], ["begleitMin", "mindestens"], ["abstandMs", "Abstand zwischen AGs verschiedener Dörfer (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Abschick frühestens in (Minuten)"],
              ["versatzS", "Versatz zwischen zwei Trains beim Abschicken (Sekunden)"]];
 const CFG_CLEAN = [["wall", "Wall"], ["deffSpeer", "Volle Deff: Speerträger"], ["deffSchwert", "Schwertkämpfer"], ["offAb", "Angriff gilt als Off ab (BH Off-Truppen)"]];
 const NUR = [["alle", "alle Ziele, nach Rang"], ["off", "nur Ziele, die mindestens gegen eine Off im Dorf clean sind"], ["deff", "nur Ziele, die auch gegen eine volle Deff clean sind"]];
@@ -309,7 +309,7 @@ function zeigen() {
   }));
   zeigenSeiten();
   if (S.tr.length && trKennung() !== TR_GEZEIGT) truppenListe();
-  $("cfg-note").textContent = "Je Ziel " + plural(c.agsJeZiel, "AG", "AGs") + ", immer vom selben Spieler. Wie sie losgehen, steht in Abschnitt 1 und je Spieler abweichend in Abschnitt 4. Welche Ziele AGs bekommen, bestimmen Rang und Vorrang in Abschnitt 6; die Dörfer sind so verteilt, dass die Laufzeiten zusammen möglichst kurz sind. Übrige AGs gehen aus mehreren Dörfern zusammen auf Ziele, die sonst leer ausgingen. Die AGs eines Trains kommen nacheinander im Abstand von " + c.abstandMs + " ms an, jedes mit bis zu " + nf.format(c.begleitAxt) + " Äxten Begleitschutz, ersatzweise " + nf.format(Math.ceil(c.begleitAxt / 2)) + " LKav oder SKav, nie Speer oder Schwert. Reichen die Truppen eines Dorfs nicht für alle seine AGs, bekommen alle gleich viel; gewarnt wird unter " + plural(Math.min(c.begleitMin, c.begleitAxt), "Axt", "Äxten") + " je AG, für ein leeres Dorf mit Wall 0 genügen rechnerisch 3. Verplant werden nur AGs, die frühestens " + plural(c.vorlaufMin, "Minute", "Minuten") + " nach dem Rechnen losmüssen, so bleibt Zeit zum Exportieren" +
+  $("cfg-note").textContent = "Je Ziel " + plural(c.agsJeZiel, "AG", "AGs") + ", immer vom selben Spieler. Wie sie losgehen, steht in Abschnitt 1 und je Spieler abweichend in Abschnitt 4. Welche Ziele AGs bekommen, bestimmen Rang und Vorrang in Abschnitt 6; die Dörfer sind so verteilt, dass die Laufzeiten zusammen möglichst kurz sind. Übrige AGs gehen aus mehreren Dörfern zusammen auf Ziele, die sonst leer ausgingen. Je Dorf und Ziel gehen nie mehr AGs zusammen los, als die Versandart erlaubt. AGs aus verschiedenen Dörfern kommen im Abstand von " + c.abstandMs + " ms an, innerhalb eines Trains gibt das Spiel " + (W && W.attack_gap_ms || 200) + " ms vor. Jedes AG bekommt bis zu " + nf.format(c.begleitAxt) + " Äxten Begleitschutz, ersatzweise " + nf.format(Math.ceil(c.begleitAxt / 2)) + " LKav oder SKav, nie Speer oder Schwert. Reichen die Truppen eines Dorfs nicht für alle seine AGs, bekommen alle gleich viel; gewarnt wird unter " + plural(Math.min(c.begleitMin, c.begleitAxt), "Axt", "Äxten") + " je AG, für ein leeres Dorf mit Wall 0 genügen rechnerisch 3. Verplant werden nur AGs, die frühestens " + plural(c.vorlaufMin, "Minute", "Minuten") + " nach dem Rechnen losmüssen, so bleibt Zeit zum Exportieren" +
     (c.versatzS ? ", zwischen zwei Trains eines Spielers mindestens " + plural(c.versatzS, "Sekunde", "Sekunden") : "") + ".";
   zeigenClean();
   zeigenPlan();
@@ -506,7 +506,7 @@ function zeigenClean() {
     const quellen = z.zuege.map(zg => koord(zg[0].von) + " " + (zg[0].von.name || "") + (zg.length > 1 || z.zuege.length > 1 ? " (" + plural(zg.length, "AG", "AGs") + ")" : "") + ", Laufzeit " + dauer(zg[0].laufMs)).join("\n");
     const erster = Math.min(...z.zuege.map(zg => zg[0].sendMs)), lang = Math.max(...z.zuege.map(zg => zg[0].laufMs)), aus = z.zuege.length === 1 ? koord(z.zuege[0][0].von) + " " + (z.zuege[0][0].von.name || "") : z.zuege.map(zg => koord(zg[0].von)).join(", ");
     return r.concat([[z.ags + (z.laufend ? " + " + z.laufend : ""), "num", z.ags, z.laufend ? z.ags + " neu, " + z.laufend + " laufend" : null]], mehrere ? [[kurz(p.spieler[z.spieler].name, 11), "l", null, p.spieler[z.spieler].name]] : [],
-      [[kurz(aus, 21), "l", null, quellen + (z.gemischt ? "\naus übrigen AGs zusammengestellt" : "")], [dauer(lang), "num", Math.round(lang / 1000)], [zeit(erster).slice(0, -4), "num", Math.round(erster / 1000)]]);
+      [[kurz(aus, 21), "l", null, quellen], [dauer(lang), "num", Math.round(lang / 1000)], [zeit(erster).slice(0, -4), "num", Math.round(erster / 1000)]]);
   };
   const spalten = [["#", "rank", true], ["Ziel", "num", true], ["Spieler", "l", "text"], ["Punkte", "num", true], ["Offs", "num", true], ["Volle Offs", "num", true], ["Moral", "num", true], ["Volle Deff im Dorf", "l", true], ["Off im Dorf", "l", true]]
     .concat(mitTr ? [["AGs", "num", true]].concat(mehrere ? [["Von", "l", "text"]] : [], [["Aus", "l", "text"], ["Laufzeit", "num", true], ["Abschick", "num", true]]) : []);
@@ -547,34 +547,44 @@ function zeigenPlan() {
   teile.push(sum);
   if (knapp) teile.push(el("p", "ap-warn", plural(knapp, "Ziel bleibt", "Ziele bleiben") + " ohne volle Zahl AGs, der Grund steht je Ziel in Abschnitt 6."));
   if (nacht) teile.push(el("p", "ap-warn", plural(nacht, "AG kommt", "AGs kommen") + " im Nachtbonus an, weil die letzte Off dort landet."));
-  teile.push(el("p", "ap-note", "In DS-Ultimate einen Angriffsplan für Welt 259 öffnen, „Import DS-Ultimate“ (JSON) oder „Import Workbench“ (Zeilen) wählen, einfügen. Symbol: AG. Abschickzeiten, die schon vorbei sind (durchgestrichen), kommen nicht mit."));
+  teile.push(el("p", "ap-note", "In DS-Ultimate einen Angriffsplan für Welt 259 öffnen, „Import DS-Ultimate“ (JSON) oder „Import Workbench“ (Zeilen) wählen, einfügen. Ein Train ist dort ein einziger Befehl mit allen AGs und dem gesamten Begleitschutz, etwa 200 Axt und 4 AGs. Symbol: AG. Abschickzeiten, die schon vorbei sind (durchgestrichen), kommen nicht mit."));
   p.spieler.forEach((sp, i) => {
     const b0 = sp.befehle, t = el("div", "ag-plan-sp"), trains = b0.filter(b => b.nr === 1).length, bauen = b0.filter(b => b.bauen).length;
-    t.append(el("h3", null, sp.name + ": " + plural(b0.length, "AG", "AGs") + (trains < b0.length ? " in " + plural(trains, "Abschickvorgang", "Abschickvorgängen") : ""))); t.append(el("p", "ap-note", "Versandart: " + versandText(sp.versand) + (p.ziele.some(z => z.gemischt && z.spieler === i) ? "; übrige AGs auch anders" : "") + "."));
+    t.append(el("h3", null, sp.name + ": " + plural(b0.length, "AG", "AGs") + (trains < b0.length ? " in " + plural(trains, "Abschickvorgang", "Abschickvorgängen") : ""))); t.append(el("p", "ap-note", "Versandart: " + versandText(sp.versand) + (sp.versand.nah > 1 && p.ziele.some(z => z.gemischt && z.spieler === i) ? "; übrige AGs auch in kleineren Trains" : "") + "."));
     if (!b0.length) { t.append(el("p", "ap-note", "Keine AGs verplant. " + (p.doerfer.some(d => d.spieler === i) ? "Kein Ziel ist rechtzeitig erreichbar oder alle sind schon belegt." : "In dieser Übersicht steht kein Dorf mit AGs, die Zahl lässt sich in Abschnitt 4 anpassen."))); teile.push(t); return; }
     const wenig = b0.filter(b => b.knapp).length;
     if (wenig) t.append(el("p", "ap-warn", plural(wenig, "AG hat", "AGs haben") + " weniger als " + plural(Math.min(p.c.begleitMin, p.c.begleitAxt), "Axt", "Äxte") + " Begleitschutz, unten markiert."));
     if (bauen) t.append(el("p", "ap-warn", plural(bauen, "AG ist", "AGs sind") + " bis zum Abschicken noch zu bauen, unten markiert."));
     t.append(exportZeile(sp));
-    t.append(tabelle(["Abschick", "Herkunft", "Ziel", "Train", "Laufzeit", "Begleitschutz", "Ankunft"], b0.map(b => ({cls: b.sendMs < Date.now() ? "vorbei" : null, zellen: [
-      zeit(b.sendMs), koord(b.von) + " " + (b.von.name || ""), zielText(b.nach), (b.zugN > 1 ? "AG " + b.nr + " von " + b.zugN : "einzeln") + (b.bauen ? " (noch bauen)" : ""), dauer(b.laufMs),
-      (truppen(b.units) || "ohne") + (b.split ? " (Off geteilt)" : "") + (b.knapp ? " (zu wenig Begleitschutz)" : ""), zeit(b.arrivalMs) + (b.versatzMs >= 1000 ? " (+" + nf1.format(b.versatzMs / 1000) + " s)" : "")]}))));
-    if (b0.some(b => b.versatzMs >= 1000)) t.append(el("p", "ap-note", "„+ s“ hinter der Ankunft: so viel später als das früheste AG hinter der letzten Off, damit zwischen zwei Trains Zeit zum Abschicken bleibt."));
+    // eine Zeile je Abschickvorgang (Dennis 30.12.2026 16:29): ein Train wird im Spiel mit einem Klick geschickt
+    const zuege = p.ziele.filter(z => z.spieler === i).flatMap(z => z.zuege).sort((x, y) => x[0].sendMs - y[0].sendMs);
+    const schutz = zg => {
+      const m = new Map();
+      zg.forEach(b => { const x = truppen(b.units) || "ohne"; m.set(x, (m.get(x) || 0) + 1); });
+      return (zg.length === 1 ? [...m.keys()][0] : m.size === 1 ? "je " + [...m.keys()][0] : [...m].map(([x, k]) => k + " × " + x).join("; ")) + (zg[0].split ? " (Off geteilt)" : "") + (zg.some(b => b.knapp) ? " (zu wenig Begleitschutz)" : "");
+    };
+    t.append(tabelle(["Abschick", "Herkunft", "Ziel", "Versand", "Laufzeit", "Begleitschutz", "Ankunft"], zuege.map(zg => {
+      const b = zg[0], letztes = zg[zg.length - 1], bau = zg.filter(x => x.bauen).length;
+      return {cls: b.sendMs < Date.now() ? "vorbei" : null, zellen: [zeit(b.sendMs), koord(b.von) + " " + (b.von.name || ""), zielText(b.nach),
+        (zg.length > 1 ? zg.length + "er-Train" : "einzeln") + (bau ? zg.length > 1 ? " (" + bau + " AG" + (bau > 1 ? "s" : "") + " noch bauen)" : " (noch bauen)" : ""), dauer(b.laufMs), schutz(zg),
+        zeit(b.arrivalMs) + (zg.length > 1 ? " bis " + zeit(letztes.arrivalMs).slice(7) : "") + (b.versatzMs >= 1000 ? " (+" + nf1.format(b.versatzMs / 1000) + " s)" : "")]};
+    })));
+    if (zuege.some(zg => zg[0].versatzMs >= 1000)) t.append(el("p", "ap-note", "„+ s“ hinter der Ankunft: so viel später als das früheste AG hinter der letzten Off, damit zwischen zwei Abschickvorgängen Zeit bleibt."));
     const rest = p.doerfer.filter(d => d.spieler === i && d.uebrig > 0);
-    if (rest.length) t.append(el("p", "ap-note", "AGs, die im Dorf bleiben: " + rest.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ") + ". Für sie passt kein weiteres Ziel (Reichweite, Laufzeit, Mindestwerte oder zu wenige AGs)" + (p.c.spam ? "." : "; mit „AG-Spam“ (Abschnitt 5) gehen sie zusätzlich auf voll belegte Ziele.")));
+    if (rest.length) t.append(el("p", "ap-note", "AGs, die im Dorf bleiben: " + rest.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ") + ". Für sie passt kein weiteres Ziel (Reichweite, Laufzeit, Versandart, Mindestwerte oder zu wenige AGs)" + (p.c.spam ? "." : "; mit „AG-Spam“ (Abschnitt 5) gehen sie zusätzlich auf voll belegte Ziele.")));
     teile.push(t);
   });
   box.replaceChildren(...teile);
 }
 function exportZeile(p) {          // p: Abschickplan eines Spielers {name, befehle}
-  const offen = () => p.befehle.filter(b => b.sendMs > Date.now());
+  const alle = A.alsTrains(p.befehle), offen = () => alle.filter(b => b.sendMs > Date.now());
   const meta = () => ({title: "AGs " + p.name + " " + K.fmtZeit(ERG.now).slice(0, 6), world: WELT});
   const row = el("div", "ap-row"), n = offen().length;
   const knopf = (t, f) => { const b = el("button", "tw", t); b.type = "button"; b.addEventListener("click", () => f(b)); row.append(b); };
   knopf("Für DS-Ultimate kopieren (" + n + ")", b => { const ex = A.exportDSU(offen(), idVon, meta()); kopieren(ex.text, b, ex.n); });
   knopf("als Workbench-Zeilen kopieren", b => { const ex = A.exportWB(offen(), idVon); kopieren(ex.text, b, ex.n); });
   knopf("als Datei", () => herunterladen(A.exportDSU(offen(), idVon, meta()).text, "ags_" + p.name.replace(/[^\p{L}\p{N}_-]+/gu, "_") + "_" + K.fmtZeit(ERG.now).slice(0, 5).replace(".", "-") + ".json"));
-  const weg = p.befehle.length - n, fehlt = A.exportDSU(offen(), idVon, {}).fehlt.length;
+  const weg = alle.length - n, fehlt = A.exportDSU(offen(), idVon, {}).fehlt.length;
   if (weg || fehlt) row.append(el("span", "ap-note", (weg ? plural(weg, "Abschickzeit", "Abschickzeiten") + " schon vorbei, nicht im Export" : "") +
     (weg && fehlt ? "; " : "") + (fehlt ? plural(fehlt, "Befehl", "Befehle") + " ohne Dorf-ID in den Weltdaten" : "") + "."));
   return row;
