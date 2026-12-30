@@ -68,9 +68,9 @@ function versand(o, c) {
   return {nah: MODI[v.nah] || MODI[c.nah], fern: MODI[v.fern] || MODI[c.fern], grenze, weit: grenze + zahl("toleranzMin") * 60000, zweier: v.zweier != null ? !!v.zweier : c.zweier, zweierMax: zahl("zweierH") * 3600000};
 }
 const STANDARD = {spamMax: 6, agsJeZiel: 4, begleitAxt: 100, begleitMin: 20, vorlaufMin: 5, abstandMs: 50, nachOffMs: 100, versatzS: 5,
-                  wall: 20, deffSpeer: 8000, deffSchwert: 8000, offAb: 3000, maxLaufH: 0, grenzeH: 2, toleranzMin: 30, zweierH: 2, minOffs: 1, minVoll: 0, minPunkte: 0};
+                  wall: 20, deffSpeer: 8000, deffSchwert: 8000, offAb: 3000, maxLaufH: 0, grenzeH: 2, toleranzMin: 30, zweierH: 2, nachSpaetMin: 60, minOffs: 1, minVoll: 0, minPunkte: 0};
 const GRENZEN = {spamMax: [1, 40], agsJeZiel: [1, 20], begleitAxt: [0, 5000], begleitMin: [0, 5000], vorlaufMin: [0, 600], abstandMs: [0, 999], nachOffMs: [0, 600000], versatzS: [0, 300],
-                 wall: [0, 20], deffSpeer: [0, 100000], deffSchwert: [0, 100000], offAb: [0, 20000], maxLaufH: [0, 200], grenzeH: [0, 48], toleranzMin: [0, 600], zweierH: [0, 48], minOffs: [1, 20], minVoll: [0, 20], minPunkte: [0, 15000]};
+                 wall: [0, 20], deffSpeer: [0, 100000], deffSchwert: [0, 100000], offAb: [0, 20000], maxLaufH: [0, 200], grenzeH: [0, 48], toleranzMin: [0, 600], zweierH: [0, 48], nachSpaetMin: [0, 1440], minOffs: [1, 20], minVoll: [0, 20], minPunkte: [0, 15000]};
 /** Vorrang: so viele Stunden längere Laufzeit darf ein Ziel mit bester gegenüber einem mit schlechter Prognose kosten; rang: Rang entscheidet allein. */
 const UMWEG = {rang: Infinity, ausgewogen: 6, kurz: 2, kuerzeste: 0};
 /** Welche Ziele AGs bekommen dürfen: alle, mindestens gegen eine Off im Dorf clean, nur gegen eine volle Deff clean. */
@@ -86,7 +86,7 @@ const OFF_SPLIT = ["axe", "light", "marcher", "heavy", "ram", "catapult"];
 const koord = d => d.x + "|" + d.y;
 
 function einstellungen(cfg) {
-  const c = Object.assign({}, STANDARD, {modus: cfg && (MODI[cfg.modus] || cfg.modus === "laufzeit") ? cfg.modus : "einzeln", nah: cfg && cfg.nah === "zug2" ? "zug2" : "zug4", fern: cfg && cfg.fern === "zug2" ? "zug2" : "einzeln", zweier: !(cfg && cfg.zweier === false), alle: !!(cfg && cfg.alle), offSplit: !!(cfg && cfg.offSplit), spam: !!(cfg && cfg.spam),
+  const c = Object.assign({}, STANDARD, {modus: cfg && (MODI[cfg.modus] || cfg.modus === "laufzeit") ? cfg.modus : "einzeln", nah: cfg && cfg.nah === "zug2" ? "zug2" : "zug4", fern: cfg && cfg.fern === "zug2" ? "zug2" : "einzeln", zweier: !(cfg && cfg.zweier === false), alle: !!(cfg && cfg.alle), ohneNacht: !!(cfg && cfg.ohneNacht), offSplit: !!(cfg && cfg.offSplit), spam: !!(cfg && cfg.spam),
                                          nur: cfg && NUR.includes(cfg.nur) ? cfg.nur : "alle",
                                          vorrang: cfg && UMWEG[cfg.vorrang] != null ? cfg.vorrang : "rang"});
   // Angriffsschutz (Dennis 30.12.2026 18:15): {von, bis} in ms, bis Infinity ohne Ende, null ohne lesbaren Beginn
@@ -649,9 +649,9 @@ function planen(eingabe) {
     z.festVon = [...new Set(zuege.map(g => g.spieler))];
     if (zuege.length) { z.laufend += z.festAGs; z.nurSpieler = new Set(); }
     const pr = z.prognose;
-    // Grund, aus dem ein Ziel keine AGs bekommen darf: "eigen" (gehört schon einem der Spieler), "schutz" (Ankunft im Angriffsschutz, gilt immer), "clean" (Einstellung nur), "offs" (minOffs), "voll" (minVoll), "punkte" (minPunkte), sonst ""
+    // Grund, aus dem ein Ziel keine AGs bekommen darf: "eigen" (gehört schon einem der Spieler), "schutz" (Ankunft im Angriffsschutz) und "nacht" (im Nachtbonus) gelten immer, "clean" (Einstellung nur), "offs" (minOffs), "voll" (minVoll), "punkte" (minPunkte), sonst ""
     const frei = z.vonHand || z.laufend > 0;
-    z.gesperrt = eigene.has(xyVon(z.t)) ? "eigen" : imSchutz(c, z.ankunft, 60000) ? "schutz" : c.nur !== "alle" && pr && pr.offs.length > 0 && !(pr.deff.status > 0 || (c.nur === "off" && pr.off.status > 0)) ? "clean"
+    z.gesperrt = eigene.has(xyVon(z.t)) ? "eigen" : imSchutz(c, z.ankunft, 60000) ? "schutz" : c.ohneNacht && K.istNacht(world, z.ankunft + 60000) ? "nacht" : c.nur !== "alle" && pr && pr.offs.length > 0 && !(pr.deff.status > 0 || (c.nur === "off" && pr.off.status > 0)) ? "clean"
       : frei ? "" : c.minOffs > 1 && z.offs < c.minOffs ? "offs" : c.minVoll > 0 && (pr ? pr.eff : z.offs) < c.minVoll - 0.05 ? "voll" : z.punkte != null && z.punkte < c.minPunkte ? "punkte" : "";
   });
   // Laufzeit je Dorf und Ziel für die Verteilung, Infinity = nicht erreichbar
@@ -984,6 +984,7 @@ function nachVorschlaege({zug, bleibt, ziele, world, now, cfg}) {
     andere.forEach(t => { if (Math.abs(t - los) < pause) los = t + pause; });
     const an = los + l, ende = an + (g.n - 1) * trainMs;
     if (imSchutz(c, an, 60000) || imSchutz(c, ende, 60000) || (c.sendesperre && los >= c.sendesperre.von - 60000 && los < c.sendesperre.bis)) return null;
+    if (an - z.ankunft > c.nachSpaetMin * 60000 || (c.ohneNacht && (K.istNacht(world, an) || K.istNacht(world, ende)))) return null;          // Dennis 30.12.2026 20:56
     return {zug: Object.assign({}, g, {nach: z.t, sendMs: los, arrivalMs: an, laufMs: l, neu: true}), spaetMs: Math.max(0, an - z.ankunft), wert: zugWert(z, Math.max(0, an - z.ankunft), l, K.istNacht(world, an))};
   };
   const aus = [], z0 = zug.nach ? zielVon(zug) : null;
@@ -1007,6 +1008,35 @@ function nachVorschlaege({zug, bleibt, ziele, world, now, cfg}) {
     dazu("tausch", z1, "t" + koord(g.von) + ">" + koord(g.nach), [a.zug, b.zug], [g], Math.max(a.spaetMs, b.spaetMs), a.wert + b.wert - alt - 10);
   });
   return aus.sort((a, b) => b.wert - a.wert || (a.key < b.key ? -1 : 1));
+}
+/**
+ * Freie AGs nach der aktuellen Truppenübersicht eines Spielers mit festem Plan (Dennis 30.12.2026 20:56): was im Dorf steht, abzüglich der
+ * noch offenen Befehle. Daraus zuerst die vergessenen Züge (Zeit vorbei, laufen nicht), der Rest wird zu neuen Zügen ohne Ziel.
+ * Ergebnis {vergessen: [ids], neu: [Züge mit frei: true], frei: Zahl, fehlen: [{von, n}] AGs für offene Befehle, die nicht im Dorf stehen}.
+ */
+function freieZuege({villages, zuege, laeuft, now, groesse, cfg, spieler}) {
+  const c = einstellungen(cfg), vergessen = [], neu = [], fehlen = [];
+  let frei = 0;
+  (villages || []).filter(v => v.eigene).forEach(v => {
+    const eigene = zuege.filter(g => !g.frei && g.von.x === v.x && g.von.y === v.y && !laeuft(g)), offen = eigene.filter(g => g.sendMs > now && !g.verpasst);
+    const rest = Object.assign({}, v.eigene), nimm = g => K.UNITS.forEach(u => { rest[u] = Math.max(0, (rest[u] || 0) - (u === "snob" ? 0 : (g.units && g.units[u]) || 0)); });
+    let n = (v.eigene.snob || 0) - offen.reduce((s, g) => s + g.n, 0);
+    offen.forEach(nimm);
+    if (n < 0) fehlen.push({von: {x: v.x, y: v.y, name: v.name || ""}, n: -n});
+    if (n <= 0) return;
+    frei += n;
+    eigene.filter(g => !offen.includes(g) && g.nach).sort((a, b) => a.arrivalMs - b.arrivalMs).forEach(g => { if (g.n <= n) { vergessen.push(g.id); n -= g.n; nimm(g); } });
+    const zahlen = [];
+    while (n > 0) { const m = ganz(Math.min(groesse, n)); zahlen.push(m); n -= m; }
+    const ags = zahlen.reduce((s, m) => s + m, 0), schutz = ags ? begleitJe(rest, ags, c.begleitAxt) : [];
+    zahlen.forEach((m, i) => {
+      const units = Object.fromEntries(K.UNITS.map(u => [u, 0]));
+      schutz.splice(0, m).forEach(e => K.UNITS.forEach(u => { units[u] += e[u] || 0; }));
+      units.snob = m;
+      neu.push({id: "frei " + koord(v) + " " + (i + 1), frei: true, verpasst: true, von: {x: v.x, y: v.y, name: v.name || ""}, nach: null, n: m, sendMs: now, arrivalMs: null, units, spieler});
+    });
+  });
+  return {vergessen, neu, frei, fehlen};
 }
 /** Vorschlag anwenden: die übrigen Züge danach. */
 const nachAnwenden = (bleibt, v) => v ? bleibt.filter(g => !v.ersetzt.includes(g)).concat(v.neu) : bleibt;
@@ -1058,7 +1088,7 @@ function exportWB(befehle, idVon) {
 }
 
 const api = {MODI, STANDARD, GRENZEN, NUR, VOLLE_OFF, DSU_AG, einstellungen, begleit, begleitJe, parseZeit, leseZiele, leseDorfseiten, seitenAusBefehle, seitenZusammen, befehlKey, istOff, ohneSchutz, offBH,
-             prognose, zieleMitOffs, leseTruppen, ohneUnterwegs, agDoerfer, agsNachUpdate, versand, verteilen, verteilenKurz, verteilenGemischt, UMWEG, varianten, kennzahlen, planen, alsTrains, nachVorschlaege, nachplanen, exportDSU, exportWB};
+             prognose, zieleMitOffs, leseTruppen, ohneUnterwegs, agDoerfer, agsNachUpdate, versand, verteilen, verteilenKurz, verteilenGemischt, UMWEG, varianten, kennzahlen, planen, alsTrains, nachVorschlaege, nachplanen, freieZuege, exportDSU, exportWB};
 if (node) module.exports = api;
 else root.AG = api;
 })(typeof window !== "undefined" ? window : globalThis);

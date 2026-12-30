@@ -417,6 +417,21 @@ test("Vergessene AGs: gleiches Ziel später, freies Ziel, Tausch; die Kombinatio
   // Angriffsschutz gilt auch hier
   assert.equal(A.nachVorschlaege({zug: a, bleibt: [], ziele: ziele.slice(0, 1), world: W, now, cfg: {schutzVon: K.fmtZeit(T0 - h).slice(0, 16)}}).length, 0);
 });
+test("Nachtbonus: kein Ziel und kein Vorschlag, der darin ankommt; Verspätung begrenzt (Dennis 30.12.2026 20:56)", () => {
+  const um = (t, h, m = 0) => K.berlinToUtc(2026, 12, t, h, m, 0, 0), welt = Object.assign({}, W, {night: {active: true, start_hour: 23, end_hour: 8}}), now = um(29, 18), ziele = [[502, um(29, 22)], [503, um(29, 23, 30)], [504, um(30, 8, 5)]].map(([x, ankunft]) => ({t: {x, y: 500}, ankunft, ausOffs: 1}));
+  const p = cfg => A.planen({ziele, villages: lage([{name: "A", x: 500, y: 500, eigene: OFF(12)}]), world: welt, now, cfg: Object.assign({modus: "zug4"}, cfg)}).ziele.map(z => z.gesperrt + z.ags);
+  assert.deepEqual(p({ohneNacht: true}), ["4", "nacht0", "4"]); assert.deepEqual(p({}), ["4", "4", "4"]);
+  const l = K.travelS(welt, "snob", 2) * 1000, zug = {id: "a", von: {x: 500, y: 500, name: "A"}, nach: {x: 502, y: 500}, n: 4, sendMs: um(29, 22) - l, arrivalMs: um(29, 22), units: {snob: 4}, spieler: "P"};
+  const v = (spaetMin, cfg) => A.nachVorschlaege({zug, bleibt: [], ziele: ziele.slice(0, 1).map(z => Object.assign({laufendeAGs: 0, agHer: []}, z)), world: welt, now: zug.sendMs + (spaetMin - 5) * 60000, cfg}).length;
+  assert.equal(v(40, {ohneNacht: true}), 1); assert.equal(v(70, {ohneNacht: true, nachSpaetMin: 120}), 0, "23:10 Uhr"); assert.equal(v(70, {nachSpaetMin: 120}), 1); assert.equal(v(70, {}), 0, "mehr als 60 min");
+});
+test("Freie AGs aus der Truppenübersicht: offene Befehle behalten ihre, vergessene zuerst, Rest als neue Züge (Dennis 30.12.2026 20:56)", () => {
+  const g = (id, n, sendMs, x = 500) => ({id, von: {x, y: 500, name: "A"}, nach: {x: 510, y: 500}, n, sendMs, arrivalMs: sendMs + 1e6, units: {snob: n, axe: 40 * n}, spieler: "P"});
+  const zuege = [g("weg", 4, NOW - 9e5), g("vergessen", 4, NOW - 6e5), g("offen", 4, NOW + 9e5), g("anderes Dorf", 4, NOW + 9e5, 501)];
+  const x = A.freieZuege({villages: lage([{name: "A", x: 500, y: 500, eigene: Object.assign(OFF(15), {axe: 400})}, {name: "B", x: 501, y: 500, eigene: OFF(2)}]), zuege, laeuft: z => z.id === "weg", now: NOW, groesse: 4, cfg: {begleitAxt: 40}, spieler: "P"});
+  assert.deepEqual(x.vergessen, ["vergessen"]); assert.equal(x.frei, 11); assert.deepEqual(x.neu.map(z => z.n), [4, 2, 1], "nie ein 3er"); assert.deepEqual(x.fehlen.map(z => [z.von.x, z.n]), [[501, 2]]);
+  assert.ok(x.neu.every(z => z.units.snob === z.n && !z.nach && z.verpasst)); assert.ok(x.neu.reduce((n, z) => n + z.units.axe, 0) <= 400 - 320, "Truppen der offenen und vergessenen Befehle bleiben reserviert");
+});
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);
   const ags = {500500: 4, 501500: 0, 502500: 4}, q = A.agDoerfer(v, ags);

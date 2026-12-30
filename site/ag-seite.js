@@ -20,6 +20,7 @@ const CFG = [
   ["Abstand zwischen AGs", [["abstandMs", "ms"]], () => "Abstand der Ankunft, wenn AGs aus verschiedenen Dörfern auf dasselbe Ziel laufen. Innerhalb eines Trains gibt das Spiel " + (W && W.attack_gap_ms || 200) + " ms vor."],
   ["Abschick frühestens in", [["vorlaufMin", "Minuten"]], () => "Zeit nach dem Berechnen, die zum Exportieren bleibt. AGs, die früher losmüssten, werden nicht verplant."],
   ["Pause beim Abschicken", [["versatzS", "Sekunden"]], () => "Mindestabstand zwischen zwei Befehlen desselben Spielers, damit nie zwei in derselben Sekunde losmüssen. Ein Train zählt als ein Befehl."],
+  ["Vergessene AGs höchstens", [["nachSpaetMin", "Minuten"]], () => "So lange nach der letzten Off darf ein nachgeplantes AG höchstens ankommen (Vorschläge in Abschnitt 7). Je später, desto eher steht wieder Deff im Dorf."],
   ["Off mit den AGs schicken", [["offSplit?", ""]], () => "Verteilt die gesamten Off-Truppen eines Dorfs gleichmäßig auf seine AGs, statt nur Begleitschutz mitzugeben. Aus Deff-Dörfern geht die SKav mit, fehlender Begleitschutz wird aufgefüllt."],
   ["AG-Spam", [["spam?", "bis"], ["spamMax", "AGs je Ziel"]], () => "Bleiben AGs übrig, gehen sie zusätzlich auf Ziele, die ihre volle Zahl schon haben, höchstens bis zu dieser Zahl."]];
 const CFG_CLEAN = [
@@ -36,7 +37,7 @@ function optZeile(name, felder, text, extra) {
 const leererPlan = () => ({fremd: [], bereich: {}, dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], dochOff: [], tr: [], fest: {}, nach: {}});
 /* Friedenszeit Silvester 2026 laut Ankündigung im Spiel (Dennis 30.12.2026 18:17): Frieden ab 31.12. 10:00, Ende zufällig zwischen 01.01.
    17:30 und 18:30, hier das späteste; vom 31.12. 16:00 bis 01.01. 16:00 lassen sich keine Angriffe schicken. */
-const VORGABE = {modus: "zug4", alle: true, schutzVon: "31.12.2026 10:00", schutzBis: "01.01.2027 18:30", sendeVon: "31.12.2026 16:00", sendeBis: "01.01.2027 16:00"};
+const VORGABE = {modus: "zug4", alle: true, ohneNacht: true, schutzVon: "31.12.2026 10:00", schutzBis: "01.01.2027 18:30", sendeVon: "31.12.2026 16:00", sendeBis: "01.01.2027 16:00"};
 let S = Object.assign(leererPlan(), {sortierung: "x", cfg: Object.assign({}, VORGABE)});
 let P = null, pIdx = {}, V = null, IDS = null, W = null, SPALTEN, WELT = "de259", JOIN = null;
 const byXY = new Map();
@@ -577,6 +578,8 @@ function vorrangTabelle() {
   seite.append(el("b", null, "Welche Dörfer kommen für AGs in Frage?"),
     optZeile("Angriffsschutz", zeitraum("Angriffsschutz", ["schutzVon", "schutzBis"]), "In dieser Zeit kommt kein AG an, auch nicht hinter laufenden Offs. Offs, die dann ankommen, zählen nicht mit; läuft vorher schon eine andere Off, plant der Planer das AG hinter diese. Das Ende ist im Spiel zufällig zwischen 17:30 und 18:30 Uhr, eingetragen ist das späteste.", weg("schutz")),
     optZeile("Abschicksperre", zeitraum("Abschicksperre", ["sendeVon", "sendeBis"]), "In dieser Zeit lassen sich keine neuen Angriffe schicken, der Planer legt keinen Abschick hinein. Ein leerer Beginn schaltet die jeweilige Sperre aus."),
+    optZeile("Nachtbonus", [(() => { const x = el("label"), j = el("input"); j.type = "checkbox"; j.checked = !S.cfg.ohneNacht; j.setAttribute("aria-label", "Ankunft im Nachtbonus erlauben"); j.addEventListener("change", () => { S.cfg.ohneNacht = !j.checked; anstossen(); }); x.append(j, " Ankunft erlauben"); return x; })()],
+      (W && W.night && W.night.active ? "Auf dieser Welt von " + W.night.start_hour + " bis " + W.night.end_hour + " Uhr. " : "") + "Ohne Häkchen kommt kein AG in dieser Zeit an, auch nicht hinter einer Off, die nachts landet.", weg("nacht")),
     feld("maxLaufH", "Laufzeit der AGs", "höchstens", "Stunden", 0.5, 0, "Längere Wege vom eigenen Dorf zum Ziel werden nicht verplant."),
     feld("minOffs", "Anzahl der Offs", "mindestens", "Offs", 1, null, "So viele Offs müssen schon auf das Dorf laufen, unabhängig von ihrer Stärke. Fakes zählen nicht.", weg("offs")),
     feld("minVoll", "Stärke der Offs", "mindestens", "volle Offs", 0.1, 0, "Dieselben Offs nach Kampfkraft zusammengerechnet. 1 volle Off: " + nf.format(voll.axe) + " Axt, " + nf.format(voll.light) + " LKav, " + voll.ram + " Rammen bei 100 % Moral. Eine halbe Off zählt 0,5, eine volle bei 50 % Moral ebenfalls 0,5.", weg("voll")),
@@ -603,6 +606,7 @@ function ohneAG(z, c) {
   if (z.laufend >= c.agsJeZiel) return ["laufen schon", plural(z.laufend, "AG läuft", "AGs laufen") + " schon, keine weiteren nötig"];
   if (z.gesperrt === "eigen") return ["eigenes Dorf", "Das Dorf steht in einer der Truppenübersichten, gehört also schon einem der Spieler"];
   if (z.gesperrt === "schutz") return ["Angriffsschutz", "Das AG käme am " + zeit(z.ankunft).slice(0, -4) + " an, im Angriffsschutz"];
+  if (z.gesperrt === "nacht") return ["Nachtbonus", "Das AG käme am " + zeit(z.ankunft).slice(0, -4) + " an, im Nachtbonus"];
   if (z.gesperrt === "offs") return ["unter " + c.minOffs + " Offs", "Nur " + plural(z.offs, "Off läuft", "Offs laufen") + ", eingestellt sind mindestens " + c.minOffs];
   if (z.gesperrt === "voll") return ["unter " + nf1.format(c.minVoll) + " volle Offs", "Nach Truppen und Moral gerechnet nur " + nf1.format(z.prognose ? z.prognose.eff : z.offs) + " volle Offs, eingestellt sind mindestens " + nf1.format(c.minVoll)];
   if (z.gesperrt === "punkte") return ["unter " + nf.format(c.minPunkte) + " Punkten", "Das Dorf hat " + nf.format(z.punkte) + " Punkte, eingestellt sind mindestens " + nf.format(c.minPunkte)];
@@ -692,13 +696,13 @@ function bleiben(t, p, i) {
   const rest = p.doerfer.filter(d => d.spieler === i && d.uebrig > 0);
   if (!rest.length) return;
   const n = l => l.reduce((k, d) => k + d.uebrig, 0), liste = l => l.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ");
-  const nah = d => p.ziele.filter(z => z.gesperrt !== "eigen" && z.kandidaten.includes(d)), frei = d => nah(d).filter(z => !z.gesperrt).length, zu = d => nah(d).filter(z => z.gesperrt && z.gesperrt !== "schutz").length;
+  const nah = d => p.ziele.filter(z => z.gesperrt !== "eigen" && z.kandidaten.includes(d)), frei = d => nah(d).filter(z => !z.gesperrt).length, zu = d => nah(d).filter(z => z.gesperrt && z.gesperrt !== "schutz" && z.gesperrt !== "nacht").length;
   const leer = d => nah(d).some(z => !z.gesperrt && !z.ags && z.laufend < p.c.agsJeZiel && (!z.nurSpieler || z.nurSpieler.has(i)));
   // genug AGs für ein freies Ziel übrig, wenn ein Dorf zwei zusammen schicken dürfte?
   const v = p.spieler[i].versand, zweier = v.nah === 4 && v.fern === 1 && p.ziele.some(z => !z.gesperrt && !z.ags && z.laufend < p.c.agsJeZiel && (!z.nurSpieler || z.nurSpieler.has(i)) &&
     z.kandidaten.reduce((k, d) => k + (d.spieler === i ? Math.min(2, d.uebrig) : 0), 0) >= p.c.agsJeZiel - z.laufend);
   const gruppen = [["Kein Ziel ist rechtzeitig erreichbar", rest.filter(d => !nah(d).length)],
-    ["Erreichbare Ziele liegen im Angriffsschutz", rest.filter(d => nah(d).length && !frei(d) && !zu(d))],
+    ["Erreichbare Ziele liegen im Angriffsschutz oder im Nachtbonus", rest.filter(d => nah(d).length && !frei(d) && !zu(d))],
     ["Erreichbar sind nur Ziele, die in Abschnitt 6 ausgeschlossen sind", rest.filter(d => !frei(d) && zu(d))],
     ["Alle erreichbaren Ziele haben schon " + plural(p.c.agsJeZiel, "AG", "AGs"), rest.filter(d => frei(d) && !leer(d))],
     [!p.c.alle ? "Kein weiteres Ziel passt zu Versandart und Grenzen" : zweier ? "Reicht für ein freies Ziel nur mit einem 2er-Train über deiner Grenze von " + nf1.format(v.zweierMax / 3600000) + " h" : "Zu wenige AGs übrig, um ein freies Ziel voll zu machen", rest.filter(d => frei(d) && leer(d))]].filter(g => g[1].length);
@@ -858,7 +862,8 @@ function nachUebernehmen(name) {
   r.forEach(x => { delete S.nach[x.zug.id]; });
   speichern();
 }
-const LAGE_ZUG = {laeuft: ["läuft", "cp-gut"], offen: ["noch offen", ""], fehlt: ["Zeit vorbei, nicht unter den laufenden Befehlen", "cp-nein"], vorbei: ["Zeit vorbei", "cp-knapp"], da: ["angekommen", ""]};
+const FREI = {};          // je Spieler: eingefügter Text und Meldung unter „Freie AGs verplanen“
+const LAGE_ZUG = {frei: ["frei laut Truppenübersicht", "cp-knapp"], laeuft: ["läuft", "cp-gut"], offen: ["noch offen", ""], fehlt: ["Zeit vorbei, nicht unter den laufenden Befehlen", "cp-nein"], vorbei: ["Zeit vorbei", "cp-knapp"], da: ["angekommen", ""]};
 /** Je Spieler mit festem Plan ein Block: vergessene Befehle ankreuzen, Vorschläge, Liste. */
 function festeTeile() {
   const e = ERG, now = Date.now(), namen = festeNamen();
@@ -871,19 +876,41 @@ function festeTeile() {
   if (!namen.length) { NACH_ERG = null; return aus; }
   const befehle = e.bef.befehle.concat(...e.fremd), laufend = new Set(befehle.filter(b => b.units && b.units.snob > 0 && b.von && b.nach).map(b => koord(b.von) + ">" + koord(b.nach)));
   const mitBefehlen = new Set(befehle.filter(b => b.von).map(b => (wer(b.von.x, b.von.y) || {}).name));
-  const lage = g => laufend.has(koord(g.von) + ">" + (g.nach ? koord(g.nach) : "")) ? "laeuft" : g.sendMs > now ? "offen" : g.arrivalMs < now && !mitBefehlen.has(g.spieler) ? "da" : mitBefehlen.has(g.spieler) && g.arrivalMs > now ? "fehlt" : "vorbei";
+  const lage = g => g.frei ? "frei" : laufend.has(koord(g.von) + ">" + (g.nach ? koord(g.nach) : "")) ? "laeuft" : g.sendMs > now ? "offen" : g.arrivalMs < now && !mitBefehlen.has(g.spieler) ? "da" : mitBefehlen.has(g.spieler) && g.arrivalMs > now ? "fehlt" : "vorbei";
   nachRechnen();
   namen.forEach(name => {
     const f = S.fest[name], t = el("div", "ag-plan-sp"), knoepfe = el("div", "ap-row"), knopf = (text, fn, tip) => { const b = el("button", "tw", text); b.type = "button"; if (tip) b.title = tip; b.addEventListener("click", () => fn(b)); return b; };
     const neuRechnen = () => { speichern(); zeigenPlan(); neuWer(); }, verpasst = f.zuege.filter(g => g.verpasst), fehlen = f.zuege.filter(g => !g.verpasst && lage(g) === "fehlt");
     t.append(el("h3", null, name + ": fester Plan mit " + plural(f.zuege.length, "Befehl", "Befehlen")),
-      el("p", "ap-note", "Stand " + uhr.format(new Date(f.stand)) + " Uhr. Er bleibt, bis " + name + " oben bei „Neu berechnen für“ angekreuzt ist. Hast du einen Befehl nicht abgeschickt, kreuz ihn unten in der Liste an, dann erscheinen Vorschläge für diese AGs."));
+      el("p", "ap-note", "Stand " + uhr.format(new Date(f.stand)) + " Uhr. Er bleibt, bis " + name + " oben bei „Neu berechnen für“ angekreuzt ist. Hast du einen Befehl nicht abgeschickt, füg deine aktuelle Truppenübersicht ein oder kreuz ihn unten in der Liste an, dann erscheinen Vorschläge für diese AGs."));
     if (fehlen.length) knoepfe.append(knopf(plural(fehlen.length, "fehlenden Befehl", "fehlende Befehle") + " ankreuzen", () => { fehlen.forEach(g => { g.verpasst = true; }); delete f.neu; neuRechnen(); }, "Abschickzeit vorbei, aber nicht unter den laufenden Befehlen"));
     const offene = () => f.zuege.filter(g => !g.verpasst && g.nach && g.sendMs > Date.now());
     if (offene().length) knoepfe.append(knopf("Für DS-Ultimate kopieren (" + offene().length + ")", b => { const ex = A.exportDSU(offene().map(x => Object.assign({slow: "snob"}, x)), idVon, {title: "AGs " + name, world: WELT}); kopieren(ex.text, b, ex.n); delete f.neu; speichern(); neuWer(); }, "Alle noch offenen Befehle dieses festen Plans"));
     knoepfe.append(knopf("Festen Plan entfernen", () => { delete S.fest[name]; neuRechnen(); }, "Danach gilt für diesen Spieler wieder der gerechnete Plan"));
     if (f.vorher) knoepfe.append(knopf("Letzte Änderung zurücknehmen", () => { const v = JSON.parse(f.vorher); f.zuege = v.zuege; f.loeschen = v.loeschen; delete f.vorher; neuRechnen(); }));
     t.append(knoepfe);
+    // aktuelle Truppenübersicht einfügen, freie AGs daraus verplanen (Dennis 30.12.2026 20:56)
+    const st = FREI[name] || (FREI[name] = {text: "", note: "", cls: "ap-note"}), feld = el("textarea", "ap-ta"), fz = el("div", "ap-row"), hatTr = S.tr.some(x => x.name === name);
+    feld.value = st.text; feld.spellcheck = false; feld.style.minHeight = "44px"; feld.placeholder = "Aktuelle Truppenübersicht von " + name + " (Übersichten › Truppen, Ansicht „Alle“, Strg+A) hier einfügen" + (hatTr ? "; leer: die letzte aus Abschnitt 4" : ""); feld.setAttribute("aria-label", "Aktuelle Truppenübersicht von " + name);
+    feld.addEventListener("input", () => { st.text = feld.value; });
+    fz.append(knopf("Freie AGs verplanen", () => {
+      const fertig = (cls, text) => { st.cls = cls; st.note = text; zeigenPlan(); };
+      if (st.text.trim()) {
+        const w = besitzer(lies(st.text).villages);
+        if (!w) return fertig("ap-warn", "Truppenübersicht nicht erkannt (Übersichten › Truppen, Ansicht „Alle“, Strg+A).");
+        if (w.name !== name) return fertig("ap-warn", "Diese Übersicht gehört " + w.name + ", nicht " + name + ".");
+        truppenDazu(st.text); st.text = ""; truppenListe(); rechnen();
+      }
+      const tr = S.tr.find(x => x.name === name);
+      if (!tr) return fertig("ap-warn", "Erst die aktuelle Truppenübersicht von " + name + " einfügen.");
+      f.zuege = f.zuege.filter(g => !g.frei);
+      const x = A.freieZuege({villages: standVon(tr).villages, zuege: f.zuege, laeuft: g => lage(g) === "laeuft", now: Date.now(), groesse: A.versand(tr.versand, A.einstellungen(S.cfg)).nah, cfg: S.cfg, spieler: name}), ids = new Set(x.vergessen);
+      f.zuege.forEach(g => { g.verpasst = ids.has(g.id); }); f.zuege.push(...x.neu); delete f.neu; S.nach = {};
+      speichern(); zeigenStand();
+      fertig(x.fehlen.length ? "ap-warn" : "ap-done", (x.frei ? plural(x.frei, "AG ist", "AGs sind") + " frei" + (x.vergessen.length ? ", davon " + plural(x.vergessen.length, "vergessener Befehl", "vergessene Befehle") : "") + ". Vorschläge stehen darunter." : "Keine freien AGs: Alles, was im Dorf steht, ist für noch offene Befehle verplant.") +
+        (x.fehlen.length ? " Für offene Befehle fehlen noch AGs: " + x.fehlen.map(d => koord(d.von) + " " + d.von.name + " (" + d.n + ")").join(", ") + "." : ""));
+    }), el("span", st.cls, st.note));
+    t.append(feld, fz);
     const wahl = nachAuswahl(name);
     if (verpasst.length) {
       t.append(el("p", "ap-note", "Vorschläge gerechnet für " + uhr.format(new Date(now)) + " Uhr, Abschick frühestens " + A.einstellungen(S.cfg).vorlaufMin + " Minuten später (Abschnitt 5). „Nach der letzten Off“: je länger, desto eher steht wieder Deff im Dorf."));
@@ -895,12 +922,12 @@ function festeTeile() {
       if (wahl.weg.some(g => g.nach)) t.append(el("p", "ap-note", "Dafür in DS-Ultimate löschen: " + wahl.weg.filter(g => g.nach).map(zugText).join("; ") + "."));
       t.append(r);
     } else if (f.loeschen && f.loeschen.length) t.append(el("p", "ag-hinweis cp-knapp", "Übernommen. In DS-Ultimate noch löschen: " + f.loeschen.join("; ") + "."));
-    const rang = {fehlt: 0, vorbei: 1, offen: 2, laeuft: 3, da: 4}, liste = f.zuege.slice().sort((a, b) => a.sendMs - b.sendMs);
+    const rang = {frei: 0, fehlt: 0, vorbei: 1, offen: 2, laeuft: 3, da: 4}, liste = f.zuege.slice().sort((a, b) => a.sendMs - b.sendMs);
     const tab = table([["Nicht geschickt", "l"], ["Abschick", "num", true], ["Herkunft", "l", "text"], ["Ziel", "l", "text"], ["AGs", "num", true], ["Laufzeit", "num", true], ["Ankunft", "num", true], ["Stand", "l", true]], liste.map(g => {
       const l = el("label"), i = el("input"), s = LAGE_ZUG[lage(g)]; i.type = "checkbox"; i.checked = !!g.verpasst; i.setAttribute("aria-label", "Nicht geschickt: " + zugText(g));
-      i.addEventListener("change", () => { g.verpasst = i.checked; if (!i.checked) delete S.nach[g.id]; delete f.neu; neuRechnen(); });
+      i.addEventListener("change", () => { if (g.frei) f.zuege = f.zuege.filter(x => x !== g); g.verpasst = i.checked; if (!i.checked) delete S.nach[g.id]; delete f.neu; neuRechnen(); });
       l.append(i, g.verpasst ? " vergessen" : ""); l.className = "ag-lauf-z";
-      return [[l, "l"], [g.nach ? zeit(g.sendMs) : "–", "num", g.sendMs], [koord(g.von) + " " + (g.von.name || ""), "l"], [g.nach ? zielText(g.nach) : "von Hand eingetragen", "l"], [String(g.n), "num", g.n], [g.nach ? dauer(g.arrivalMs - g.sendMs) : "–", "num", g.nach ? g.arrivalMs - g.sendMs : 0],
+      return [[l, "l"], [g.nach ? zeit(g.sendMs) : "–", "num", g.sendMs], [koord(g.von) + " " + (g.von.name || ""), "l"], [g.nach ? zielText(g.nach) : "–", "l"], [String(g.n), "num", g.n], [g.nach ? dauer(g.arrivalMs - g.sendMs) : "–", "num", g.nach ? g.arrivalMs - g.sendMs : 0],
         [g.nach ? zeit(g.arrivalMs) : "–", "num", g.arrivalMs || 0], [el("span", s[1], (g.neu ? "neu, " : "") + s[0]), "l", rang[lage(g)]]];
     }), {sort: 1, dir: "asc"}), platz = el("div", "ap-scroll cp-tab ag-lauf"); platz.append(tab);
     t.append(klapp("fest-" + name, "Befehle im festen Plan (" + f.zuege.length + ")", platz));
@@ -913,8 +940,8 @@ const VORSCHLAG = {spaeter: "gleiches Ziel, später", ziel: "anderes Ziel", taus
 /** Vorschläge für einen vergessenen Zug, zum Auswählen. */
 function vorschlagKasten(g) {
   const r = NACH_ERG.r.find(x => x.zug.id === g.id), box = el("div", "ag-nach"), gewaehlt = r.wahl ? r.wahl.key : "-", beste = NACH_ERG.beste.get(g.id);
-  box.append(el("b", null, koord(g.von) + " " + (g.von.name || "") + ": " + plural(g.n, "AG", "AGs") + (g.nach ? ", geplant auf " + zielText(g.nach) + " um " + zeit(g.sendMs).slice(7, 15) : "")));
-  if (!r.vorschlaege.length) { box.append(el("p", "ap-warn", "Kein Vorschlag: Kein Ziel mit passender Zahl freier Plätze ist noch erreichbar. Die AGs bleiben im Dorf.")); return box; }
+  box.append(el("b", null, koord(g.von) + " " + (g.von.name || "") + ": " + plural(g.n, "AG", "AGs") + (g.nach ? ", geplant auf " + zielText(g.nach) + " um " + zeit(g.sendMs).slice(7, 15) : ", frei laut Truppenübersicht")));
+  if (!r.vorschlaege.length) { box.append(el("p", "ap-warn", "Kein Vorschlag: Kein Dorf, dem genau " + plural(g.n, "AG fehlt", "AGs fehlen") + ", ist höchstens " + A.einstellungen(S.cfg).nachSpaetMin + " Minuten nach seiner letzten Off" + (S.cfg.ohneNacht ? " und außerhalb des Nachtbonus" : "") + " erreichbar. Die AGs bleiben im Dorf.")); return box; }
   const liste = r.vorschlaege.slice(0, 6), gleich = r.vorschlaege.find(v => v.art === "spaeter"); if (gleich && !liste.includes(gleich)) liste.push(gleich); if (r.wahl && !liste.some(v => v.key === gewaehlt)) liste.push(r.wahl);
   const waehlen = key => { if (key === beste) delete S.nach[g.id]; else S.nach[g.id] = key; speichern(); zeigenPlan(); };
   const radio = key => { const i = el("input"); i.type = "radio"; i.name = "nach-" + g.id; i.checked = key === gewaehlt; i.setAttribute("aria-label", key === "-" ? "Im Dorf lassen" : "Vorschlag wählen"); i.addEventListener("change", () => waehlen(key)); return i; };
