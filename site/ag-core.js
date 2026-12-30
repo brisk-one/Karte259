@@ -41,8 +41,9 @@
      (Einordnung wie „Dörfer sortieren“) geben nur ihre SKav mit. Ersetzt den Begleitschutz; reicht es nicht für begleitMin,
      steht das AG als knapp in der Liste.
    - Option spam (AG-Spam, Dennis 18.12.2026 06:10): nach dem Vollbelegen alle übrigen AGs so früh wie möglich hinter die letzte
-     Off, bis spamMax AGs je Ziel, für möglichst viele Timing-Versuche. Nur auf Ziele, die schon agsJeZiel AGs haben (Dennis
-     30.12.2026 16:17: immer volle 4 je Ziel, sonst brauchen die AGs nicht los).
+     Off, bis spamMax AGs je Ziel, für möglichst viele Timing-Versuche. Am Ende laufen auf jedes Ziel mindestens
+     agsJeZiel AGs, sonst keine (Dennis 30.12.2026 16:17 und 16:19: weniger als 4 adeln nicht). Neue Ziele, die ein Spieler mit
+     übrigen AGs noch voll bekommt, sind da schon belegt; der Rest geht zusätzlich auf voll belegte.
    - Mindestens minOffs laufende Offs und minVoll volle Offs (mit Moral gerechnet, eff der Prognose) je Ziel (Dennis 30.12.2026
      16:14) und Dörfer ab minPunkte Punkten (16:16), sonst keine AGs. Ausgenommen sind Ziele von Hand (Abschnitt 3) und Ziele, auf die schon AGs laufen.
    Ohne DOM, im Browser window.AG (braucht window.Angriff, window.Sortieren und window.AGKampf), in Node module.exports. */

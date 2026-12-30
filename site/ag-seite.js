@@ -619,7 +619,7 @@ function felder() {
     m.type = "number"; m.min = A.GRENZEN.spamMax[0]; m.max = A.GRENZEN.spamMax[1]; m.value = c.spamMax; m.style.width = "4em";
     i.addEventListener("change", () => { S.cfg.spam = i.checked; speichern(); rechnen(); zeigen(); });
     m.addEventListener("change", () => { S.cfg.spamMax = m.value; speichern(); rechnen(); zeigen(); });
-    l.append(i, " AG-Spam: alle übrigen AGs so früh wie möglich hinter die letzte Off, bis ", m, " AGs je Ziel");
+    l.append(i, " AG-Spam: jedes Ziel bekommt zuerst seine volle Zahl AGs, erst dann gehen übrige zusätzlich mit, bis ", m, " AGs je Ziel");
     return l;
   })());
 }

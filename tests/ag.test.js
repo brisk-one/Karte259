@@ -261,7 +261,7 @@ test("Stammes-Truppenübersicht: gelesen wie die eigene, Truppen unterwegs nach 
   const n = A.leseTruppen(["Dorf (1)", "A (500|500) K55\t" + zeile("eigene", OFF(4)), zeile("im Dorf", OFF(4)), zeile("auswärts", {}), zeile("unterwegs", {}), zeile("insgesamt", OFF(4))].join("\n"), SP);
   assert.equal(n.stamm, false); assert.equal(n.villages[0].eigene.snob, 4);
 });
-test("Mindestens X Offs und X volle Offs je Ziel; AG-Spam nur auf Ziele mit AGs", () => {
+test("Mindestens X Offs und X volle Offs je Ziel; AG-Spam nie unter der vollen Zahl", () => {
   // T1: 3 Offs mit 43 % Moral (rund 1,3 volle), T2: 1 Off mit 100 %, dazu ein Ziel von Hand und eins mit laufenden AGs
   const z = mitPrognose(ang(T1, 3).concat(ang(T2, 1))), v = lage([0, 1, 2, 3].map(i => ({name: "V" + i, x: 500, y: 500 + i, eigene: OFF(4)})));
   const hand = A.leseZiele("505|505 20.12.2026 20:00:00", null, NOW).ziele[0], laeuft = {t: {x: 506, y: 500}, ankunft: T0, ausOffs: 0, laufendeAGs: 2};
@@ -277,6 +277,10 @@ test("Mindestens X Offs und X volle Offs je Ziel; AG-Spam nur auf Ziele mit AGs"
   const teil = A.planen({ziele: [{t: {x: 505, y: 500}, ankunft: T0, ausOffs: 1, laufendeAGs: 1}, {t: {x: 506, y: 500}, ankunft: T0, ausOffs: 1, laufendeAGs: 4}],
     villages: lage([{name: "A", x: 500, y: 500, eigene: OFF(2)}]), world: W, now: NOW, cfg: {modus: "zug2", spam: true, spamMax: 6}});
   assert.deepEqual(teil.ziele.map(x => x.ags), [0, 2]);
+  // mit AG-Spam zuerst neue Ziele voll, dann zusätzliche: 10 AGs auf 3 Ziele belegen zwei mit je 4, 2 gehen obendrauf, das dritte bekommt keine
+  const drei = [505, 507, 509].map(x => ({t: {x, y: 500}, ankunft: T0, ausOffs: 1}));
+  const sp = A.planen({ziele: drei, villages: lage([5, 3, 2].map((n, i) => ({name: "S" + i, x: 500, y: 500 + i, eigene: OFF(n)}))), world: W, now: NOW, cfg: {modus: "einzeln", spam: true, spamMax: 6}});
+  assert.ok(sp.ziele.every(x => x.ags === 0 || x.ags >= 4), JSON.stringify(sp.ziele.map(x => x.ags))); assert.equal(sp.ziele.filter(x => x.ags).length, 2); assert.equal(sp.befehle.length, 10);
   // 3 AGs reichen für kein Ziel: auch mit AG-Spam nicht einzeln auf ein leeres
   const s = A.planen({ziele: [ZIELE[0]], villages: lage([{name: "A", x: 500, y: 500, eigene: OFF(3)}]), world: W, now: NOW, cfg: {modus: "einzeln", spam: true}});
   assert.equal(s.befehle.length, 0); assert.equal(s.doerfer[0].uebrig, 3);
