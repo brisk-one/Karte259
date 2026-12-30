@@ -372,17 +372,45 @@ function andersAls(alt, neu, k) {
 }
 /** Laufende Angriffe je Ziel als Häkchen „Off“; Angriffe mit wenig Off-Truppen sind als Fake vorbelegt. Ziele, auf die nur Fakes
     laufen, stehen eingeklappt darunter und bekommen keine AGs. */
+/** Einklappbare Liste: der Zustand bleibt je Liste im Browser gemerkt (Dennis 30.12.2026 20:07). */
+const ZU = (() => { try { return JSON.parse(localStorage.getItem("k259-ag-zu")) || {}; } catch (e) { return {}; } })();
+function klapp(id, titel, ...inhalt) {
+  const d = el("details", "ag-klapp"), g = el("div", "ag-klapp-in");
+  d.dataset.id = id; d.open = !ZU[id]; g.append(...inhalt); d.append(el("summary", null, titel), g);
+  d.addEventListener("toggle", () => { if (d.open) delete ZU[id]; else ZU[id] = 1; try { localStorage.setItem("k259-ag-zu", JSON.stringify(ZU)); } catch (e) { /* ohne Speicher nur für diese Sitzung */ } });
+  return d;
+}
+/** Laufende Angriffe: eine schmale Zeile je Dorf, die einzelnen Angriffe zum Umstellen je Dorf aufklappbar (Dennis 30.12.2026 20:07). */
+const LAUF = {filter: "echt", suche: "", col: 0, dir: "asc", offen: new Set()};
 function zeigenSeiten() {
-  const e = ERG, c = A.einstellungen(S.cfg), w = wahl();
-  const karte = s => {
-    const box = el("div", "ag-seite"), offs = s.befehle.filter(b => b.ag > 0 || A.istOff(s.t, b, c, w));
-    const ds = S.dorfseiten.find(x => koord(x.t) === koord(s.t));
-    box.append(el("b", null, zielText(s.t) + (ds ? " · mit Dorfseite" : "") + " · " + (offs.length ? "AG ab " + zeit(Math.max(...offs.map(b => b.arrivalMs)) + c.nachOffMs) : "keine Off")));
-    const chips = el("div", "df-chips");
+  const e = ERG, c = A.einstellungen(S.cfg), w = wahl(), box = $("seiten-liste"), jetzt = Date.now();
+  if (!e.seiten.length) { box.replaceChildren(); return; }
+  const alt = box.querySelector(".cp-tab"), scroll = alt ? [alt.scrollTop, alt.scrollLeft] : [0, 0];
+  const daten = e.seiten.map(s => {
+    const ist = b => b.ag > 0 || A.istOff(s.t, b, c, w), offs = s.befehle.filter(b => !b.ag && ist(b)), gilt = A.ohneSchutz(s.t, s.befehle, S.cfg, w).filter(ist);
+    const letzte = gilt.length ? Math.max(...gilt.map(b => b.arrivalMs)) : null;
+    return {s, offs, ags: s.befehle.reduce((n, b) => n + (b.ag || 0), 0), fakes: s.befehle.filter(b => !ist(b)).length, letzte, ab: letzte == null ? null : letzte + c.nachOffMs,
+      ds: S.dorfseiten.find(x => koord(x.t) === koord(s.t)), name: spielerZuZiel(s.t) || "unbekannt", von: s.befehle.map(b => (b.von || "")).join(" ").toLowerCase()};
+  });
+  const schutz = d => c.schutz && d.ab != null && d.ab >= c.schutz.von - 60000 && d.ab < c.schutz.bis;
+  const filter = [["echt", "mit Offs oder AGs", d => d.offs.length > 0 || d.ags > 0], ["ag", "mit laufenden AGs", d => d.ags > 0], ["schutz", "im Angriffsschutz", schutz],
+    ["vorbei", "schon eingeschlagen", d => d.ab != null && d.ab < jetzt], ["fake", "nur Fakes (keine AGs)", d => d.s.befehle.length > 0 && !d.offs.length && !d.ags]];
+  const kopf = el("div", "ap-row"), zahl = el("span", "ap-note"), platz = el("div", "ap-scroll cp-tab ag-lauf"), such = el("input", "df-in");
+  const knoepfe = filter.map(([k, t, f]) => {
+    const b = el("button", "tw", daten.filter(f).length + " " + t); b.type = "button"; b.dataset.k = k; b.disabled = !daten.some(f) && LAUF.filter !== k;
+    b.addEventListener("click", () => { LAUF.filter = LAUF.filter === k ? "" : k; bauen(); });
+    return b;
+  });
+  such.type = "search"; such.placeholder = "Spieler oder Koordinate"; such.style.width = "15em"; such.value = LAUF.suche; such.setAttribute("aria-label", "Angegriffene Dörfer nach Spieler, Angreifer oder Koordinate suchen");
+  such.addEventListener("input", () => { LAUF.suche = such.value; bauen(); });
+  const alleKnopf = el("button", "tw"); alleKnopf.type = "button";
+  kopf.append(...knoepfe, such, alleKnopf, zahl);
+  const chips = d => {
+    const s = d.s, l = el("div", "df-chips");
     s.befehle.forEach(b => {
       if (b.ag) {          // laufendes AG: zählt fürs Ziel, keine Off
         const ch = el("span", "df-chip an"); ch.append(el("span", null, "AG ×" + b.ag + " " + zeit(b.arrivalMs)), el("small", null, b.von || ""));
-        chips.append(ch); return;
+        l.append(ch); return;
       }
       const k = A.befehlKey(s.t, b), an = A.istOff(s.t, b, c, w), klein = !A.istOff(s.t, b, c, null), ch = el("label", "df-chip" + (an ? " an" : "")), i = el("input");
       i.type = "checkbox"; i.checked = an;
@@ -395,28 +423,50 @@ function zeigenSeiten() {
         S.keinOff = [...kein]; S.dochOff = [...doch]; anstossen(ZAHL);
       });
       ch.append(i, el("span", null, (an ? "Off " : klein ? "Fake " : "keine Off ") + zeit(b.arrivalMs)), el("small", null, (b.units ? nf.format(A.offBH(b)) + " BH " : "") + (b.von || "")));
-      chips.append(ch);
+      l.append(ch);
     });
-    if (!s.befehle.length) chips.append(el("span", "ap-note", "keine laufenden Angriffe"));
-    box.append(chips);
-    if (ds) {
+    if (d.ds) {
       const x = el("button", "tw", "Dorfseite entfernen"); x.type = "button";
-      x.addEventListener("click", () => { S.dorfseiten = S.dorfseiten.filter(y => y !== ds); speichern(); rechnen(); zeigen(); });
-      const r = el("div", "ap-row"); r.append(x); box.append(r);
+      x.addEventListener("click", () => { S.dorfseiten = S.dorfseiten.filter(y => y !== d.ds); speichern(); rechnen(); zeigen(); });
+      l.append(x);
     }
-    return box;
+    return l;
   };
-  const nurFake = s => s.befehle.length > 0 && !s.befehle.some(b => b.ag > 0 || A.istOff(s.t, b, c, w));
-  const echt = e.seiten.filter(s => !nurFake(s)), fake = e.seiten.filter(nurFake), offen = !!document.querySelector("#seiten-liste details[open]");
-  const teile = echt.map(karte);
-  if (fake.length) {
-    const d = el("details", "ag-mehr"), g = el("div"); g.style.cssText = "display:grid; gap:6px";
-    d.append(el("summary", null, plural(fake.length, "Ziel", "Ziele") + ", auf die nur Fakes laufen (keine AGs)"), g);
-    const fuellen = () => { if (d.open && !g.childNodes.length) g.append(...fake.map(karte)); };
-    d.addEventListener("toggle", fuellen); d.open = offen; fuellen();
-    teile.push(d);
+  const zelle = d => {          // Angriffe: Knopf, aufgeklappt mit den einzelnen Angriffen
+    const k = koord(d.s.t), z = el("div", "ag-lauf-z"), b = el("button", "tw"), n = d.s.befehle.length;
+    if (!n && !d.ds) return el("span", "ap-note", "keine");
+    b.type = "button";
+    const zeichne = () => { const auf = LAUF.offen.has(k); b.textContent = auf ? "zuklappen" : plural(n, "Angriff", "Angriffe"); b.setAttribute("aria-expanded", auf ? "true" : "false"); b.setAttribute("aria-label", "Angriffe auf " + k + (auf ? " zuklappen" : " zeigen")); z.replaceChildren(b, ...(auf ? [chips(d)] : [])); };
+    b.addEventListener("click", () => { if (!LAUF.offen.delete(k)) LAUF.offen.add(k); zeichne(); b.focus(); });
+    zeichne(); return z;
+  };
+  const ohneMs = ms => zeit(ms).slice(0, -4);
+  const zeile = d => [[koord(d.s.t), "num cp-ziel", d.s.t.x * 1000 + d.s.t.y, d.ds ? "mit Dorfseite" : null], [d.name, "l"], [String(d.offs.length), "num", d.offs.length], [String(d.fakes), "num", d.fakes], [String(d.ags), "num", d.ags],
+    [d.offs.length ? ohneMs(Math.min(...d.offs.map(b => b.arrivalMs))) : "–", "num", d.offs.length ? Math.min(...d.offs.map(b => b.arrivalMs)) : null], [d.offs.length ? ohneMs(Math.max(...d.offs.map(b => b.arrivalMs))) : "–", "num", d.offs.length ? Math.max(...d.offs.map(b => b.arrivalMs)) : null],
+    d.ab == null ? ["keine Off", "num ap-note", null] : schutz(d) ? ["Angriffsschutz", "num cp-knapp", d.ab, "Alle Offs kommen im Angriffsschutz an, kein AG"] : d.ab < jetzt ? ["vorbei", "num ap-note", d.ab, (d.offs.some(b => b.arrivalMs > d.letzte) ? "Letzte Off vor dem Angriffsschutz" : "Letzte Off") + " schon eingeschlagen: " + zeit(d.letzte)] : [zeit(d.ab), "num", d.ab, "Frühestes AG, " + c.nachOffMs + " ms nach der letzten Off"],
+    [zelle(d), "l"]];
+  const spalten = [["Ziel", "num", true], ["Spieler", "l", "text"], ["Offs", "num", true], ["Fakes", "num", true], ["AGs", "num", true], ["Erste Off", "num", true], ["Letzte Off", "num", true], ["AG ab", "num", true], ["Angriffe", "l"]];
+  let liste = [];
+  function bauen() {
+    const f = filter.find(x => x[0] === LAUF.filter), q = LAUF.suche.trim().toLowerCase();
+    liste = daten.filter(d => (!f || f[2](d)) && (!q || koord(d.s.t).includes(q) || d.name.toLowerCase().includes(q) || d.von.includes(q)));
+    knoepfe.forEach(b => b.setAttribute("aria-pressed", b.dataset.k === LAUF.filter ? "true" : "false"));
+    zahl.textContent = liste.length === daten.length ? plural(liste.length, "Dorf", "Dörfer") : liste.length + " von " + plural(daten.length, "Dorf", "Dörfern");
+    const auf = liste.length > 0 && liste.every(d => LAUF.offen.has(koord(d.s.t)));
+    alleKnopf.textContent = auf ? "Alle Angriffe zuklappen" : "Alle Angriffe zeigen"; alleKnopf.disabled = !liste.length;
+    alleKnopf.onclick = () => { liste.forEach(d => { if (auf) LAUF.offen.delete(koord(d.s.t)); else LAUF.offen.add(koord(d.s.t)); }); bauen(); };
+    if (!liste.length) { platz.replaceChildren(el("p", "empty", "Kein Dorf passt zu Filter und Suche.")); return; }
+    const tab = table(spalten, liste.map(zeile), {sort: LAUF.col, dir: LAUF.dir});
+    const merken = () => setTimeout(() => {
+      const ths = [...tab.tHead.rows[0].cells], i = ths.findIndex(x => x.hasAttribute("aria-sort"));
+      if (i >= 0) { LAUF.col = i; LAUF.dir = ths[i].getAttribute("aria-sort") === "ascending" ? "asc" : "desc"; }
+    }, 0);
+    tab.tHead.addEventListener("click", merken); tab.tHead.addEventListener("keydown", merken);
+    platz.replaceChildren(tab);
   }
-  $("seiten-liste").replaceChildren(...teile);
+  bauen();
+  box.replaceChildren(klapp("lauf", "Angegriffene Dörfer (" + daten.length + ")", kopf, el("p", "ap-note", "Eine Zeile je Dorf. Unter „Angriffe“ stehen die einzelnen Angriffe: Häkchen an heißt, der Angriff zählt als Off, aus heißt Fake oder keine Off."), platz));
+  platz.scrollTop = scroll[0]; platz.scrollLeft = scroll[1];
 }
 
 /* ---------- Clean-Prognose (Dennis 30.12.2026 13:46) ---------- */
@@ -514,6 +564,7 @@ function vorrangTabelle() {
 /** Warum ein Ziel keine neuen AGs bekommt: [kurz, ausführlich]. */
 function ohneAG(z, c) {
   if (z.laufend >= c.agsJeZiel) return ["laufen schon", plural(z.laufend, "AG läuft", "AGs laufen") + " schon, keine weiteren nötig"];
+  if (z.gesperrt === "eigen") return ["eigenes Dorf", "Das Dorf steht in einer der Truppenübersichten, gehört also schon einem der Spieler"];
   if (z.gesperrt === "schutz") return ["Angriffsschutz", "Das AG käme am " + zeit(z.ankunft).slice(0, -4) + " an, im Angriffsschutz"];
   if (z.gesperrt === "offs") return ["unter " + c.minOffs + " Offs", "Nur " + plural(z.offs, "Off läuft", "Offs laufen") + ", eingestellt sind mindestens " + c.minOffs];
   if (z.gesperrt === "voll") return ["unter " + nf1.format(c.minVoll) + " volle Offs", "Nach Truppen und Moral gerechnet nur " + nf1.format(z.prognose ? z.prognose.eff : z.offs) + " volle Offs, eingestellt sind mindestens " + nf1.format(c.minVoll)];
@@ -589,7 +640,7 @@ function zeigenClean() {
   const annahme = el("details", "ag-mehr");
   annahme.append(el("summary", null, "Annahmen der Rechnung"), el("p", "ap-note", "Wall " + c.wall + ", volle Deff aus " + nf.format(c.deffSpeer) + " Speerträgern und " + nf.format(c.deffSchwert) + " Schwertkämpfern (Abschnitt 5), volle Off aus " + truppen(A.VOLLE_OFF) +
     ", Truppen der Angriffe aus der Befehlsübersicht. Verstärkung, Flaggen und Boni kennt der Planer nicht."));
-  box.replaceChildren(...(mitTr ? [vorrangTabelle()] : []), kopf, ...(mitTr ? [] : [el("p", "ap-note", "Noch ohne AGs: Truppenübersicht fehlt (Abschnitt 4).")]), legende, platz, annahme);
+  box.replaceChildren(...(mitTr ? [vorrangTabelle()] : []), ...(mitTr ? [] : [el("p", "ap-note", "Noch ohne AGs: Truppenübersicht fehlt (Abschnitt 4).")]), klapp("clean", "Alle Ziele mit Prognose (" + p.rang.length + ")", kopf, legende, platz), annahme);
   platz.scrollTop = scroll[0]; platz.scrollLeft = scroll[1];
 }
 const spielerZuZiel = t => { const w = wer(t.x, t.y); return w ? w.name : w === null ? "Barbaren" : ""; };
@@ -604,7 +655,7 @@ function bleiben(t, p, i) {
   const rest = p.doerfer.filter(d => d.spieler === i && d.uebrig > 0);
   if (!rest.length) return;
   const n = l => l.reduce((k, d) => k + d.uebrig, 0), liste = l => l.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ");
-  const nah = d => p.ziele.filter(z => z.kandidaten.includes(d)), frei = d => nah(d).filter(z => !z.gesperrt).length, zu = d => nah(d).filter(z => z.gesperrt && z.gesperrt !== "schutz").length;
+  const nah = d => p.ziele.filter(z => z.gesperrt !== "eigen" && z.kandidaten.includes(d)), frei = d => nah(d).filter(z => !z.gesperrt).length, zu = d => nah(d).filter(z => z.gesperrt && z.gesperrt !== "schutz").length;
   const leer = d => nah(d).some(z => !z.gesperrt && !z.ags && z.laufend < p.c.agsJeZiel && (!z.nurSpieler || z.nurSpieler.has(i)));
   // genug AGs für ein freies Ziel übrig, wenn ein Dorf zwei zusammen schicken dürfte?
   const v = p.spieler[i].versand, zweier = v.nah === 4 && v.fern === 1 && p.ziele.some(z => !z.gesperrt && !z.ags && z.laufend < p.c.agsJeZiel && (!z.nurSpieler || z.nurSpieler.has(i)) &&
@@ -679,12 +730,12 @@ function zeigenPlan() {
      [fehlt, "AGs laufen schon", "Auf das Ziel laufen bereits AGs, es gehen nur so viele mit, wie noch fehlen."],
      [nochBauen, "noch bauen", "Diese AGs stehen laut Übersicht noch nicht im Dorf und müssen bis zum Abschicken gebaut sein."]]
       .filter(x => x[0]).forEach(([, name, text]) => { const h = el("p", "ap-note"); h.append(el("b", null, "„" + name + "“: "), text); t.append(h); });
-    t.append(tabelle(["Abschick", "Herkunft", "Ziel", "Versand", "Laufzeit", "Begleitschutz", "Ankunft"], zuege.map(zg => {
+    t.append(klapp("plan-" + sp.name, "Abschickliste (" + zuege.length + ")", tabelle(["Abschick", "Herkunft", "Ziel", "Versand", "Laufzeit", "Begleitschutz", "Ankunft"], zuege.map(zg => {
       const b = zg[0], letztes = zg[zg.length - 1], bau = zg.filter(x => x.bauen).length;
       return {cls: b.sendMs < Date.now() ? "vorbei" : null, zellen: [zeit(b.sendMs), koord(b.von) + " " + (b.von.name || ""), zielText(b.nach),
         versandZelle(zg, sp, bau), dauer(b.laufMs), schutz(zg),
         zeit(b.arrivalMs) + (zg.length > 1 ? " bis " + zeit(letztes.arrivalMs).slice(7) : "") + (b.versatzMs >= 1000 ? " (+" + nf1.format(b.versatzMs / 1000) + " s)" : "")]};
-    })));
+    }))));
     if (zuege.some(zg => zg[0].versatzMs >= 1000)) t.append(el("p", "ap-note", "„+ s“ hinter der Ankunft: so viel später als das früheste AG hinter der letzten Off, damit zwischen zwei Abschickvorgängen Zeit bleibt."));
     teile.push(t);
   });

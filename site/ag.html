@@ -79,6 +79,12 @@
   #plan p, #clean p{margin:0}
   #plan.alt{opacity:.45}
   .ag-opt-feld input.cp-zeit{width:13em}
+  /* Listen je Dorf: einklappbar, eine schmale Zeile je Dorf */
+  details.ag-klapp>summary{cursor:pointer; font-size:13px; font-weight:700; padding:5px 10px; border:1px solid var(--edge-soft); border-radius:var(--radius); background:var(--panel-2)}
+  .ag-klapp-in{display:grid; gap:6px; grid-template-columns:minmax(0,1fr); padding-top:6px} .ag-klapp-in>*{min-width:0} .ag-klapp-in p{margin:0}
+  .ag-lauf{max-height:min(60vh,460px)} .ag-lauf table{width:auto; min-width:min(100%,900px)} .ag-lauf-z{display:flex; gap:8px; align-items:flex-start} .ag-lauf-z>button.tw{padding:0 8px; line-height:1.5; white-space:nowrap; flex:none}
+  .ag-lauf td{white-space:nowrap; vertical-align:top} .ag-lauf .df-chips{gap:3px} .ag-lauf .df-chip{padding:0 7px 0 4px; white-space:nowrap} .ag-lauf input[type="checkbox"]{accent-color:var(--accent); margin:0}
+  #seiten-liste button.tw[aria-pressed="true"]:hover:not(:disabled){background:var(--btn-on); color:var(--accent-ink)}
   .ag-bleibt{display:grid; gap:3px; border-left:3px solid var(--bad); padding-left:9px}
   .ag-hinweis{font-size:12.5px; font-weight:700}
   .ag-neu{display:grid; gap:4px} button.tw.ag-los{font-size:13.5px; padding:5px 16px}

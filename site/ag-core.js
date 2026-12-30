@@ -613,6 +613,8 @@ function planen(eingabe) {
   const ab = (eingabe.now != null ? eingabe.now : Date.now()) + c.vorlaufMin * 60000, weit = world.snob_max_dist > 0 ? world.snob_max_dist + 1e-9 : Infinity, maxLauf = c.maxLaufH > 0 ? c.maxLaufH * 3600000 : Infinity;
   const laufMs = (v, t) => K.travelS(world, "snob", K.dist(v, t)) * 1000;
   const spieler = eingabe.spieler || [{name: "", villages: eingabe.villages}], schon = new Set();
+  // Dörfer der planenden Spieler, etwa gerade geadelte mit noch laufenden Offs, sind keine Ziele
+  const eigene = new Set(spieler.flatMap(s => (s.villages || []).map(xyVon)));
   const art = spieler.map(s => versand(s.versand, c));
   // Reihenfolge (Dennis 30.12.2026 17:10, Ausnahmen sollen selten sein): 0 volle Trains bis zur Grenze und Größe fern, 1 dazu volle Trains
   // bis zur Toleranz, 2 dazu 2er-Trains. Jede Stufe bekommt nur, was die vorige übrig lässt.
@@ -639,9 +641,9 @@ function planen(eingabe) {
     const fest = spieler.map((s, p) => p).filter(p => namen.has(spieler[p].name));
     z.nurSpieler = fest.length ? new Set(fest) : null;
     const pr = z.prognose;
-    // Grund, aus dem ein Ziel keine AGs bekommen darf: "schutz" (Ankunft im Angriffsschutz, gilt immer), "clean" (Einstellung nur), "offs" (minOffs), "voll" (minVoll), "punkte" (minPunkte), sonst ""
+    // Grund, aus dem ein Ziel keine AGs bekommen darf: "eigen" (gehört schon einem der Spieler), "schutz" (Ankunft im Angriffsschutz, gilt immer), "clean" (Einstellung nur), "offs" (minOffs), "voll" (minVoll), "punkte" (minPunkte), sonst ""
     const frei = z.vonHand || z.laufend > 0;
-    z.gesperrt = imSchutz(c, z.ankunft, 60000) ? "schutz" : c.nur !== "alle" && pr && pr.offs.length > 0 && !(pr.deff.status > 0 || (c.nur === "off" && pr.off.status > 0)) ? "clean"
+    z.gesperrt = eigene.has(xyVon(z.t)) ? "eigen" : imSchutz(c, z.ankunft, 60000) ? "schutz" : c.nur !== "alle" && pr && pr.offs.length > 0 && !(pr.deff.status > 0 || (c.nur === "off" && pr.off.status > 0)) ? "clean"
       : frei ? "" : c.minOffs > 1 && z.offs < c.minOffs ? "offs" : c.minVoll > 0 && (pr ? pr.eff : z.offs) < c.minVoll - 0.05 ? "voll" : z.punkte != null && z.punkte < c.minPunkte ? "punkte" : "";
   });
   // Laufzeit je Dorf und Ziel für die Verteilung, Infinity = nicht erreichbar

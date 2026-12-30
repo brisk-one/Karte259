@@ -392,6 +392,10 @@ test("Angriffsschutz: kein AG kommt darin an, auch nicht hinter laufenden Offs (
   assert.equal(von(500), 0, "Abschick läge in der Sperre"); assert.equal(von(508), 4, "kurzer Weg: Abschick nach 16 Uhr");
   assert.equal(A.einstellungen({schutzVon: "Quatsch"}).schutz, null); assert.equal(A.einstellungen({schutzVon: "31.12.2026 10:00"}).schutz.bis, Infinity);
 });
+test("Ein Dorf der planenden Spieler ist kein Ziel, auch wenn noch Offs darauf laufen", () => {
+  const p = A.planen({ziele: [[500, 500], [502, 500]].map(([x, y]) => ({t: {x, y}, ankunft: T0, ausOffs: 1, vonHand: true})), villages: lage([{name: "A", x: 501, y: 500, eigene: OFF(8)}, {name: "neu geadelt", x: 500, y: 500, eigene: OFF(0)}]), world: W, now: NOW, cfg: {modus: "zug4"}});
+  assert.deepEqual(p.ziele.map(z => [z.gesperrt, z.ags]), [["eigen", 0], ["", 4]]);
+});
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);
   const ags = {500500: 4, 501500: 0, 502500: 4}, q = A.agDoerfer(v, ags);
