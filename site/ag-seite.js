@@ -587,7 +587,7 @@ const klein = (b, sp) => !b.spam && b.zugN < (b.laufMs <= sp.versand.grenze ? sp
 function versandZelle(zg, sp, bau) {
   const b = zg[0], z = el("span"), plus = ueberGrenze(b, sp), warn = (t, tip) => { const x = el("b", "cp-knapp", " " + t); x.title = tip; z.append(x); };
   z.append(zg.length > 1 ? zg.length + "er-Train" : "einzeln");
-  if (b.spam) z.append(" (zusätzlich)"); else if (b.fehlten && zg.length < sp.versand.nah) z.append(" (" + b.fehlten + ")");
+  if (b.spam) z.append(" (AG-Spam)"); else if (b.fehlten && zg.length < sp.versand.nah) z.append(" (" + b.fehlten + ")");
   if (plus) warn("+" + plus + " min über der Grenze", "Voller Train mit längerer Laufzeit als eingestellt");
   if (ausnahme(b, sp)) warn("Ausnahme", "Ohne diesen 2er-Train blieben AGs im Dorf");
   if (zg.length === 1 && !b.spam && !b.fehlten && klein(b, sp)) z.append(" (Rest im Dorf)");
@@ -626,6 +626,14 @@ function zeigenPlan() {
     const lang = zuege.filter(zg => ueberGrenze(zg[0], sp)), zwei = zuege.filter(zg => ausnahme(zg[0], sp));
     if (lang.length) t.append(el("p", "ag-hinweis cp-knapp", plural(lang.length, "voller Train läuft", "volle Trains laufen") + " länger als die Grenze von " + nf1.format(sp.versand.grenze / 3600000) + " h, weil ihre AGs sonst im Dorf blieben, höchstens " + dauer(Math.max(...lang.map(zg => zg[0].laufMs))) + ". In der Tabelle markiert."));
     if (zwei.length) t.append(el("p", "ag-hinweis cp-knapp", plural(zwei.length, "2er-Train", "2er-Trains") + " als Ausnahme bis höchstens " + nf1.format(sp.versand.zweierMax / 3600000) + " h Laufzeit, weil sonst AGs im Dorf blieben. In der Tabelle markiert."));
+    // Jede Angabe in Klammern hinter der Versandart ist über der Tabelle erklärt (Dennis 30.12.2026 17:42)
+    const spam = zuege.filter(zg => zg[0].spam).reduce((k, zg) => k + zg.length, 0), nochBauen = zuege.some(zg => zg.some(b => b.bauen));
+    const rest1 = zuege.some(zg => zg.length === 1 && !zg[0].spam && !zg[0].fehlten && klein(zg[0], sp)), fehlt = zuege.some(zg => zg[0].fehlten && !zg[0].spam && zg.length < sp.versand.nah);
+    [[spam, "AG-Spam", plural(spam, "AG geht", "AGs gehen") + " zusätzlich als Reserve mit. Das Ziel hat seine " + p.c.agsJeZiel + " AGs schon, ohne AG-Spam blieben diese AGs im Dorf. Abschaltbar in Abschnitt 5."],
+     [rest1, "Rest im Dorf", "Das Dorf hat nicht mehr genug AGs für einen vollen Train, deshalb einzeln trotz kurzer Laufzeit."],
+     [fehlt, "AGs laufen schon", "Auf das Ziel laufen bereits AGs, es gehen nur so viele mit, wie noch fehlen."],
+     [nochBauen, "noch bauen", "Diese AGs stehen laut Übersicht noch nicht im Dorf und müssen bis zum Abschicken gebaut sein."]]
+      .filter(x => x[0]).forEach(([, name, text]) => { const h = el("p", "ap-note"); h.append(el("b", null, "„" + name + "“: "), text); t.append(h); });
     t.append(tabelle(["Abschick", "Herkunft", "Ziel", "Versand", "Laufzeit", "Begleitschutz", "Ankunft"], zuege.map(zg => {
       const b = zg[0], letztes = zg[zg.length - 1], bau = zg.filter(x => x.bauen).length;
       return {cls: b.sendMs < Date.now() ? "vorbei" : null, zellen: [zeit(b.sendMs), koord(b.von) + " " + (b.von.name || ""), zielText(b.nach),
