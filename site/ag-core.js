@@ -7,8 +7,11 @@
    - als 2er-Train: je zwei AGs eines Dorfs zusammen auf ein Ziel,
    - als 4er-Train: je vier AGs eines Dorfs zusammen auf ein Ziel.
    Umsetzung (Claude, Code-Ebene):
-   - Ein Zug = n AG-Befehle aus einem Dorf auf ein Ziel (n = 1, 2 oder 4). Ein Dorf mit a AGs stellt floor(a / n) Züge,
-     der Rest bleibt im Dorf und wird gemeldet.
+   - Ein Zug = n AG-Befehle aus einem Dorf auf ein Ziel (n = 1, 2 oder 4). Ein Dorf mit a AGs stellt floor(a / n) Züge.
+   - Alle AGs verplanen (Dennis 30.12.2026 14:18): was nach den Zügen übrig ist (Dörfer mit weniger als n AGs, Züge ohne passendes
+     Ziel), geht aus mehreren Dörfern eines Spielers zusammen auf die Ziele, die noch keine AGs haben, wieder nach Rang und mit
+     kleinster Summe der Laufzeiten. Ein Ziel wird auch dabei nur ganz belegt. Was dann noch übrig ist, bleibt im Dorf und wird
+     gemeldet oder geht mit AG-Spam auf belegte Ziele.
    - Je Ziel agsJeZiel AGs, also ceil(agsJeZiel / n) Züge aus verschiedenen Dörfern. Ankunft der AGs eines Ziels nacheinander im
      Abstand abstandMs ab der Zielankunft; die Züge eines Ziels laufen in der Reihenfolge ihres Abschicks ein.
    - Verteilung (Dennis 18.12.2026 05:26, neu 30.12.2026 13:46): welche Ziele AGs bekommen, entscheidet der Rang: zuerst Ziele, die
@@ -345,9 +348,9 @@ function rangliste(ziele) {
  * Plan rechnen. eingabe {ziele (zieleMitOffs, je Ziel optional prognose), spieler [{name, villages, ags}] oder villages, world, now,
  * cfg, wer}. wer(x, y) wie bei prognose: laufen auf ein Ziel schon AGs eines dieser Spieler, bekommt es die übrigen auch von ihm.
  * Ergebnis {ziele (in Eingabereihenfolge): [{t, ankunft, offs, laufend, zuege: [[cmd]], ags, soll, erreicht, kandidaten, zuWenig,
- *           gesperrt, rang, spieler, prognose}], rang: Ziele nach Rang, befehle (nach Abschick), spieler: [{name, befehle}],
- *           doerfer: [{…, spieler, zuege, frei, rest}], c}.
- * cmd {von, nach, units, slow, sendMs, arrivalMs, nr, zug, spieler, bauen, versatzMs, begleitBH, knapp}.
+ *           gesperrt, gemischt, rang, spieler, prognose}], rang: Ziele nach Rang, befehle (nach Abschick), spieler: [{name, befehle}],
+ *           doerfer: [{…, spieler, zuege, uebrig}], c}. gemischt: aus übrigen AGs mehrerer Dörfer belegt.
+ * cmd {von, nach, units, slow, sendMs, arrivalMs, nr, zugN (AGs im Train), zug, spieler, bauen, versatzMs, begleitBH, knapp}.
  */
 function planen(eingabe) {
   const c = einstellungen(eingabe.cfg), world = eingabe.world || K.WORLD_DEFAULT, pop = world.pop || K.POP, n = MODI[c.modus];
@@ -355,14 +358,14 @@ function planen(eingabe) {
   const laufMs = (v, t) => K.travelS(world, "snob", K.dist(v, t)) * 1000;
   const spieler = eingabe.spieler || [{name: "", villages: eingabe.villages}], schon = new Set();
   const gruppen = spieler.map((s, p) => agDoerfer(s.villages, s.ags).filter(d => !schon.has(xyVon(d)) && schon.add(xyVon(d)))
-    .map(d => Object.assign(d, {spieler: p, zuege: Math.floor(d.ags / n), frei: Math.floor(d.ags / n), rest: d.ags % n, av: Object.assign({}, d.truppen)})));
+    .map(d => Object.assign(d, {spieler: p, zuege: Math.floor(d.ags / n), uebrig: d.ags, av: Object.assign({}, d.truppen)})));
   const doerfer = gruppen.flat(), zuegeJe = Math.ceil(c.agsJeZiel / n);
   const ziele = (eingabe.ziele || []).filter(z => z.ankunft != null).map(z => ({t: z.t, ankunft: z.ankunft, offs: z.ausOffs || 0, laufend: z.laufendeAGs || 0,
-    agHer: z.agHer || [], prognose: z.prognose || null, zuege: [], ags: 0, soll: zuegeJe * n, spieler: null}));
+    agHer: z.agHer || [], prognose: z.prognose || null, zuege: [], ags: 0, soll: c.agsJeZiel, spieler: null}));
   const erreichbar = (d, z) => K.dist(d, z.t) <= weit && z.ankunft - laufMs(d, z.t) >= ab;
   const brauche = z => Math.ceil(Math.max(0, c.agsJeZiel - z.laufend) / n);
   ziele.forEach(z => {
-    z.kandidaten = doerfer.filter(d => d.zuege > 0 && erreichbar(d, z));
+    z.kandidaten = doerfer.filter(d => erreichbar(d, z));
     z.naechste = z.kandidaten.reduce((m, d) => Math.min(m, laufMs(d, z.t)), Infinity);
     // Laufen schon AGs eines Spielers mit Truppenübersicht, bleibt das Ziel bei ihm
     const namen = new Set((eingabe.wer ? z.agHer.map(h => eingabe.wer(h.x, h.y)) : []).filter(Boolean).map(w => w.name));
@@ -371,37 +374,48 @@ function planen(eingabe) {
     const pr = z.prognose;
     z.gesperrt = c.nur !== "alle" && !!pr && pr.offs.length > 0 && !(pr.deff.status > 0 || (c.nur === "off" && pr.off.status > 0));
   });
-  const zugDazu = (d, z) => {
-    d.frei--;
+  const zugDazu = (d, z, m) => {          // m AGs aus d zusammen auf z
+    d.uebrig -= m;
     const lauf = laufMs(d, z.t), zug = [];
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < m; i++) {
       const esc = begleit(d.av, c.begleitAxt), units = Object.fromEntries(K.UNITS.map(u => [u, esc[u] || 0]));
       units.snob = 1;
       const bh = K.UNITS.filter(u => u !== "snob").reduce((s, u) => s + units[u] * pop[u], 0);
-      zug.push({von: {x: d.x, y: d.y, name: d.name}, nach: z.t, spieler: d.spieler, units, slow: K.langsamste(units, world), laufMs: lauf, begleitBH: bh, knapp: esc.axe + 2 * esc.light + 2 * esc.heavy < c.begleitAxt});
+      zug.push({von: {x: d.x, y: d.y, name: d.name}, nach: z.t, spieler: d.spieler, units, slow: K.langsamste(units, world), laufMs: lauf, zugN: m, begleitBH: bh, knapp: esc.axe + 2 * esc.light + 2 * esc.heavy < c.begleitAxt});
     }
-    z.zuege.push(zug); z.ags += n; z.spieler = d.spieler;
+    z.zuege.push(zug); z.ags += m; z.spieler = d.spieler;
   };
   const rang = rangliste(ziele);
   rang.forEach((z, i) => { z.rang = i + 1; });
-  const offen = rang.filter(z => !z.gesperrt && brauche(z) > 0), nrZ = new Map(offen.map((z, i) => [z, i]));
-  const kosten = gruppen.map(g => offen.map(z => Float64Array.from(g, d => erreichbar(d, z) ? laufMs(d, z.t) : Infinity)));
-  const bel = verteilen(offen, gruppen, (p, z) => kosten[p][nrZ.get(z)], brauche, (z, p) => !z.nurSpieler || z.nurSpieler.has(p));
-  bel.forEach((b, p) => b.zu.forEach((l, z) => l.forEach(i => zugDazu(gruppen[p][i], z))));
+  const offen = rang.filter(z => !z.gesperrt && brauche(z) > 0);
+  const belege = (liste, quellen, bedarf) => {
+    const nrZ = new Map(liste.map((z, i) => [z, i])), kosten = quellen.map(g => liste.map(z => Float64Array.from(g, q => erreichbar(q.d, z) ? laufMs(q.d, z.t) : Infinity)));
+    return verteilen(liste, quellen, (p, z) => kosten[p][nrZ.get(z)], bedarf, (z, p) => !z.nurSpieler || z.nurSpieler.has(p));
+  };
+  belege(offen, gruppen.map(g => g.map(d => ({d, zuege: d.zuege}))), brauche).forEach((b, p) => b.zu.forEach((l, z) => l.forEach(i => zugDazu(gruppen[p][i], z, Math.min(n, c.agsJeZiel - z.laufend - z.ags)))));   // nur so viele, wie noch fehlen
+  // Übrige AGs (Dennis 30.12.2026 14:18 „immer alle AGs verplanen“): jedes AG einzeln verteilt, AGs aus demselben Dorf auf dasselbe Ziel gehen zusammen
+  const leer = offen.filter(z => !z.zuege.length), ags = gruppen.map(g => g.flatMap(d => Array.from({length: d.uebrig}, () => ({d, zuege: 1}))));
+  if (leer.length) belege(leer, ags, z => c.agsJeZiel - z.laufend).forEach((b, p) => b.zu.forEach((l, z) => {
+    const je = new Map();
+    l.forEach(i => je.set(ags[p][i].d, (je.get(ags[p][i].d) || 0) + 1));
+    je.forEach((m, d) => zugDazu(d, z, m));
+    z.gemischt = true;
+  }));
   offen.forEach(z => { if (!z.zuege.length) z.zuWenig = true; });
   // AG-Spam (Dennis 18.12.2026 06:10): alle übrigen Trains so früh wie möglich hinter die letzte Off, auch über agsJeZiel hinaus
   // bis spamMax je Ziel; je Ziel höchstens ein Train je Dorf. Belegte Ziele zuerst, sonst das früheste Abschicken.
   if (c.spam) for (;;) {
     let best = null;
-    doerfer.filter(d => d.frei > 0).forEach(d => ziele.forEach(z => {
+    doerfer.filter(d => d.uebrig > 0).forEach(d => ziele.forEach(z => {
       if (z.gesperrt || (z.spieler != null && z.spieler !== d.spieler) || (z.nurSpieler && !z.nurSpieler.has(d.spieler))) return;
-      if (z.laufend + z.ags + n > c.spamMax || z.zuege.some(zg => zg[0].von.x === d.x && zg[0].von.y === d.y)) return;
+      const m = Math.min(n, d.uebrig, c.spamMax - z.laufend - z.ags);          // auch kleinere Trains, damit nichts übrig bleibt
+      if (m < 1 || z.zuege.some(zg => zg[0].von.x === d.x && zg[0].von.y === d.y)) return;
       if (!erreichbar(d, z)) return;
       const key = [z.ags + z.laufend > 0 ? 0 : 1, z.ankunft - laufMs(d, z.t)];
-      if (!best || key[0] < best.key[0] || (key[0] === best.key[0] && key[1] < best.key[1])) best = {d, z, key};
+      if (!best || key[0] < best.key[0] || (key[0] === best.key[0] && key[1] < best.key[1])) best = {d, z, key, m};
     }));
     if (!best) break;
-    zugDazu(best.d, best.z); best.z.spam = (best.z.spam || 0) + n;
+    zugDazu(best.d, best.z, best.m); best.z.spam = (best.z.spam || 0) + best.m;
   }
   // Ankunft: Züge eines Ziels in Abschick-Reihenfolge, innerhalb des Zugs nacheinander, je abstandMs. Versatz (Dennis 30.12.2026):
   // je Spieler liegen zwischen dem letzten AG eines Trains und dem nächsten Train mindestens versatzS beim Abschicken.

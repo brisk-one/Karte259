@@ -188,6 +188,24 @@ test("Versatz: zwei Trains eines Spielers nie in derselben Sekunde, verschiedene
   p.ziele.forEach(x => x.zuege.forEach(g => { assert.ok(g[0].arrivalMs >= x.ankunft); g.forEach((b, i) => assert.equal(b.arrivalMs, g[0].arrivalMs + 50 * i)); }));
   assert.equal(new Set(starts(A.planen({ziele: z, villages: lage(v), world: W, now: NOW, cfg: {modus: "zug4", versatzS: 0}})).map(t => Math.floor(t / 1000))).size, 1, "ohne Versatz dieselbe Sekunde");
 });
+test("Alle AGs verplanen: übrige AGs aus mehreren Dörfern eines Spielers auf Ziele ohne AGs, nach Rang", () => {
+  const z = [510, 512, 514].map((x, i) => ({t: {x, y: 500}, ankunft: T0, ausOffs: 3 - i}));
+  const v = lage([{name: "V", x: 500, y: 500, eigene: OFF(5)}, {name: "E1", x: 501, y: 500, eigene: OFF(1)}, {name: "E2", x: 502, y: 500, eigene: OFF(2)}, {name: "E3", x: 503, y: 500, eigene: OFF(1)}]);
+  const p = A.planen({ziele: z, villages: v, world: W, now: NOW, cfg: {modus: "zug4"}});
+  assert.deepEqual(p.ziele.map(x => [x.ags, !!x.gemischt]), [[4, false], [4, true], [0, false]]);
+  assert.deepEqual(p.ziele[1].zuege.map(g => [g[0].von.name, g.length]).sort(), [["E1", 1], ["E2", 2], ["E3", 1]], "die nächsten zuerst");
+  assert.equal(p.doerfer.reduce((n, d) => n + d.uebrig, 0), 1, "eins reicht für kein Ziel mehr");
+  const a = p.ziele[1].zuege.flat().map(b => b.arrivalMs);
+  assert.ok(a.every((t, i) => !i || t >= a[i - 1] + 50)); assert.ok(a[0] >= T0);
+  const s = A.planen({ziele: z, villages: v, world: W, now: NOW, cfg: {modus: "zug4", spam: true, spamMax: 6}});
+  assert.equal(s.doerfer.reduce((n, d) => n + d.uebrig, 0), 0, "mit AG-Spam bleibt nichts übrig");
+  // laufen schon 2 AGs, gehen nur 2 des Trains dorthin, die anderen 2 mit E2 auf das nächste Ziel
+  const l = A.planen({ziele: [Object.assign({laufendeAGs: 2}, z[0]), z[1]], villages: lage([{name: "V", x: 500, y: 500, eigene: OFF(4)}, {name: "E2", x: 502, y: 500, eigene: OFF(2)}]), world: W, now: NOW, cfg: {modus: "zug4"}});
+  assert.deepEqual(l.ziele.map(x => x.ags), [2, 4]); assert.equal(l.doerfer.reduce((n, d) => n + d.uebrig, 0), 0);
+  // nie aus zwei Spielern gemischt
+  const q = A.planen({ziele: [z[0]], spieler: [{name: "Ich", villages: lage([{name: "I", x: 500, y: 500, eigene: OFF(2)}])}, {name: "Er", villages: lage([{name: "E", x: 505, y: 500, eigene: OFF(2)}])}], world: W, now: NOW, cfg: {modus: "zug4"}});
+  assert.equal(q.befehle.length, 0);
+});
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);
   const ags = {500500: 4, 501500: 0, 502500: 4}, q = A.agDoerfer(v, ags);
