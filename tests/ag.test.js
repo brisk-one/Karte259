@@ -327,6 +327,17 @@ test("Volle Trains bis 30 min über der Grenze, 2er nur als Ausnahme, 3er nie (D
   // 1 läuft, 3 fehlen: auch im 4er-Modus 2 + 1 statt 3
   assert.deepEqual(zeig(A.planen({ziele: [Object.assign({laufendeAGs: 1}, z(505)[0])], villages: lage([{name: "A", x: 500, y: 500, eigene: OFF(4)}, {name: "B", x: 500, y: 501, eigene: OFF(4)}]), world: W, now: NOW, cfg: {modus: "zug4"}}))[0].split(" ").map(x => x.slice(1)).sort(), ["1", "2"]);
 });
+test("Ausnahmen sind selten: erst volle Trains bis zur Grenze und einzelne AGs, dann Toleranz, zuletzt 2er (Dennis 30.12.2026 17:10)", () => {
+  const plan = (xs, l, cfg) => A.planen({ziele: xs.map(([x, y]) => ({t: {x, y}, ankunft: T0, ausOffs: 1})), villages: lage(l.map(([n, x, y, k]) => ({name: n, x, y, eigene: OFF(k)}))), world: W, now: NOW, cfg: Object.assign({modus: "laufzeit", grenzeH: (K.travelS(W, "snob", 4) / 60 - 20) / 60}, cfg)});
+  const zeig = p => p.ziele.map(z => z.zuege.map(g => g[0].von.name + g.length).sort().join(" "));
+  // ein Ziel innerhalb der Grenze ist frei: kein Train mit Zuschlag, auch wenn das fernere Ziel höheren Rang hat
+  assert.deepEqual(zeig(plan([[504, 500], [502, 500]], [["A", 500, 500, 4]])), ["", "A4"]);
+  // vier Dörfer mit je 4 AGs, vier Ziele knapp über der Grenze: einzeln, obwohl vier Trains mit Zuschlag kürzer liefen
+  const vier = plan([[504, 500], [504, 501], [504, 502], [504, 503]], [["A", 500, 500, 4], ["B", 500, 501, 4], ["C", 500, 502, 4], ["D", 500, 503, 4]]);
+  assert.deepEqual(zeig(vier), Array(4).fill("A1 B1 C1 D1"));
+  // zwei Dörfer reichen einzeln nicht: je ein Train mit Zuschlag statt 2er-Trains
+  assert.deepEqual(zeig(plan([[504, 500], [504, 501]], [["A", 500, 500, 4], ["B", 500, 501, 4]])).sort(), ["A4", "B4"]);
+});
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);
   const ags = {500500: 4, 501500: 0, 502500: 4}, q = A.agDoerfer(v, ags);

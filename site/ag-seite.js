@@ -209,8 +209,8 @@ function laufzeitFelder(o, neu) {
   t.addEventListener("change", () => { o.toleranzMin = t.value; neu(); });
   const zl = el("label"), zi = el("input"); zi.type = "checkbox"; zi.checked = o.zweier != null ? !!o.zweier : c.zweier;
   zi.addEventListener("change", () => { o.zweier = zi.checked; neu(); });
-  zl.append(zi, " 2er-Trains als Ausnahme, wenn sonst AGs im Dorf bleiben");
-  z.append(wahl("nah", [["zug4", "4er-Trains"], ["zug2", "2er-Trains"]], c.nah), " bis ", i, " Stunden Laufzeit, volle Trains notfalls bis ", t, " Minuten länger, darüber ", wahl("fern", [["einzeln", "einzeln"], ["zug2", "2er-Trains"]], c.fern), zl);
+  zl.append(zi, " 2er-Trains als letzte Möglichkeit, bevor AGs im Dorf bleiben");
+  z.append(wahl("nah", [["zug4", "4er-Trains"], ["zug2", "2er-Trains"]], c.nah), " bis ", i, " Stunden Laufzeit, in Ausnahmefällen bis ", t, " Minuten länger, darüber ", wahl("fern", [["einzeln", "einzeln"], ["zug2", "2er-Trains"]], c.fern), zl);
   return z;
 }
 const TRAIN = {1: "einzeln", 2: "2er-Trains", 4: "4er-Trains"};
@@ -594,7 +594,7 @@ function zeigenPlan() {
       return (zg.length === 1 ? [...m.keys()][0] : m.size === 1 ? "je " + [...m.keys()][0] : [...m].map(([x, k]) => k + " × " + x).join("; ")) + (zg[0].split ? " (Off geteilt)" : "") + (zg.some(b => b.knapp) ? " (zu wenig Begleitschutz)" : "");
     };
     const lang = zuege.filter(zg => ueberGrenze(zg[0], sp)), zwei = zuege.filter(zg => ausnahme(zg[0], sp));
-    if (lang.length) t.append(el("p", "ag-hinweis cp-knapp", plural(lang.length, "voller Train läuft", "volle Trains laufen") + " länger als die Grenze von " + nf1.format(sp.versand.grenze / 3600000) + " h, höchstens " + dauer(Math.max(...lang.map(zg => zg[0].laufMs))) + ". In der Tabelle markiert."));
+    if (lang.length) t.append(el("p", "ag-hinweis cp-knapp", plural(lang.length, "voller Train läuft", "volle Trains laufen") + " länger als die Grenze von " + nf1.format(sp.versand.grenze / 3600000) + " h, weil ihre AGs sonst im Dorf blieben, höchstens " + dauer(Math.max(...lang.map(zg => zg[0].laufMs))) + ". In der Tabelle markiert."));
     if (zwei.length) t.append(el("p", "ag-hinweis cp-knapp", plural(zwei.length, "2er-Train", "2er-Trains") + " als Ausnahme, weil sonst AGs im Dorf blieben. In der Tabelle markiert."));
     t.append(tabelle(["Abschick", "Herkunft", "Ziel", "Versand", "Laufzeit", "Begleitschutz", "Ankunft"], zuege.map(zg => {
       const b = zg[0], letztes = zg[zg.length - 1], bau = zg.filter(x => x.bauen).length;
