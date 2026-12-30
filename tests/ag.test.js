@@ -160,7 +160,7 @@ test("Rang: zwei Offs mit voller Moral vor drei mit niedriger; Einstellung nur c
   assert.deepEqual(p.rang.map(x => x.t.x), [512, 510]); assert.deepEqual(p.rang.map(x => x.ags), [4, 0]);
   const v2 = lage([{name: "A", x: 500, y: 500, eigene: OFF(4)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}]);
   const nur = A.planen({ziele: z, villages: v2, world: W, now: NOW, cfg: {modus: "zug4", nur: "deff"}, wer});
-  assert.deepEqual(nur.rang.map(x => [x.ags, x.gesperrt]), [[4, false], [0, true]]);
+  assert.deepEqual(nur.rang.map(x => [x.ags, x.gesperrt]), [[4, ""], [0, "clean"]]);
 });
 test("Verteilung: kürzeste Gesamtlaufzeit statt nächstes Dorf je Ziel, AG-Reichweite 35 Felder", () => {
   const v = lage([{name: "L", x: 500, y: 500, eigene: OFF(4)}, {name: "M", x: 504, y: 500, eigene: OFF(4)}]);
@@ -260,6 +260,19 @@ test("Stammes-Truppenübersicht: gelesen wie die eigene, Truppen unterwegs nach 
   // Ansicht „Alle“ bleibt, wie sie war
   const n = A.leseTruppen(["Dorf (1)", "A (500|500) K55\t" + zeile("eigene", OFF(4)), zeile("im Dorf", OFF(4)), zeile("auswärts", {}), zeile("unterwegs", {}), zeile("insgesamt", OFF(4))].join("\n"), SP);
   assert.equal(n.stamm, false); assert.equal(n.villages[0].eigene.snob, 4);
+});
+test("Mindestens X Offs und X volle Offs je Ziel; AG-Spam nur auf Ziele mit AGs", () => {
+  // T1: 3 Offs mit 43 % Moral (rund 1,3 volle), T2: 1 Off mit 100 %, dazu ein Ziel von Hand und eins mit laufenden AGs
+  const z = mitPrognose(ang(T1, 3).concat(ang(T2, 1))), v = lage([0, 1, 2, 3].map(i => ({name: "V" + i, x: 500, y: 500 + i, eigene: OFF(4)})));
+  const hand = A.leseZiele("505|505 20.12.2026 20:00:00", null, NOW).ziele[0], laeuft = {t: {x: 506, y: 500}, ankunft: T0, ausOffs: 0, laufendeAGs: 2};
+  const plan = cfg => A.planen({ziele: [...z, hand, laeuft], villages: v, world: W, now: NOW, cfg: Object.assign({modus: "zug4"}, cfg), wer}).ziele.map(x => [x.ags, x.gesperrt]);
+  assert.deepEqual(plan({}), [[4, ""], [4, ""], [4, ""], [2, ""]]);
+  assert.deepEqual(plan({minOffs: 2}), [[4, ""], [0, "offs"], [4, ""], [2, ""]]);
+  assert.deepEqual(plan({minVoll: "1,5"}), [[0, "voll"], [0, "voll"], [4, ""], [2, ""]]);
+  assert.deepEqual(plan({minOffs: 2, minVoll: 1}), [[4, ""], [0, "offs"], [4, ""], [2, ""]]);
+  // 3 AGs reichen für kein Ziel: auch mit AG-Spam nicht einzeln auf ein leeres
+  const s = A.planen({ziele: [ZIELE[0]], villages: lage([{name: "A", x: 500, y: 500, eigene: OFF(3)}]), world: W, now: NOW, cfg: {modus: "einzeln", spam: true}});
+  assert.equal(s.befehle.length, 0); assert.equal(s.doerfer[0].uebrig, 3);
 });
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);

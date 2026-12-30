@@ -328,7 +328,7 @@ function zeigenStand(zusatz) {
     liegt.map(([, wo, knopf]) => " Nicht enthalten: eingefügter Text bei „" + wo + "“" + (knopf ? ", dort fehlt noch „" + knopf + "“." : ", er wurde nicht erkannt.")).filter((x, i, a) => a.indexOf(x) === i).join("");
   const hand = S.tr.reduce((s, t) => s + Object.keys(t.ags).length, 0), quellen = p ? p.doerfer.reduce((s, d) => s + d.ags, 0) : 0, vor = VORRANG.find(v => v[0] === c.vorrang)[1];
   $("neu-inhalt").textContent = p && S.tr.length ? "Enthalten: " + plural(S.tr.length, "Spieler", "Spieler") + " mit zusammen " + plural(quellen, "AG", "AGs") + (hand ? " (AG-Zahl in " + plural(hand, "Dorf", "Dörfern") + " von Hand)" : "") + ", " + plural(p.ziele.length, "Ziel", "Ziele") +
-    ", Vorrang „" + vor + "“" + (c.maxLaufH ? ", Laufzeit höchstens " + nf1.format(c.maxLaufH) + " Stunden" : "") + ", " + plural(c.agsJeZiel, "AG", "AGs") + " je Ziel" + (c.spam ? ", AG-Spam bis " + c.spamMax : "") + "." : "";
+    ", Vorrang „" + vor + "“" + (c.maxLaufH ? ", Laufzeit höchstens " + nf1.format(c.maxLaufH) + " Stunden" : "") + (c.minOffs > 1 ? ", nur Ziele ab " + c.minOffs + " Offs" : "") + (c.minVoll ? (c.minOffs > 1 ? " und " : ", nur Ziele ab ") + nf1.format(c.minVoll) + " vollen Offs" : "") + ", " + plural(c.agsJeZiel, "AG", "AGs") + " je Ziel" + (c.spam ? ", AG-Spam bis " + c.spamMax : "") + "." : "";
 }
 /** Zahl der AGs, die anders sind als vorher; k: woran verglichen wird. */
 function andersAls(alt, neu, k) {
@@ -438,7 +438,16 @@ function vorrangTabelle() {
   i.type = "number"; i.min = 0; i.max = A.GRENZEN.maxLaufH[1]; i.step = 0.5; i.placeholder = "offen"; i.value = e.plan.c.maxLaufH || "";
   i.addEventListener("change", () => { S.cfg.maxLaufH = i.value; speichern(); rechnen(); zeigen(); });
   l.append(i, " Stunden");
-  seite.append(l, el("span", "ap-note", "Gilt für alle Stufen. AGs, die kein Ziel innerhalb der Grenze erreichen, bleiben im Dorf."));
+  const feld = (k, vor, nach, schritt, leerBei) => {          // Mindestwerte je Ziel (Dennis 30.12.2026 16:14)
+    const x = el("label", null, vor + " "), j = el("input", "df-in");
+    j.type = "number"; j.min = A.GRENZEN[k][0]; j.max = A.GRENZEN[k][1]; j.step = schritt; j.placeholder = "offen"; j.value = e.plan.c[k] === leerBei ? "" : e.plan.c[k];
+    j.addEventListener("change", () => { S.cfg[k] = j.value; speichern(); rechnen(); zeigen(); });
+    x.append(j, " " + nach); return x;
+  };
+  const minO = feld("minOffs", "Nur Ziele mit mindestens", "Offs", 1, null), minV = feld("minVoll", "und mindestens", "vollen Offs", 0.1, 0);
+  minV.title = "Offs umgerechnet auf volle Offs bei 100 % Moral, Spalte „Volle Offs“ in der Tabelle";
+  const raus = e.plan.ziele.filter(z => z.gesperrt === "offs" || z.gesperrt === "voll").length;
+  seite.append(l, minO, minV, el("span", "ap-note", "Volle Offs: mit Moral und Truppenzahl gerechnet, siehe Spalte. " + (raus ? plural(raus, "Ziel liegt", "Ziele liegen") + " darunter und " + (raus === 1 ? "bekommt" : "bekommen") + " keine AGs. " : "") + "AGs ohne passendes Ziel bleiben im Dorf."));
   box.append(tab, seite);
   const lauf = ++variantenLauf, offen = reihen.filter(([k]) => !e.varianten[k]);
   const weiter = () => {
@@ -453,6 +462,8 @@ function vorrangTabelle() {
 /** Warum ein Ziel keine neuen AGs bekommt: [kurz, ausführlich]. */
 function ohneAG(z, c) {
   if (z.laufend >= c.agsJeZiel) return ["laufen schon", plural(z.laufend, "AG läuft", "AGs laufen") + " schon, keine weiteren nötig"];
+  if (z.gesperrt === "offs") return ["unter " + c.minOffs + " Offs", "Nur " + plural(z.offs, "Off läuft", "Offs laufen") + ", eingestellt sind mindestens " + c.minOffs];
+  if (z.gesperrt === "voll") return ["unter " + nf1.format(c.minVoll) + " vollen Offs", "Mit Moral gerechnet nur " + nf1.format(z.prognose ? z.prognose.eff : z.offs) + " volle Offs, eingestellt sind mindestens " + nf1.format(c.minVoll)];
   if (z.gesperrt) return ["nicht clean", "Voraussichtlich nicht clean, durch die Einstellung „AGs auf“ ausgeschlossen"];
   if (!z.kandidaten.length) return ["nicht erreichbar", "Kein Dorf mit AGs erreicht es rechtzeitig" + (c.maxLaufH ? " oder innerhalb von " + nf1.format(c.maxLaufH) + " Stunden Laufzeit" : "") + (W && W.snob_max_dist ? " (Reichweite " + W.snob_max_dist + " Felder)" : "")];
   return ["keine AGs frei", "Kein Spieler hat hier noch genug freie AGs in Reichweite, " + (c.vorrang === "rang" ? "Ziele mit höherem Rang gehen vor" : "andere Ziele gehen nach dem gewählten Vorrang vor")];
@@ -548,7 +559,7 @@ function zeigenPlan() {
       (truppen(b.units) || "ohne") + (b.split ? " (Off geteilt)" : "") + (b.knapp ? " (zu wenig Begleitschutz)" : ""), zeit(b.arrivalMs) + (b.versatzMs >= 1000 ? " (+" + nf1.format(b.versatzMs / 1000) + " s)" : "")]}))));
     if (b0.some(b => b.versatzMs >= 1000)) t.append(el("p", "ap-note", "„+ s“ hinter der Ankunft: so viel später als das früheste AG hinter der letzten Off, damit zwischen zwei Trains Zeit zum Abschicken bleibt."));
     const rest = p.doerfer.filter(d => d.spieler === i && d.uebrig > 0);
-    if (rest.length) t.append(el("p", "ap-note", "AGs, die im Dorf bleiben: " + rest.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ") + ". Sie reichen für kein weiteres Ziel; mit „AG-Spam“ (Abschnitt 5) gehen sie zusätzlich auf schon belegte Ziele."));
+    if (rest.length) t.append(el("p", "ap-note", "AGs, die im Dorf bleiben: " + rest.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ") + ". Für sie passt kein weiteres Ziel (Reichweite, Laufzeit, Mindestzahl an Offs oder zu wenige AGs)" + (p.c.spam ? "." : "; mit „AG-Spam“ (Abschnitt 5) gehen sie zusätzlich auf schon belegte Ziele.")));
     teile.push(t);
   });
   box.replaceChildren(...teile);
