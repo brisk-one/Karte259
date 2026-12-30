@@ -71,6 +71,7 @@
   .cp-muster{width:22px; vertical-align:-1px} .cp-muster i{width:100%}
   .cp-text{font-weight:700} .cp-gut{color:var(--good)} .cp-knapp{color:var(--cp-warn)} .cp-nein{color:var(--bad)}
   #plan p, #clean p{margin:0}
+  .ag-neu{display:grid; gap:4px} button.tw.ag-los{font-size:13.5px; padding:5px 16px}
   .ag-plan-sp{display:grid; gap:8px; border-top:2px solid var(--edge); padding-top:8px} .ag-plan-sp h3{margin:0}
 </style>
 </head>
@@ -166,8 +167,13 @@
   </section>
 
   <section class="panel" aria-labelledby="h-plan">
-    <h2 id="h-plan">7 · Abschickpläne je Spieler <span class="hint" id="plan-hint"></span></h2>
-    <div class="body" id="plan" style="display:grid; gap:10px"><p class="empty">Erst Befehle und Truppenübersicht einfügen.</p></div>
+    <h2 id="h-plan">7 · Abschickpläne je Spieler</h2>
+    <div class="body" style="display:grid; gap:10px">
+      <div class="ag-neu"><div class="ap-row"><button class="tw ag-los" type="button" id="neu-los" disabled>Neu berechnen</button>
+        <button class="tw" type="button" id="neu-laden" title="Lädt die Seite mit den neuesten Weltdaten, deine Eingaben bleiben">Seite neu laden</button><span id="neu-stand" class="ap-note" role="status"></span></div>
+        <span class="ap-note" id="neu-inhalt"></span></div>
+      <div id="plan" style="display:grid; gap:10px"><p class="empty">Erst Befehle und Truppenübersicht einfügen.</p></div>
+    </div>
   </section>
 
   <footer>AG-Planer für Welt 259: AGs einzeln oder als 2er- oder 4er-Train auf die Ziele, mit Begleitschutz, je Spieler ein Export für DS-Ultimate nach Abschickzeit.

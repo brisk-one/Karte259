@@ -167,7 +167,7 @@ function rechnen() {
   const je = new Map(seiten.map(x => [koord(x.t), x])), w = wahl();
   z.ziele.forEach(x => { const st = je.get(koord(x.t)); if (st && st.befehle.length) x.prognose = A.prognose(x.t, st.befehle, S.cfg, {wer, ich, wahl: w, world: W}); });
   const eingabe = {ziele: z.ziele, spieler, world: W, now, cfg: S.cfg, wer}, plan = z.ziele.some(x => x.ankunft != null) ? A.planen(eingabe) : null;
-  ERG = {now, ank, z, seiten, alle, bef, fremd, spieler, plan, eingabe, varianten: {}};
+  ERG = {now, ank, z, seiten, alle, bef, fremd, spieler, plan, eingabe, varianten: {}, stand: JSON.stringify(S)};
 }
 const wahl = () => ({keinOff: new Set(S.keinOff), dochOff: new Set(S.dochOff)});
 
@@ -312,6 +312,29 @@ function zeigen() {
     (c.versatzS ? ", zwischen zwei Trains eines Spielers mindestens " + plural(c.versatzS, "Sekunde", "Sekunden") : "") + ".";
   zeigenClean();
   zeigenPlan();
+  zeigenStand();
+}
+/* ---------- Neu berechnen (Dennis 30.12.2026 16:08) ----------
+   Gerechnet wird bei jeder Änderung von selbst; hier steht sichtbar, wann zuletzt und womit. */
+const uhr = new Intl.DateTimeFormat("de-DE", {timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit"});
+/** Felder mit eingefügtem Text, der erst nach einem Knopf in den Plan kommt: [Feld, wo, Knopf]. */
+const OFFEN = [["upd-bef", "Plan aktualisieren", "Aktualisieren"], ["upd-tr", "Plan aktualisieren", "Aktualisieren"], ["fremd", "Abschnitt 2", "Hinzufügen"], ["dorf", "Abschnitt 2", "Hinzufügen"], ["tr", "Abschnitt 4", null]];
+function zeigenStand(zusatz) {
+  const e = ERG, n = $("neu-stand"), p = e.plan, c = A.einstellungen(S.cfg), liegt = OFFEN.filter(([id]) => $(id).value.trim());
+  $("neu-los").disabled = false;
+  const aktuell = e.stand === JSON.stringify(S);
+  n.className = liegt.length || !aktuell ? "ap-warn" : "ap-done";
+  n.textContent = (aktuell ? "Berechnet um " + uhr.format(new Date(e.now)) + " Uhr" + (liegt.length ? "." : " mit allen Eingaben.") : "Eingaben geändert, noch nicht berechnet.") + (zusatz ? " " + zusatz : "") +
+    liegt.map(([, wo, knopf]) => " Nicht enthalten: eingefügter Text bei „" + wo + "“" + (knopf ? ", dort fehlt noch „" + knopf + "“." : ", er wurde nicht erkannt.")).filter((x, i, a) => a.indexOf(x) === i).join("");
+  const hand = S.tr.reduce((s, t) => s + Object.keys(t.ags).length, 0), quellen = p ? p.doerfer.reduce((s, d) => s + d.ags, 0) : 0, vor = VORRANG.find(v => v[0] === c.vorrang)[1];
+  $("neu-inhalt").textContent = p && S.tr.length ? "Enthalten: " + plural(S.tr.length, "Spieler", "Spieler") + " mit zusammen " + plural(quellen, "AG", "AGs") + (hand ? " (AG-Zahl in " + plural(hand, "Dorf", "Dörfern") + " von Hand)" : "") + ", " + plural(p.ziele.length, "Ziel", "Ziele") +
+    ", Vorrang „" + vor + "“" + (c.maxLaufH ? ", Laufzeit höchstens " + nf1.format(c.maxLaufH) + " Stunden" : "") + ", " + plural(c.agsJeZiel, "AG", "AGs") + " je Ziel" + (c.spam ? ", AG-Spam bis " + c.spamMax : "") + "." : "";
+}
+/** Zahl der AGs, die anders sind als vorher; k: woran verglichen wird. */
+function andersAls(alt, neu, k) {
+  const m = new Map();
+  alt.forEach(b => m.set(k(b), (m.get(k(b)) || 0) + 1));
+  return neu.filter(b => { const n = m.get(k(b)) || 0; if (n) m.set(k(b), n - 1); return !n; }).length + Math.max(0, alt.length - neu.length);
 }
 /** Laufende Angriffe je Ziel als Häkchen „Off“; Angriffe mit wenig Off-Truppen sind als Fake vorbelegt. Ziele, auf die nur Fakes
     laufen, stehen eingeklappt darunter und bekommen keine AGs. */
@@ -503,10 +526,8 @@ function zeigenPlan() {
   const box = $("plan"), e = ERG, p = e.plan;
   if (!p || !S.tr.length) {
     box.replaceChildren(el("p", "empty", !e.z.ziele.length ? "Erst laufende Befehle (Abschnitt 2) oder Ziele mit Ankunft (Abschnitt 3) eintragen." : !p ? "Erst eine Ankunft eintragen (Abschnitt 3)." : "Erst eine Truppenübersicht einfügen (Abschnitt 4)."));
-    $("plan-hint").textContent = "";
     return;
   }
-  $("plan-hint").textContent = "gerechnet " + hmf.format(new Date(e.now)) + " Uhr";
   const teile = [], sum = el("div", "df-sum"), knapp = p.ziele.filter(z => !z.erreicht).length, nacht = p.befehle.filter(b => b.nacht).length;
   [[p.ziele.length, "Ziele"], [p.befehle.length, "AG-Befehle"], [p.ziele.filter(z => z.erreicht).length + " von " + p.ziele.length, "voll belegt"]]
     .forEach(([n, t]) => { const d = el("div"); d.append(el("b", null, String(n)), " " + t); sum.append(d); });
@@ -540,7 +561,6 @@ function exportZeile(p) {          // p: Abschickplan eines Spielers {name, befe
   knopf("Für DS-Ultimate kopieren (" + n + ")", b => { const ex = A.exportDSU(offen(), idVon, meta()); kopieren(ex.text, b, ex.n); });
   knopf("als Workbench-Zeilen kopieren", b => { const ex = A.exportWB(offen(), idVon); kopieren(ex.text, b, ex.n); });
   knopf("als Datei", () => herunterladen(A.exportDSU(offen(), idVon, meta()).text, "ags_" + p.name.replace(/[^\p{L}\p{N}_-]+/gu, "_") + "_" + K.fmtZeit(ERG.now).slice(0, 5).replace(".", "-") + ".json"));
-  knopf("Neu laden und rechnen", () => { speichern(); location.replace(location.pathname + "?neu=" + Date.now()); });   // Seite und Skripte frisch, Eingaben bleiben im Browser
   const weg = p.befehle.length - n, fehlt = A.exportDSU(offen(), idVon, {}).fehlt.length;
   if (weg || fehlt) row.append(el("span", "ap-note", (weg ? plural(weg, "Abschickzeit", "Abschickzeiten") + " schon vorbei, nicht im Export" : "") +
     (weg && fehlt ? "; " : "") + (fehlt ? plural(fehlt, "Befehl", "Befehle") + " ohne Dorf-ID in den Weltdaten" : "") + "."));
@@ -658,6 +678,22 @@ $("dorf-dazu").addEventListener("click", () => {
   rechnen(); zeigen();
   n.textContent = seiten.map(x => koord(x.t) + ": " + plural(x.befehle.length, "laufender Angriff", "laufende Angriffe")).join("; ") + ", Plan neu gerechnet.";
 });
+$("neu-los").addEventListener("mousedown", () => { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); });   // Feld, in dem noch getippt wird, übernehmen
+$("neu-los").addEventListener("click", () => {
+  clearTimeout(timer); speichern(); rechnen(); zeigen();
+  // Vergleich mit dem Plan beim letzten Klick, denn dazwischen wurde schon von selbst gerechnet
+  const neu = ERG.plan ? ERG.plan.befehle : [], weg = b => koord(b.von) + ">" + koord(b.nach), n = andersAls(VERGLEICH.befehle, neu, weg);
+  const m = n ? 0 : andersAls(VERGLEICH.befehle, neu, b => weg(b) + "@" + b.sendMs + JSON.stringify(b.units));
+  zeigenStand("Seit " + VERGLEICH.seit + (n ? (n === 1 ? " ist 1 AG" : " sind " + n + " AGs") + " anders verplant." : m ? " haben " + plural(m, "AG", "AGs") + " eine andere Zeit oder anderen Begleitschutz." : " hat sich am Plan nichts geändert."));
+  VERGLEICH = {befehle: neu, seit: "dem letzten Klick"};
+});
+let VERGLEICH = {befehle: [], seit: "dem Öffnen der Seite"};
+$("neu-laden").addEventListener("click", () => { speichern(); location.replace(location.pathname + "?neu=" + Date.now()); });   // Seite und Skripte frisch, Eingaben bleiben im Browser
+/* Während in einem Feld getippt wird, das erst beim Verlassen rechnet, gilt der Stand nicht mehr als vollständig */
+$("seite").addEventListener("input", ev => {
+  if (!ERG || ev.target.closest("#clean .ap-row") || ev.target.type === "checkbox" || ev.target.tagName === "SELECT") return;
+  setTimeout(() => { if (OFFEN.some(([id]) => id === ev.target.id)) return zeigenStand(); $("neu-stand").className = "ap-warn"; $("neu-stand").textContent = "Eingabe geändert, wird übernommen, sobald du das Feld verlässt oder „Neu berechnen“ klickst."; }, 0);
+});
 $("zusatz-sperren").addEventListener("click", () => { zusatzSperren(); location.href = "./"; });
 
 /* ---------- Start ---------- */
@@ -681,5 +717,6 @@ $("zusatz-sperren").addEventListener("click", () => { zusatzSperren(); location.
   speichern();
   truppenListe();
   rechnen();
+  if (ERG.plan) VERGLEICH.befehle = ERG.plan.befehle;
   zeigen();
 })();
