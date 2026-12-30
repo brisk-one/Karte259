@@ -307,66 +307,101 @@ function zeigenSeiten() {
 /* ---------- Clean-Prognose (Dennis 30.12.2026 13:46) ---------- */
 const prozent = x => Math.round(x * 100) + " %";
 const dauer = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 3600) + ":" + String(Math.floor(s / 60) % 60).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
-/** Ein Balken: 100 % sind die Truppen im Dorf, jedes Stück räumt eine Off weg, schraffiert bleibt übrig. */
-function lageBalken(titel, f, offs) {
-  const art = f.status === 2 ? "gut" : f.status === 1 ? "knapp" : "nein", box = el("div", "cp-lage cp-" + art), z = el("div", "cp-zeile"), balken = el("div", "cp-balken");
-  const rest = nf.format(f.restBH) + " von " + nf.format(f.startBH) + " BH übrig";
-  const urteil = f.status === 2 ? "✓ clean nach Angriff " + f.nachOff : f.clean ? "± knapp clean, mit 10 % Pech nicht" : f.status === 1 ? "± nur mit Glück clean, sonst " + rest : "✗ nicht clean, " + rest;
-  z.append(el("span", null, titel), el("span", "cp-urteil", urteil));
-  f.schritte.forEach((s, i) => {
-    const anteil = f.startBH ? (s.vorBH - s.nachBH) / f.startBH : 0;
+/* Tabelle mit einer schmalen Zeile je Ziel (Dennis 30.12.2026 14:43: sehr viele Dörfer, möglichst wenig Platz je Dorf). Einzelheiten
+   je Off stehen im Hinweis beim Darüberfahren; Filter, Suche und Sortierung bleiben beim Neurechnen erhalten. */
+const CLEAN = {filter: "", suche: "", col: 0, dir: "asc"};
+const LAGEN = [["deff", "clean gegen volle Deff", x => x.deff.status === 2], ["knapp", "knapp gegen volle Deff", x => x.deff.status === 1],
+               ["off", "clean nur gegen eine Off", x => !x.deff.status && x.off.status > 0], ["nein", "nicht clean", x => !x.deff.status && !x.off.status]];
+/** Eine Lage (volle Deff oder Off im Dorf) in Kurzform: Balken, Text, Hinweis und Sortierwert (besser = größer). */
+function lageKurz(titel, f, offs) {
+  const balken = el("span", "cp-balken"), rest = f.startBH ? f.restBH / f.startBH : 0, zeichen = ["✗", "±", "✓"][f.status];
+  f.schritte.forEach(x => {
+    const anteil = f.startBH ? (x.vorBH - x.nachBH) / f.startBH : 0;
     if (anteil <= 0) return;
-    const x = offs[i], t = el("span", null, anteil >= 0.12 ? prozent(anteil) : "");
-    t.style.width = (anteil * 100).toFixed(2) + "%";
-    t.title = "Angriff " + (i + 1) + (x.angreifer ? " von " + x.angreifer.name : "") + ", " + zeit(x.b.arrivalMs) + ": räumt " + nf.format(s.vorBH - s.nachBH) + " BH weg, danach " + nf.format(s.nachBH) + " BH und Wall " + s.wall;
-    balken.append(t);
+    const t = el("i"); t.style.width = (anteil * 100).toFixed(2) + "%"; balken.append(t);
   });
-  if (f.restBH > 0) {
-    const anteil = f.restBH / f.startBH, t = el("span", "cp-rest", anteil >= 0.12 ? prozent(anteil) : "");
-    t.style.width = Math.max(1, anteil * 100).toFixed(2) + "%"; t.title = rest + (truppen(f.rest) ? ": " + truppen(f.rest) : "") + ", Wall " + f.wall;
-    balken.append(t);
-  }
-  balken.setAttribute("role", "img"); balken.setAttribute("aria-label", titel + ": " + urteil);
-  box.append(z, balken);
-  return box;
+  if (rest > 0) { const t = el("i", "cp-rest"); t.style.width = Math.max(2, rest * 100).toFixed(2) + "%"; balken.append(t); }
+  const text = zeichen + (f.status === 2 ? " nach " + f.nachOff : f.clean ? " knapp" : " " + Math.max(1, Math.round(rest * 100)) + " % übrig");
+  const hinweis = [titel + ": " + (f.status === 2 ? "clean nach Angriff " + f.nachOff + ", auch mit 10 % Pech" : f.clean ? "knapp clean, mit 10 % Pech nicht" : (f.status ? "nur mit Glück clean, sonst " : "nicht clean, ") + nf.format(f.restBH) + " von " + nf.format(f.startBH) + " BH übrig")]
+    .concat(f.schritte.map((x, i) => {
+      const o = offs[i];
+      return (i + 1) + ". " + zeit(o.b.arrivalMs) + (o.angreifer ? " " + o.angreifer.name : "") + ", Moral " + (o.moralWert == null ? "unbekannt" : prozent(o.moralWert)) + (o.nacht ? ", Nachtbonus" : "") + (o.angenommen ? ", Truppen unbekannt" : "") +
+        ": räumt " + nf.format(x.vorBH - x.nachBH) + " BH weg, Wall danach " + x.wall;
+    })).concat(f.restBH > 0 && truppen(f.rest) ? ["Übrig: " + truppen(f.rest)] : []).join("\n");
+  return {balken, text, hinweis, art: ["nein", "knapp", "gut"][f.status], wert: f.status * 100000 + Math.round(10000 * (1 - rest)) + (f.status === 2 ? 1000 - f.nachOff : 0)};
+}
+/** Warum ein Ziel keine neuen AGs bekommt: [kurz, ausführlich]. */
+function ohneAG(z, c) {
+  if (z.laufend >= c.agsJeZiel) return ["laufen schon", plural(z.laufend, "AG läuft", "AGs laufen") + " schon, keine weiteren nötig"];
+  if (z.gesperrt) return ["nicht clean", "Voraussichtlich nicht clean, durch die Einstellung „AGs auf“ ausgeschlossen"];
+  if (!z.kandidaten.length) return ["nicht erreichbar", "Kein Dorf mit AGs erreicht es rechtzeitig" + (W && W.snob_max_dist ? " (Reichweite " + W.snob_max_dist + " Felder)" : "")];
+  return ["keine AGs frei", "Kein Spieler hat hier noch genug freie AGs in Reichweite, Ziele mit höherem Rang gehen vor"];
 }
 function zeigenClean() {
   const box = $("clean"), p = ERG.plan;
   if (!p || !p.rang.length) { box.replaceChildren(el("p", "empty", "Erst laufende Befehle einfügen (Abschnitt 2).")); return; }
-  const c = p.c, n = (f) => p.rang.filter(z => z.prognose && z.prognose.offs.length && f(z.prognose)).length, sum = el("div", "df-sum");
-  [[n(x => x.deff.status === 2), "clean gegen volle Deff"], [n(x => x.deff.status === 1), "knapp gegen volle Deff"], [n(x => !x.deff.status && x.off.status > 0), "clean nur gegen eine Off im Dorf"], [n(x => !x.deff.status && !x.off.status), "nicht clean"]]
-    .forEach(([k, t]) => { const d = el("div"); d.append(el("b", null, String(k)), " " + t); sum.append(d); });
-  const liste = el("div", "cp-liste"), oben = box.querySelector(".cp-liste"), scroll = oben ? oben.scrollTop : 0;
-  liste.append(...p.rang.map(z => {
-    const k = el("div", "cp"), kopf = el("div", "cp-kopf"), pr = z.prognose, w = wer(z.t.x, z.t.y);
-    kopf.append(el("span", "cp-rang", z.rang + "."), el("b", null, koord(z.t)), el("span", null, w ? w.name + " (" + nf.format(w.points) + " P.)" : w === null ? "Barbaren" : "Besitzer unbekannt"));
-    if (pr && pr.offs.length) {
-      const offs = pr.offs.filter(x => x.off), ms = (offs.length ? offs : pr.offs).map(x => x.moralWert).filter(m => m != null), a = Math.min(...ms), b = Math.max(...ms);
-      const nacht = offs.filter(x => x.nacht).length, unbekannt = offs.filter(x => x.angenommen).length;
-      kopf.append(el("b", null, plural(offs.length, "Off", "Offs")),
-        el("span", null, "Moral " + (!ms.length ? "unbekannt, gerechnet mit 100 %" : prozent(a) === prozent(b) ? prozent(a) : prozent(a) + " bis " + prozent(b))),
-        el("span", "ap-note", "entspricht " + nf1.format(pr.eff) + " vollen Offs bei 100 % Moral" + (nacht ? ", " + nacht + " im Nachtbonus" : "") + (unbekannt ? ", " + unbekannt + " ohne Truppenzahlen, gerechnet als volle Off" : "")));
-      const lagen = el("div", "cp-lagen");
-      lagen.append(lageBalken("Volle Deff im Dorf", pr.deff, pr.offs), lageBalken("Off im Dorf", pr.off, pr.offs));
-      k.append(kopf, lagen);
-    } else { kopf.append(el("span", "ap-note", "keine laufenden Offs bekannt, keine Prognose")); k.append(kopf); }
-    const lauf = z.laufend ? plural(z.laufend, "AG", "AGs") + (z.laufend === 1 ? " läuft schon" : " laufen schon") : "";
-    let text, ja = false;
-    if (z.ags) {
-      ja = true;
-      text = plural(z.ags, "AG", "AGs") + " von " + p.spieler[z.spieler].name + ": " + z.zuege.map(zg => koord(zg[0].von) + " " + (zg[0].von.name || "") + (zg.length > 1 ? " (" + zg.length + "er)" : "") + ", Laufzeit " + dauer(zg[0].laufMs)).join("; ") + (z.gemischt ? " (aus übrigen AGs)" : "") + (lauf ? "; " + lauf : "");
-    } else if (z.laufend >= c.agsJeZiel) text = lauf + ", keine weiteren nötig";
-    else if (!S.tr.length) text = "Truppenübersicht fehlt noch (Abschnitt 4)";
-    else if (z.gesperrt) text = "Keine AGs: voraussichtlich nicht clean (Einstellung „AGs auf“)";
-    else if (!z.kandidaten.length) text = "Keine AGs: kein Dorf mit AGs erreicht es rechtzeitig" + (W && W.snob_max_dist ? " (Reichweite " + W.snob_max_dist + " Felder)" : "");
-    else text = "Keine AGs: kein Spieler hat hier noch genug freie AGs in Reichweite, Ziele mit höherem Rang gehen vor";
-    k.append(el("div", "cp-ag " + (ja ? "ja" : "nein"), text));
-    return k;
-  }));
-  box.replaceChildren(sum, el("p", "ap-note", "Balken: die Truppen im Dorf. Grün ist, was die laufenden Angriffe nacheinander wegräumen, rot schraffiert, was übrig bleibt (Einzelheiten beim Darüberfahren). Gerechnet mit Wall " + c.wall + ", voller Deff aus " + nf.format(c.deffSpeer) + " Speerträgern und " + nf.format(c.deffSchwert) +
-    " Schwertkämpfern, voller Off aus " + truppen(A.VOLLE_OFF) + " und den Truppen aus der Befehlsübersicht. Clean heißt: auch mit 10 % Pech; knapp: vom Glück abhängig. Verstärkung, Flaggen und Boni kennt der Planer nicht."), liste);
-  liste.scrollTop = scroll;
+  const c = p.c, mitTr = S.tr.length > 0, mehrere = p.spieler.length > 1, hat = z => z.prognose && z.prognose.offs.length > 0;
+  const alt = box.querySelector(".cp-tab"), scroll = alt ? [alt.scrollTop, alt.scrollLeft] : [0, 0];
+  // Filterzeile: die Zahlen sind Knöpfe, ein zweiter Klick zeigt wieder alles
+  const filter = LAGEN.map(([k, t, f]) => [k, t, z => hat(z) && f(z.prognose)]).concat(mitTr ? [["mit", "mit AGs", z => z.ags > 0], ["ohne", "ohne neue AGs", z => !z.ags]] : []);
+  if (!filter.some(f => f[0] === CLEAN.filter)) CLEAN.filter = "";
+  const kopf = el("div", "ap-row"), zahl = el("span", "ap-note"), platz = el("div", "ap-scroll cp-tab"), such = el("input", "df-in");
+  const knoepfe = filter.map(([k, t, f]) => {
+    const b = el("button", "tw"); b.type = "button"; b.dataset.k = k;
+    const n = p.rang.filter(f).length;
+    b.append(n + " " + t); b.disabled = !n && CLEAN.filter !== k;
+    b.addEventListener("click", () => { CLEAN.filter = CLEAN.filter === k ? "" : k; bauen(); });
+    return b;
+  });
+  such.type = "search"; such.placeholder = "Spieler oder Koordinate"; such.style.width = "15em"; such.value = CLEAN.suche; such.setAttribute("aria-label", "Ziele nach Spieler oder Koordinate suchen");
+  such.addEventListener("input", () => { CLEAN.suche = such.value; bauen(); });
+  kopf.append(...knoepfe, such, zahl);
+  const zeile = z => {
+    const pr = z.prognose, w = wer(z.t.x, z.t.y), name = w ? w.name : w === null ? "Barbaren" : "unbekannt";
+    const kurz = (t, n) => { const x = el("span", "cp-kurz", t); x.style.maxWidth = n + "em"; return x; };
+    const r = [[String(z.rang), "rank", z.rang], [koord(z.t), "num cp-ziel", z.t.x * 1000 + z.t.y], [kurz(name, 15), "l", null, w ? w.name + ", " + nf.format(w.points) + " Punkte" : name]];
+    if (hat(z)) {
+      const offs = pr.offs.filter(x => x.off), ms = (offs.length ? offs : pr.offs).map(x => x.moralWert).filter(m => m != null).map(m => Math.round(m * 100)), a = Math.min(...ms), b = Math.max(...ms);
+      const d = lageKurz("Volle Deff im Dorf", pr.deff, pr.offs), o = lageKurz("Off im Dorf", pr.off, pr.offs), lage = el("span", "cp-lage");
+      lage.append(d.balken, el("span", "cp-text cp-" + d.art, d.text));
+      r.push([String(offs.length), "num", offs.length], [nf1.format(pr.eff), "num", Math.round(pr.eff * 100)],
+        [!ms.length ? "?" : a === b ? a + " %" : a + " bis " + b + " %", "num", ms.length ? a * 1000 + b : null, ms.length ? null : "Moral unbekannt, gerechnet mit 100 %"],
+        [lage, "l", d.wert, d.hinweis], [el("span", "cp-text cp-" + o.art, o.text), "l", o.wert, o.hinweis]);
+    } else r.push(["0", "num", 0], ["–", "num", null], ["–", "num", null], ["keine laufenden Offs bekannt", "l ap-note", null], ["–", "l", null]);
+    if (!mitTr) return r;
+    if (!z.ags) { const [k, lang] = ohneAG(z, c); return r.concat([[z.laufend ? "0 + " + z.laufend : "0", "num", 0, z.laufend ? z.laufend + " laufend" : null]], mehrere ? [["–", "l", ""]] : [], [[k, "l ap-note", "", lang], ["–", "num", null], ["–", "num", null]]); }
+    const quellen = z.zuege.map(zg => koord(zg[0].von) + " " + (zg[0].von.name || "") + (zg.length > 1 || z.zuege.length > 1 ? " (" + plural(zg.length, "AG", "AGs") + ")" : "") + ", Laufzeit " + dauer(zg[0].laufMs)).join("\n");
+    const erster = Math.min(...z.zuege.map(zg => zg[0].sendMs)), lang = Math.max(...z.zuege.map(zg => zg[0].laufMs)), aus = z.zuege.length === 1 ? koord(z.zuege[0][0].von) + " " + (z.zuege[0][0].von.name || "") : z.zuege.map(zg => koord(zg[0].von)).join(", ");
+    return r.concat([[z.ags + (z.laufend ? " + " + z.laufend : ""), "num", z.ags, z.laufend ? z.ags + " neu, " + z.laufend + " laufend" : null]], mehrere ? [[kurz(p.spieler[z.spieler].name, 11), "l", null, p.spieler[z.spieler].name]] : [],
+      [[kurz(aus, 21), "l", null, quellen + (z.gemischt ? "\naus übrigen AGs zusammengestellt" : "")], [dauer(lang), "num", Math.round(lang / 1000)], [zeit(erster).slice(0, -4), "num", Math.round(erster / 1000)]]);
+  };
+  const spalten = [["#", "rank", true], ["Ziel", "num", true], ["Spieler", "l", "text"], ["Offs", "num", true], ["Volle Offs", "num", true], ["Moral", "num", true], ["Volle Deff im Dorf", "l", true], ["Off im Dorf", "l", true]]
+    .concat(mitTr ? [["AGs", "num", true]].concat(mehrere ? [["Von", "l", "text"]] : [], [["Aus", "l", "text"], ["Laufzeit", "num", true], ["Abschick", "num", true]]) : []);
+  function bauen() {
+    const f = filter.find(x => x[0] === CLEAN.filter), q = CLEAN.suche.trim().toLowerCase();
+    const liste = p.rang.filter(z => (!f || f[2](z)) && (!q || koord(z.t).includes(q) || spielerZuZiel(z.t).toLowerCase().includes(q)));
+    knoepfe.forEach(b => b.setAttribute("aria-pressed", b.dataset.k === CLEAN.filter ? "true" : "false"));
+    zahl.textContent = liste.length === p.rang.length ? plural(liste.length, "Ziel", "Ziele") : liste.length + " von " + plural(p.rang.length, "Ziel", "Zielen");
+    if (!liste.length) { platz.replaceChildren(el("p", "empty", "Kein Ziel passt zu Filter und Suche.")); return; }
+    const col = CLEAN.col < spalten.length ? CLEAN.col : 0, tab = table(spalten, liste.map(zeile), {sort: col, dir: col === CLEAN.col ? CLEAN.dir : "asc"});
+    const merken = () => setTimeout(() => {
+      const ths = [...tab.tHead.rows[0].cells], i = ths.findIndex(x => x.hasAttribute("aria-sort"));
+      if (i >= 0) { CLEAN.col = i; CLEAN.dir = ths[i].getAttribute("aria-sort") === "ascending" ? "asc" : "desc"; }
+    }, 0);
+    tab.tHead.addEventListener("click", merken); tab.tHead.addEventListener("keydown", merken);
+    tab.tHead.rows[0].cells[4].title = "Offs umgerechnet auf volle Offs bei 100 % Moral";
+    platz.replaceChildren(tab);
+  }
+  bauen();
+  const legende = el("p", "ap-note cp-legende"), muster = k => { const x = el("span", "cp-balken cp-muster"); x.append(el("i", k)); return x; };
+  legende.append(muster(""), " von den laufenden Offs weggeräumt, je Stück eine Off ", muster("cp-rest"), " übrig. ✓ clean, auch mit 10 % Pech; ± vom Glück abhängig; ✗ nicht clean. Einzelheiten beim Darüberfahren.");
+  const annahme = el("details", "ag-mehr");
+  annahme.append(el("summary", null, "Annahmen der Rechnung"), el("p", "ap-note", "Wall " + c.wall + ", volle Deff aus " + nf.format(c.deffSpeer) + " Speerträgern und " + nf.format(c.deffSchwert) + " Schwertkämpfern (Abschnitt 5), volle Off aus " + truppen(A.VOLLE_OFF) +
+    ", Truppen der Angriffe aus der Befehlsübersicht. Verstärkung, Flaggen und Boni kennt der Planer nicht."));
+  box.replaceChildren(kopf, ...(mitTr ? [] : [el("p", "ap-note", "Noch ohne AGs: Truppenübersicht fehlt (Abschnitt 4).")]), platz, legende, annahme);
+  platz.scrollTop = scroll[0]; platz.scrollLeft = scroll[1];
 }
+const spielerZuZiel = t => { const w = wer(t.x, t.y); return w ? w.name : w === null ? "Barbaren" : ""; };
 function zeigenPlan() {
   const box = $("plan"), e = ERG, p = e.plan;
   if (!p || !S.tr.length) {

@@ -53,23 +53,16 @@
   .ag-zahl{display:inline-flex; gap:6px; align-items:center; white-space:nowrap; min-width:270px}   /* feste Breite: das Zahlenfeld bleibt an seiner Stelle, wenn der Hinweis erscheint */
   .ag-frage{border:1px solid var(--edge); border-radius:var(--radius); background:var(--panel-2); padding:8px 12px; display:grid; gap:6px; font-size:12px}
   .ag-frage[hidden]{display:none}
-  /* Clean-Prognose je Ziel */
-  .cp-liste{display:grid; gap:7px; max-height:760px; overflow:auto}
-  .cp{border:1px solid var(--edge-soft); border-radius:var(--radius); padding:7px 10px; display:grid; gap:6px; font-size:12px; background:var(--row)}
-  .cp-kopf{display:flex; flex-wrap:wrap; gap:3px 10px; align-items:baseline}
-  .cp-rang{font-weight:700; color:var(--muted); min-width:2.2em} .cp-kopf b{font-size:13px}
-  .cp-lagen{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 16px}
-  @media (max-width:760px){ .cp-lagen{grid-template-columns:1fr} }
-  .cp-lage{display:grid; gap:3px; min-width:0}
-  .cp-zeile{display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 8px}
-  .cp-urteil{font-weight:700} .cp-gut .cp-urteil{color:var(--good)} .cp-knapp .cp-urteil{color:var(--cp-warn)} .cp-nein .cp-urteil{color:var(--bad)}
-  /* grün: was die Angriffe nacheinander wegräumen, rot schraffiert: was übrig bleibt */
-  .cp-balken{display:flex; gap:2px; height:16px; border-radius:var(--radius); overflow:hidden; box-sizing:border-box}
-  .cp-balken span{min-width:0; overflow:hidden; font-size:10.5px; line-height:16px; text-align:center; white-space:nowrap; color:var(--cp-auf); background:var(--good)}
-  .cp-balken .cp-rest{color:var(--bad); font-weight:700; border:1px solid var(--bad); border-radius:0 var(--radius) var(--radius) 0; line-height:14px; box-sizing:border-box;
-    background:repeating-linear-gradient(135deg,var(--bad-bg) 0 5px,transparent 5px 9px),var(--field)}
-  #seite{--cp-warn:#8f5b00; --cp-auf:#fff} [data-theme="futuristic"] #seite{--cp-warn:#ff9f1c; --cp-auf:#03121a}
-  .cp-ag{border-top:1px solid var(--edge-line); padding-top:5px} .cp-ag.ja{font-weight:700} .cp-ag.nein{color:var(--muted)}
+  /* Clean-Prognose: eine schmale Zeile je Ziel. Grün: was die Angriffe nacheinander wegräumen, rot schraffiert: was übrig bleibt */
+  #seite{--cp-warn:#8f5b00} [data-theme="futuristic"] #seite{--cp-warn:#ff9f1c}
+  .cp-tab{max-height:80vh} .cp-tab td{padding:1px 6px; line-height:1.5} .cp-tab th{padding:4px 6px}
+  .cp-tab .cp-ziel{font-weight:700} .cp-tab td .cp-kurz{display:block; overflow:hidden; text-overflow:ellipsis}
+  .cp-lage{display:flex; gap:7px; align-items:center}
+  .cp-balken{display:inline-flex; gap:1px; width:150px; height:10px; flex:none; border-radius:2px; overflow:hidden; box-sizing:border-box}
+  .cp-balken i{display:block; min-width:0; background:var(--good)}
+  .cp-balken .cp-rest{border:1px solid var(--bad); box-sizing:border-box; background:repeating-linear-gradient(135deg,var(--bad-bg) 0 4px,transparent 4px 7px),var(--field)}
+  .cp-muster{width:22px; vertical-align:-1px} .cp-muster i{width:100%}
+  .cp-text{font-weight:700} .cp-gut{color:var(--good)} .cp-knapp{color:var(--cp-warn)} .cp-nein{color:var(--bad)}
   #plan p, #clean p{margin:0}
   .ag-plan-sp{display:grid; gap:8px; border-top:2px solid var(--edge); padding-top:8px} .ag-plan-sp h3{margin:0}
 </style>
@@ -161,7 +154,7 @@
 
   <section class="panel" aria-labelledby="h-clean">
     <h2 id="h-clean">6 · Clean-Prognose und Verteilung
-      <span class="hint">Je Ziel: was die laufenden Offs wegräumen, wenn eine volle Deff oder eine volle Off im Dorf steht, und wohin deshalb die AGs gehen. Zuerst bekommen Ziele AGs, die auch gegen eine volle Deff clean sind, dann die, die nur gegen eine Off im Dorf clean sind. Darin zählt, wie viel die Offs wegräumen, bei etwa gleichem Ergebnis die kürzere Laufzeit.</span></h2>
+      <span class="hint">Rang der Ziele: zuerst clean gegen volle Deff, dann clean gegen eine Off im Dorf, darin nach Wirkung der Offs, bei etwa gleicher Wirkung nach Laufzeit.</span></h2>
     <div class="body" id="clean" style="display:grid; gap:8px"><p class="empty">Erst laufende Befehle einfügen (Abschnitt 2).</p></div>
   </section>
 
