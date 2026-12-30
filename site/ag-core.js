@@ -32,11 +32,13 @@
    - Versatz (30.12.2026): zwischen zwei Trains desselben Spielers liegen beim Abschicken mindestens versatzS Sekunden; dafür kommt
      ein Train wenn nötig etwas später an, nie früher.
    - Begleitschutz je AG (Dennis 18.12.2026 05:55): nur Äxte, LKav oder SKav, nie Speer oder Schwert (daran stirbt das AG). Standard
-     begleitAxt = 100 Äxte, ersatzweise LKav, sonst SKav, je 1 für 2 Äxte (also 50 LKav oder 50 SKav); aus der Zeile „eigene“ des Dorfs. Reicht es nicht,
-     geht das AG mit dem, was da ist; gemeldet wird es in der Liste.
+     begleitAxt = 100 Äxte, ersatzweise LKav, sonst SKav, je 1 für 2 Äxte (also 50 LKav oder 50 SKav); aus der Zeile „eigene“ des Dorfs.
+     Reicht es nicht für alle AGs des Dorfs, bekommen alle gleich viel (Dennis 30.12.2026 15:30: der Wall ist bei Ankunft der AGs
+     in der Regel 0, sie brauchen nur sehr wenig). Knapp ist ein AG erst unter begleitMin Äxten. Gerechnet mit ag-kampf.js, 25 % Pech:
+     leeres Dorf mit Wall 0 braucht 1 (100 % Moral) bis 3 Äxte (30 % Moral), 20 reichen auch bei Wall 1 oder einzelnen Speeren.
    - Option offSplit (Dennis 18.12.2026 05:59): die Off-Truppen des Dorfs (Axt, LKav, BBogen, SKav, Ramme, Katapult; Zeile
      „eigene“) gehen gleichmäßig verteilt mit allen AGs, die das Dorf im Plan schickt, Rest auf die ersten AGs. Deff-Dörfer
-     (Einordnung wie „Dörfer sortieren“) geben nur ihre SKav mit. Ersetzt den Begleitschutz; reicht es nicht für begleitAxt,
+     (Einordnung wie „Dörfer sortieren“) geben nur ihre SKav mit. Ersetzt den Begleitschutz; reicht es nicht für begleitMin,
      steht das AG als knapp in der Liste.
    - Option spam (AG-Spam, Dennis 18.12.2026 06:10): nach dem Vollbelegen alle übrigen AGs so früh wie möglich hinter die letzte
      Off, bis spamMax AGs je Ziel, für möglichst viele Timing-Versuche.
@@ -56,9 +58,9 @@ function versand(o, c) {
   const h = v.grenzeH != null && v.grenzeH !== "" ? +String(v.grenzeH).replace(",", ".") : NaN;
   return {nah: MODI[v.nah] || MODI[c.nah], fern: MODI[v.fern] || MODI[c.fern], grenze: (Number.isFinite(h) ? Math.min(GRENZEN.grenzeH[1], Math.max(0, h)) : c.grenzeH) * 3600000};
 }
-const STANDARD = {spamMax: 6, agsJeZiel: 4, begleitAxt: 100, vorlaufMin: 5, abstandMs: 50, nachOffMs: 100, versatzS: 5,
+const STANDARD = {spamMax: 6, agsJeZiel: 4, begleitAxt: 100, begleitMin: 20, vorlaufMin: 5, abstandMs: 50, nachOffMs: 100, versatzS: 5,
                   wall: 20, deffSpeer: 8000, deffSchwert: 8000, offAb: 3000, maxLaufH: 0, grenzeH: 2};
-const GRENZEN = {spamMax: [1, 40], agsJeZiel: [1, 20], begleitAxt: [0, 5000], vorlaufMin: [0, 600], abstandMs: [0, 999], nachOffMs: [0, 600000], versatzS: [0, 300],
+const GRENZEN = {spamMax: [1, 40], agsJeZiel: [1, 20], begleitAxt: [0, 5000], begleitMin: [0, 5000], vorlaufMin: [0, 600], abstandMs: [0, 999], nachOffMs: [0, 600000], versatzS: [0, 300],
                  wall: [0, 20], deffSpeer: [0, 100000], deffSchwert: [0, 100000], offAb: [0, 20000], maxLaufH: [0, 200], grenzeH: [0, 48]};
 /** Vorrang: so viele Stunden längere Laufzeit darf ein Ziel mit bester gegenüber einem mit schlechter Prognose kosten; rang: Rang entscheidet allein. */
 const UMWEG = {rang: Infinity, ausgewogen: 6, kurz: 2, kuerzeste: 0};
@@ -234,6 +236,15 @@ function istOff(t, b, c, wahl) {
   if (wahl && wahl.keinOff && wahl.keinOff.has(k)) return false;
   if (wahl && wahl.dochOff && wahl.dochOff.has(k)) return true;
   return b.units ? offBH(b) >= c.offAb : true;
+}
+/** Begleitschutz in Äxten gerechnet: LKav und SKav zählen je 2. */
+const inAxt = u => (u.axe || 0) + 2 * (u.light || 0) + 2 * (u.heavy || 0);
+/** Truppen eines Dorfs auf n AGs verteilen: je AG soll Äxte (begleit), reicht es nicht, für alle gleich viel. */
+function begleitJe(truppen, n, soll) {
+  for (let je = Math.min(soll, Math.floor(inAxt(truppen) / n)); ; je--) {
+    const av = Object.assign({}, truppen), l = Array.from({length: n}, () => begleit(av, je));
+    if (je <= 0 || l.every(e => inAxt(e) >= je)) return l;
+  }
 }
 /**
  * Clean-Prognose eines Ziels (Dennis 30.12.2026 13:46): alle laufenden Offs in der Reihenfolge ihrer Ankunft gegen eine volle Deff
@@ -546,7 +557,7 @@ function planen(eingabe) {
   // n: Traingröße, wenn sie für alle Spieler und Laufzeiten gleich ist, sonst 0
   const n = art.every(a => a.nah === (art[0] || {}).nah && a.fern === a.nah) ? (art[0] ? art[0].nah : 1) : 0;
   const gruppen = spieler.map((s, p) => agDoerfer(s.villages, s.ags).filter(d => !schon.has(xyVon(d)) && schon.add(xyVon(d)))
-    .map(d => Object.assign(d, {spieler: p, uebrig: d.ags, av: Object.assign({}, d.truppen)})));
+    .map(d => Object.assign(d, {spieler: p, uebrig: d.ags})));
   const doerfer = gruppen.flat();
   const ziele = (eingabe.ziele || []).filter(z => z.ankunft != null).map(z => ({t: z.t, ankunft: z.ankunft, offs: z.ausOffs || 0, laufend: z.laufendeAGs || 0,
     agHer: z.agHer || [], prognose: z.prognose || null, zuege: [], ags: 0, soll: c.agsJeZiel, spieler: null}));
@@ -566,10 +577,8 @@ function planen(eingabe) {
     d.uebrig -= m;
     const lauf = laufMs(d, z.t), zug = [];
     for (let i = 0; i < m; i++) {
-      const esc = begleit(d.av, c.begleitAxt), units = Object.fromEntries(K.UNITS.map(u => [u, esc[u] || 0]));
-      units.snob = 1;
-      const bh = K.UNITS.filter(u => u !== "snob").reduce((s, u) => s + units[u] * pop[u], 0);
-      zug.push({von: {x: d.x, y: d.y, name: d.name}, nach: z.t, spieler: d.spieler, units, slow: K.langsamste(units, world), laufMs: lauf, zugN: m, begleitBH: bh, knapp: esc.axe + 2 * esc.light + 2 * esc.heavy < c.begleitAxt});
+      const units = Object.fromEntries(K.UNITS.map(u => [u, u === "snob" ? 1 : 0]));      // Begleitschutz kommt, wenn alle AGs des Dorfs feststehen
+      zug.push({von: {x: d.x, y: d.y, name: d.name}, nach: z.t, spieler: d.spieler, units, slow: "snob", laufMs: lauf, zugN: m});
     }
     z.zuege.push(zug); z.ags += m; z.spieler = d.spieler;
   };
@@ -662,6 +671,15 @@ function planen(eingabe) {
     }
   });
   ziele.forEach(z => { z.erreicht = z.laufend + z.ags >= c.agsJeZiel; });
+  const minAxt = Math.min(c.begleitMin, c.begleitAxt), bhVon = u => K.UNITS.filter(x => x !== "snob").reduce((s, x) => s + u[x] * pop[x], 0);
+  if (!c.offSplit) doerfer.forEach(d => {         // Begleitschutz: gleich viel für alle AGs des Dorfs, höchstens begleitAxt
+    const cmds = ziele.flatMap(z => z.zuege.flat()).filter(b => b.von.x === d.x && b.von.y === d.y).sort((a, b) => a.sendMs - b.sendMs);
+    if (!cmds.length) return;
+    begleitJe(d.truppen, cmds.length, c.begleitAxt).forEach((e, i) => {
+      const b = cmds[i];
+      Object.assign(b.units, e); b.begleitBH = bhVon(b.units); b.knapp = inAxt(e) < minAxt; b.slow = K.langsamste(b.units, world);
+    });
+  });
   if (c.offSplit) doerfer.forEach(d => {          // Off-Truppen gleichmäßig auf die AGs des Dorfs
     const cmds = ziele.flatMap(z => z.zuege.flat()).filter(b => b.von.x === d.x && b.von.y === d.y).sort((a, b) => a.arrivalMs - b.arrivalMs);
     if (!cmds.length) return;
@@ -671,15 +689,14 @@ function planen(eingabe) {
       cmds.forEach((b, i) => { b.units[u] = je + (i < n % cmds.length ? 1 : 0); });
     });
     cmds.forEach(b => {
-      b.begleitBH = K.UNITS.filter(u => u !== "snob").reduce((s, u) => s + b.units[u] * pop[u], 0);
-      b.knapp = b.units.axe + 2 * b.units.light + 2 * b.units.heavy + 2 * b.units.marcher < c.begleitAxt;
+      b.begleitBH = bhVon(b.units);
+      b.knapp = inAxt(b.units) + 2 * b.units.marcher < minAxt;
       b.slow = K.langsamste(b.units, world); b.split = true;
     });
   });
   const befehle = ziele.flatMap(z => z.zuege.flat()).sort((a, b) => a.sendMs - b.sendMs || a.arrivalMs - b.arrivalMs);
   // AGs über der Zahl aus der Übersicht müssen bis zum Abschicken gebaut sein: die zuletzt abgeschickten eines Dorfs
   doerfer.forEach(d => {
-    delete d.av;
     if (d.ags > d.da) befehle.filter(b => b.von.x === d.x && b.von.y === d.y).forEach((b, i) => { b.bauen = i >= d.da; });
   });
   return {ziele, rang, befehle, spieler: spieler.map((s, p) => ({name: s.name, versand: art[p], befehle: befehle.filter(b => b.spieler === p)})), doerfer, ab, c, n};
@@ -721,7 +738,7 @@ function exportWB(befehle, idVon) {
   return {text: zeilen.join("\n"), n: zeilen.length, fehlt};
 }
 
-const api = {MODI, STANDARD, GRENZEN, NUR, VOLLE_OFF, DSU_AG, einstellungen, begleit, parseZeit, leseZiele, leseDorfseiten, seitenAusBefehle, seitenZusammen, befehlKey, istOff, offBH,
+const api = {MODI, STANDARD, GRENZEN, NUR, VOLLE_OFF, DSU_AG, einstellungen, begleit, begleitJe, parseZeit, leseZiele, leseDorfseiten, seitenAusBefehle, seitenZusammen, befehlKey, istOff, offBH,
              prognose, zieleMitOffs, leseTruppen, ohneUnterwegs, agDoerfer, agsNachUpdate, versand, verteilen, verteilenKurz, verteilenGemischt, UMWEG, varianten, kennzahlen, planen, exportDSU, exportWB};
 if (node) module.exports = api;
 else root.AG = api;

@@ -9,7 +9,7 @@ const MODI = [["einzeln", "Einzeln", "jedes AG eines Dorfs auf ein anderes Ziel"
               ["zug4", "4er-Train", "je 4 AGs eines Dorfs zusammen"], ["laufzeit", "Nach Laufzeit", "bei kurzer Laufzeit als Train, darüber einzeln"]];
 /* Versandart je Spieler (Dennis 30.12.2026 15:09), leer: wie in Abschnitt 1 */
 const VERSAND = [["", "wie in Abschnitt 1"], ["einzeln", "einzeln"], ["zug2", "als 2er-Trains"], ["zug4", "als 4er-Trains"], ["laufzeit", "nach Laufzeit"]];
-const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitAxt", "Begleitschutz je AG (Äxte, ersatzweise halb so viele LKav oder SKav)"], ["abstandMs", "Abstand der AGs (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Abschick frühestens in (Minuten)"],
+const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitAxt", "Begleitschutz je AG (Äxte, ersatzweise halb so viele LKav oder SKav)"], ["begleitMin", "mindestens"], ["abstandMs", "Abstand der AGs (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Abschick frühestens in (Minuten)"],
              ["versatzS", "Versatz zwischen zwei Trains beim Abschicken (Sekunden)"]];
 const CFG_CLEAN = [["wall", "Wall"], ["deffSpeer", "Volle Deff: Speerträger"], ["deffSchwert", "Schwertkämpfer"], ["offAb", "Angriff gilt als Off ab (BH Off-Truppen)"]];
 const NUR = [["alle", "alle Ziele, nach Rang"], ["off", "nur Ziele, die mindestens gegen eine Off im Dorf clean sind"], ["deff", "nur Ziele, die auch gegen eine volle Deff clean sind"]];
@@ -308,7 +308,7 @@ function zeigen() {
   }));
   zeigenSeiten();
   if (S.tr.length && trKennung() !== TR_GEZEIGT) truppenListe();
-  $("cfg-note").textContent = "Je Ziel " + plural(c.agsJeZiel, "AG", "AGs") + ", immer vom selben Spieler. Wie sie losgehen, steht in Abschnitt 1 und je Spieler abweichend in Abschnitt 4. Welche Ziele AGs bekommen, bestimmen Rang und Vorrang in Abschnitt 6; die Dörfer sind so verteilt, dass die Laufzeiten zusammen möglichst kurz sind. Übrige AGs gehen aus mehreren Dörfern zusammen auf Ziele, die sonst leer ausgingen. Die AGs eines Trains kommen nacheinander im Abstand von " + c.abstandMs + " ms an, jedes mit " + nf.format(c.begleitAxt) + " Äxten Begleitschutz, ersatzweise " + nf.format(Math.ceil(c.begleitAxt / 2)) + " LKav oder SKav, nie Speer oder Schwert. Verplant werden nur AGs, die frühestens " + plural(c.vorlaufMin, "Minute", "Minuten") + " nach dem Rechnen losmüssen, so bleibt Zeit zum Exportieren" +
+  $("cfg-note").textContent = "Je Ziel " + plural(c.agsJeZiel, "AG", "AGs") + ", immer vom selben Spieler. Wie sie losgehen, steht in Abschnitt 1 und je Spieler abweichend in Abschnitt 4. Welche Ziele AGs bekommen, bestimmen Rang und Vorrang in Abschnitt 6; die Dörfer sind so verteilt, dass die Laufzeiten zusammen möglichst kurz sind. Übrige AGs gehen aus mehreren Dörfern zusammen auf Ziele, die sonst leer ausgingen. Die AGs eines Trains kommen nacheinander im Abstand von " + c.abstandMs + " ms an, jedes mit bis zu " + nf.format(c.begleitAxt) + " Äxten Begleitschutz, ersatzweise " + nf.format(Math.ceil(c.begleitAxt / 2)) + " LKav oder SKav, nie Speer oder Schwert. Reichen die Truppen eines Dorfs nicht für alle seine AGs, bekommen alle gleich viel; gewarnt wird unter " + plural(Math.min(c.begleitMin, c.begleitAxt), "Axt", "Äxten") + " je AG, für ein leeres Dorf mit Wall 0 genügen rechnerisch 3. Verplant werden nur AGs, die frühestens " + plural(c.vorlaufMin, "Minute", "Minuten") + " nach dem Rechnen losmüssen, so bleibt Zeit zum Exportieren" +
     (c.versatzS ? ", zwischen zwei Trains eines Spielers mindestens " + plural(c.versatzS, "Sekunde", "Sekunden") : "") + ".";
   zeigenClean();
   zeigenPlan();
@@ -518,11 +518,13 @@ function zeigenPlan() {
     const b0 = sp.befehle, t = el("div", "ag-plan-sp"), trains = b0.filter(b => b.nr === 1).length, bauen = b0.filter(b => b.bauen).length;
     t.append(el("h3", null, sp.name + ": " + plural(b0.length, "AG", "AGs") + (trains < b0.length ? " in " + plural(trains, "Abschickvorgang", "Abschickvorgängen") : ""))); t.append(el("p", "ap-note", "Versandart: " + versandText(sp.versand) + (p.ziele.some(z => z.gemischt && z.spieler === i) ? "; übrige AGs auch anders" : "") + "."));
     if (!b0.length) { t.append(el("p", "ap-note", "Keine AGs verplant. " + (p.doerfer.some(d => d.spieler === i) ? "Kein Ziel ist rechtzeitig erreichbar oder alle sind schon belegt." : "In dieser Übersicht steht kein Dorf mit AGs, die Zahl lässt sich in Abschnitt 4 anpassen."))); teile.push(t); return; }
+    const wenig = b0.filter(b => b.knapp).length;
+    if (wenig) t.append(el("p", "ap-warn", plural(wenig, "AG hat", "AGs haben") + " weniger als " + plural(Math.min(p.c.begleitMin, p.c.begleitAxt), "Axt", "Äxte") + " Begleitschutz, unten markiert."));
     if (bauen) t.append(el("p", "ap-warn", plural(bauen, "AG ist", "AGs sind") + " bis zum Abschicken noch zu bauen, unten markiert."));
     t.append(exportZeile(sp));
     t.append(tabelle(["Abschick", "Herkunft", "Ziel", "Train", "Laufzeit", "Begleitschutz", "Ankunft"], b0.map(b => ({cls: b.sendMs < Date.now() ? "vorbei" : null, zellen: [
       zeit(b.sendMs), koord(b.von) + " " + (b.von.name || ""), zielText(b.nach), (b.zugN > 1 ? "AG " + b.nr + " von " + b.zugN : "einzeln") + (b.bauen ? " (noch bauen)" : ""), dauer(b.laufMs),
-      (truppen(b.units) || "ohne") + (b.split ? " (Off geteilt)" : "") + (b.knapp ? " (zu wenig Truppen im Dorf)" : ""), zeit(b.arrivalMs) + (b.versatzMs >= 1000 ? " (+" + nf1.format(b.versatzMs / 1000) + " s)" : "")]}))));
+      (truppen(b.units) || "ohne") + (b.split ? " (Off geteilt)" : "") + (b.knapp ? " (zu wenig Begleitschutz)" : ""), zeit(b.arrivalMs) + (b.versatzMs >= 1000 ? " (+" + nf1.format(b.versatzMs / 1000) + " s)" : "")]}))));
     if (b0.some(b => b.versatzMs >= 1000)) t.append(el("p", "ap-note", "„+ s“ hinter der Ankunft: so viel später als das früheste AG hinter der letzten Off, damit zwischen zwei Trains Zeit zum Abschicken bleibt."));
     const rest = p.doerfer.filter(d => d.spieler === i && d.uebrig > 0);
     if (rest.length) t.append(el("p", "ap-note", "AGs, die im Dorf bleiben: " + rest.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ") + ". Sie reichen für kein weiteres Ziel; mit „AG-Spam“ (Abschnitt 5) gehen sie zusätzlich auf schon belegte Ziele."));

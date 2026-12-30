@@ -74,7 +74,12 @@ test("Begleitschutz: nur Äxte oder LKav, nie Speer", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: {spear: 5000, sword: 500, axe: 150, light: 30, heavy: 10, snob: 4}}]);
   const p = A.planen({ziele: [ZIELE[0]], villages: v, world: W, now: NOW, cfg: {modus: "zug4"}});
   const u = p.ziele[0].zuege[0].map(b => [b.units.axe, b.units.light, b.units.heavy, b.units.spear + b.units.sword, b.knapp]);
-  assert.deepEqual(u, [[100, 0, 0, 0, false], [50, 25, 0, 0, false], [0, 5, 10, 0, true], [0, 0, 0, 0, true]]);
+  // 150 Äxte, 30 LKav, 10 SKav (zusammen 230 Äxte wert) reichen nicht für 4 mal 100: alle bekommen gleich viel, keins ist knapp
+  assert.ok(u.every(([a, l, h, deff, knapp]) => a + 2 * l + 2 * h >= 56 && a + 2 * l + 2 * h <= 58 && !deff && !knapp), JSON.stringify(u));
+  const eng = A.planen({ziele: [ZIELE[0]], villages: lage([{name: "A", x: 500, y: 500, eigene: {spear: 5000, axe: 40, snob: 4}}]), world: W, now: NOW, cfg: {modus: "zug4"}}).befehle;
+  assert.deepEqual(eng.map(b => [b.units.axe, b.units.spear, b.knapp]), [[10, 0, true], [10, 0, true], [10, 0, true], [10, 0, true]], "unter begleitMin: markiert");
+  // Minimum gegen die Kampfrechnung: leeres Dorf ohne Wall, 30 % Moral, 25 % Pech
+  assert.equal(B.kampf({axe: A.STANDARD.begleitMin, snob: 1}, {}, {wall: 0, moral: 0.3, glueck: -0.25}).off.snob, 1);
 });
 test("Off gleichmäßig auf die AGs, Deff-Dorf nur SKav", () => {
   const v = lage([{name: "O", x: 500, y: 500, eigene: {axe: 6001, light: 2500, ram: 250, spear: 50, snob: 4}},
