@@ -12,8 +12,8 @@ const VERSAND = [["", "wie in Abschnitt 1"], ["einzeln", "einzeln"], ["zug2", "a
 /* Einstellungen mit sichtbarer Erklärung (Dennis 30.12.2026 17:24 „ich benötige immer den Kontext zu den jeweiligen Optionen“):
    [Name, [[Schlüssel, Einheit], …], Erklärung]; Schlüssel mit „?“ am Ende ist ein Häkchen. */
 const CFG = [
-  ["Alle AGs verplanen", [["alle?", ""]], () => "Hat Vorrang vor den Grenzen der Versandart. Was nicht hineinpasst, geht mit längeren 4er-Trains auf freie Ziele, der Rest einzeln als Reserve auf voll belegte. Beides ist im Abschickplan markiert."],
-  ["AGs je Ziel", [["agsJeZiel", "AGs"]], () => "So viele AGs bekommt ein Dorf insgesamt, bereits laufende zählen mit. Alle kommen vom selben Spieler."],
+  ["Alle AGs verplanen", [["alle?", ""]], () => "Hat Vorrang vor den Grenzen der Versandart. Was nicht hineinpasst, geht mit längeren 4er-Trains auf freie Ziele, im Abschickplan markiert. AGs, die kein Ziel mehr voll machen können, bleiben im Dorf und stehen mit Grund über dem Plan."],
+  ["AGs je Ziel", [["agsJeZiel", "AGs"]], () => "Genau so viele AGs laufen am Ende auf jedes geplante Dorf, bereits laufende zählen mit. Mehr werden es nur mit AG-Spam. Alle kommen vom selben Spieler."],
   ["Begleitschutz je AG", [["begleitAxt", "Äxte"]], () => "Höchstens so viele Äxte gehen mit, ersatzweise halb so viele LKav oder SKav. Reicht das nicht, etwa in Deff-Dörfern, folgen Schwert, Bogen und im Notfall Katapulte. Ist auch das zu wenig, bekommen alle AGs des Dorfs gleich viel."],
   ["Warnung unter", [["begleitMin", "Äxten"]], () => "Hat ein AG weniger Begleitschutz, wird es im Abschickplan markiert. Gegen ein leeres Dorf mit Wall 0 genügen rechnerisch 3 Äxte."],
   ["AG nach der letzten Off", [["nachOffMs", "ms"]], () => "So lange nach der letzten laufenden Off kommt das erste AG an."],
@@ -590,9 +590,11 @@ function bleiben(t, p, i) {
   if (!rest.length) return;
   const n = l => l.reduce((k, d) => k + d.uebrig, 0), liste = l => l.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ");
   const nah = d => p.ziele.filter(z => z.kandidaten.includes(d)), frei = d => nah(d).filter(z => !z.gesperrt).length, zu = d => nah(d).length - frei(d);
+  const leer = d => nah(d).some(z => !z.gesperrt && !z.ags && z.laufend < p.c.agsJeZiel && (!z.nurSpieler || z.nurSpieler.has(i)));
   const gruppen = [["Kein Ziel ist rechtzeitig erreichbar", rest.filter(d => !frei(d) && !zu(d))],
     ["Erreichbar sind nur Ziele, die in Abschnitt 6 ausgeschlossen sind", rest.filter(d => !frei(d) && zu(d))],
-    [p.c.alle ? "Alle erreichbaren Ziele sind schon voll oder gehen an einen anderen Spieler" : "Kein weiteres Ziel passt zu Versandart und Grenzen", rest.filter(d => frei(d))]].filter(g => g[1].length);
+    ["Alle erreichbaren Ziele haben schon " + plural(p.c.agsJeZiel, "AG", "AGs"), rest.filter(d => frei(d) && !leer(d))],
+    [p.c.alle ? "Freie Ziele sind da, aber zu wenige übrige AGs, um eines voll zu machen" : "Kein weiteres Ziel passt zu Versandart und Grenzen", rest.filter(d => frei(d) && leer(d))]].filter(g => g[1].length);
   const w = el("div", "ag-bleibt"), mehr = rest.some(d => zu(d));
   w.append(el("p", "ap-warn", plural(n(rest), "AG bleibt", "AGs bleiben") + " im Dorf:"));
   gruppen.forEach(([grund, l]) => { const z = el("p", "ap-note"); z.append(el("b", null, grund + ": "), liste(l) + "."); w.append(z); });
@@ -603,7 +605,7 @@ function bleiben(t, p, i) {
 function versandZelle(zg, sp, bau) {
   const b = zg[0], z = el("span"), plus = ueberGrenze(b, sp), warn = (t, tip) => { const x = el("b", "cp-knapp", " " + t); x.title = tip; z.append(x); };
   z.append(zg.length > 1 ? zg.length + "er-Train" : "einzeln");
-  if (b.spam) z.append(S.cfg.spam ? " (AG-Spam)" : " (Reserve)"); else if (b.fehlten && zg.length < sp.versand.nah) z.append(" (" + b.fehlten + ")");
+  if (b.spam) z.append(" (AG-Spam)"); else if (b.fehlten && zg.length < sp.versand.nah) z.append(" (" + b.fehlten + ")");
   if (plus) warn("+" + plus + " min über der Grenze", "Voller Train mit längerer Laufzeit als eingestellt");
   if (ausnahme(b, sp)) warn("Ausnahme", "Ohne diesen 2er-Train blieben AGs im Dorf");
   if (zg.length === 1 && !b.spam && !b.fehlten && klein(b, sp)) z.append(" (Rest im Dorf)");
@@ -653,7 +655,7 @@ function zeigenPlan() {
     // Jede Angabe in Klammern hinter der Versandart ist über der Tabelle erklärt (Dennis 30.12.2026 17:42)
     const spam = zuege.filter(zg => zg[0].spam).reduce((k, zg) => k + zg.length, 0), nochBauen = zuege.some(zg => zg.some(b => b.bauen));
     const rest1 = zuege.some(zg => zg.length === 1 && !zg[0].spam && !zg[0].fehlten && klein(zg[0], sp)), fehlt = zuege.some(zg => zg[0].fehlten && !zg[0].spam && zg.length < sp.versand.nah);
-    [[spam, p.c.spam ? "AG-Spam" : "Reserve", plural(spam, "AG geht", "AGs gehen") + " zusätzlich mit, das Ziel hat seine " + p.c.agsJeZiel + " AGs schon. Sonst blieben diese AGs im Dorf. Abschaltbar in Abschnitt 5" + (p.c.alle ? " („Alle AGs verplanen“" + (p.c.spam ? " und „AG-Spam“)." : ").") : ".")],
+    [[spam, "AG-Spam", plural(spam, "AG geht", "AGs gehen") + " zusätzlich mit, das Ziel hat seine " + p.c.agsJeZiel + " AGs schon. Ohne AG-Spam blieben sie im Dorf. Abschaltbar in Abschnitt 5."],
      [rest1, "Rest im Dorf", "Das Dorf hat nicht mehr genug AGs für einen vollen Train, deshalb einzeln trotz kurzer Laufzeit."],
      [fehlt, "AGs laufen schon", "Auf das Ziel laufen bereits AGs, es gehen nur so viele mit, wie noch fehlen."],
      [nochBauen, "noch bauen", "Diese AGs stehen laut Übersicht noch nicht im Dorf und müssen bis zum Abschicken gebaut sein."]]

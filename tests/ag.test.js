@@ -370,9 +370,9 @@ test("Alle AGs verplanen geht vor den Grenzen der Versandart (Dennis 30.12.2026 
   assert.deepEqual(zeig(plan(fern, ein)), ["", ""]); assert.deepEqual(zeig(plan(fern, ein, {alle: true})), ["A4", "A4"]);
   // vier Dörfer reichen einzeln: dann bleibt es bei einzelnen AGs
   assert.deepEqual(zeig(plan([[510, 500]], [["A", 500, 500, 1], ["B", 500, 501, 1], ["C", 500, 502, 1], ["D", 500, 503, 1]], {alle: true})), ["A1 B1 C1 D1"]);
-  // übrige einzelne AGs gehen als Reserve mit, auch ohne AG-Spam, bis spamMax
+  // nie mehr als 4 auf ein Ziel, wenn AG-Spam aus ist (18:04): die übrigen bleiben im Dorf
   const r = plan([[510, 500]], ["A", "B", "C", "D", "E", "F", "G"].map((n, i) => [n, 500, 500 + i, 1]), {alle: true, spamMax: 6});
-  assert.equal(r.befehle.length, 6); assert.equal(r.befehle.filter(b => b.spam).length, 2); assert.equal(r.doerfer.reduce((n, d) => n + d.uebrig, 0), 1);
+  assert.equal(r.befehle.length, 4); assert.ok(r.befehle.every(b => !b.spam)); assert.equal(r.doerfer.reduce((n, d) => n + d.uebrig, 0), 3);
   // gemerkte Verteilung: anderer Begleitschutz, gleiche Verteilung; andere AG-Zahl, neue Verteilung
   const q = plan(fern, ein, {alle: true, begleitAxt: 40});
   assert.deepEqual(zeig(q), ["A4", "A4"]); assert.ok(q.befehle.every(b => b.units.axe <= 40)); assert.deepEqual(zeig(plan(fern, [["A", 500, 500, 4]], {alle: true})).sort(), ["", "A4"]);

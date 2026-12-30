@@ -603,7 +603,8 @@ function planen(eingabe) {
   // Reihenfolge (Dennis 30.12.2026 17:10, Ausnahmen sollen selten sein): 0 volle Trains bis zur Grenze und Größe fern, 1 dazu volle Trains
   // bis zur Toleranz, 2 dazu 2er-Trains. Jede Stufe bekommt nur, was die vorige übrig lässt.
   const stufen = [art.map(a => Object.assign({}, a, {weit: a.grenze, zweier: false})), art.map(a => Object.assign({}, a, {zweier: false})), art];
-  // 3 (alle, Dennis 30.12.2026 17:47 „auf jeden Fall alle AGs verplanen“): volle Trains auch weit über der Grenze
+  // 3 (alle, Dennis 30.12.2026 17:47 „auf jeden Fall alle AGs verplanen“): volle Trains auch weit über der Grenze. Nie mehr als
+  // agsJeZiel auf ein Ziel (18:04 „immer 4 AGs auf ein Dorf“), das macht nur AG-Spam; was kein Ziel füllt, bleibt im Dorf.
   if (c.alle) stufen.push(art.map(a => Object.assign({}, a, {weit: Infinity})));
   const locker = stufen[stufen.length - 1], FREI = c.alle ? 12 : 3;
   // n: Traingröße, wenn sie für alle Spieler und Laufzeiten gleich ist, sonst 0
@@ -840,8 +841,7 @@ function planen(eingabe) {
   offen.forEach(z => { if (!z.zuege.length) z.zuWenig = true; });
   // AG-Spam (Dennis 18.12.2026 06:10): alle übrigen Trains so früh wie möglich hinter die letzte Off, auch über agsJeZiel hinaus
   // bis spamMax je Ziel; je Ziel höchstens ein Train je Dorf, nur voll belegte Ziele.
-  // Mit alle gehen übrige AGs auch ohne AG-Spam so mit: lieber Reserve als im Dorf.
-  if (c.spam || c.alle) for (let st = 0; ;) {
+  if (c.spam) for (let st = 0; ;) {
     let best = null;
     doerfer.filter(d => d.uebrig > 0).forEach(d => ziele.forEach(z => {
       if (z.gesperrt || z.ags + z.laufend < c.agsJeZiel || (z.spieler != null && z.spieler !== d.spieler) || (z.nurSpieler && !z.nurSpieler.has(d.spieler))) return;
