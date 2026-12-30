@@ -57,11 +57,17 @@
   .ag-frage[hidden]{display:none}
   /* Clean-Prognose: eine schmale Zeile je Ziel. Grün: was die Angriffe nacheinander wegräumen, rot schraffiert: was übrig bleibt */
   #seite{--cp-warn:#8f5b00} [data-theme="futuristic"] #seite{--cp-warn:#ff9f1c}
-  .cp-vorrang{display:flex; flex-wrap:wrap; gap:8px 22px; align-items:flex-start} .cp-vorrang table{width:auto} .cp-vorrang>*{min-width:0; max-width:100%}
+  /* Einstellung: Name, Feld, Erklärung */
+  .ag-opts{display:grid} .ag-opt{display:grid; grid-template-columns:185px 265px minmax(0,1fr); gap:2px 12px; align-items:center; padding:3px 0; border-top:1px solid var(--edge-soft); font-size:12px}
+  .ag-opt-feld{display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center} .ag-opt-feld label{display:inline-flex; gap:5px; align-items:center; white-space:nowrap}
+  .ag-opt-feld input[type="number"]{width:5.6em} .ag-opt-feld input[type="checkbox"]{accent-color:var(--accent); margin:0} .ag-opt-feld select{max-width:100%}
+  @media (max-width:760px){ .ag-opt{grid-template-columns:minmax(0,1fr)} }
+  .cp-vorrang{display:grid; grid-template-columns:minmax(0,1fr); gap:12px 26px; align-items:start} .cp-vorrang table{width:auto} .cp-vorrang>*{min-width:0; max-width:100%}
+  .cp-links{display:grid; gap:5px; grid-template-columns:minmax(0,1fr)} .cp-vorrang tbody tr td.cp-tip{font-weight:400; color:var(--muted); min-width:250px; white-space:normal; line-height:1.35} .cp-vorrang th.m{text-align:center}
   .cp-vorrang table{display:block; overflow-x:auto} .cp-vorrang td{padding:1px 8px} .cp-vorrang th{padding:3px 8px; position:static}
   .cp-vorrang td button.tw{width:100%; text-align:left; padding:1px 8px; white-space:nowrap} .cp-vorrang tr.an td{font-weight:700}
   #clean button.tw[aria-pressed="true"]:hover:not(:disabled){background:var(--btn-on); color:var(--accent-ink)}   /* gewählt bleibt auch beim Darüberfahren lesbar */
-  .cp-grenze{display:grid; gap:3px; font-size:12px; max-width:330px} .cp-grenze input{width:5.5em} .cp-grenze label{white-space:nowrap}
+  .cp-grenze{display:grid; font-size:12px} .cp-grenze>b{font-size:13px; padding-bottom:4px} .cp-links>b{font-size:13px} .cp-grenze>.ap-note{border-top:1px solid var(--edge-soft); padding-top:4px}
   .cp-tab{max-height:80vh} .cp-tab td{padding:1px 6px; line-height:1.5} .cp-tab th{padding:4px 6px}
   .cp-tab .cp-ziel{font-weight:700} .cp-tab td .cp-kurz{display:block; overflow:hidden; text-overflow:ellipsis}
   .cp-lage{display:flex; gap:7px; align-items:center}
@@ -144,7 +150,7 @@
 
   <section class="panel" aria-labelledby="h-tr">
     <h2 id="h-tr">4 · Truppenübersichten
-      <span class="hint">Deine eigene und die anderer Spieler, nacheinander einfügen: Übersichten › Truppen, Ansicht „Alle“, oder aus dem Stamm unter Mitglieder › Truppen. Den Spieler erkennt der Planer an den Koordinaten. Jeder Spieler bekommt einen eigenen Abschickplan und auf Wunsch eine eigene Versandart.</span></h2>
+      <span class="hint">Deine eigene und die anderer Spieler, nacheinander einfügen: Übersichten › Truppen, Ansicht „Alle“, oder aus dem Stamm unter Mitglieder › Truppen. Den Spieler erkennt der Planer an den Koordinaten. Jeder Spieler bekommt einen eigenen Abschickplan und auf Wunsch eine eigene Versandart; was die Arten bedeuten, steht in Abschnitt 1.</span></h2>
     <div class="body" style="display:grid; gap:6px">
       <textarea class="ap-ta" id="tr" spellcheck="false" placeholder="Truppenübersicht eines Spielers (Ansicht „Alle“) oder Stammes-Truppenübersicht des Spielers: Strg+A, kopieren, hier einfügen. Sie wird sofort übernommen, danach ist das Feld frei für den nächsten Spieler."></textarea>
       <span class="ap-note" id="tr-note"></span>
@@ -155,15 +161,15 @@
   <section class="panel" aria-labelledby="h-cfg">
     <h2 id="h-cfg">5 · Einstellungen</h2>
     <div class="body" style="display:grid; gap:6px">
-      <div class="ap-row" id="cfg"></div>
-      <div class="ap-row" id="cfg-clean"></div>
       <span class="ap-note" id="cfg-note"></span>
+      <b>AGs und Abschicken</b><div class="ag-opts" id="cfg"></div>
+      <b>Annahmen der Clean-Prognose</b><div class="ag-opts" id="cfg-clean"></div>
     </div>
   </section>
 
   <section class="panel" aria-labelledby="h-clean">
     <h2 id="h-clean">6 · Clean-Prognose und Verteilung
-      <span class="hint">Rang der Ziele: zuerst clean gegen volle Deff, dann clean gegen eine Off im Dorf, darin nach Wirkung der Offs. Der Vorrang bestimmt, wie stark kurze Laufzeiten bei der Auswahl der Ziele zählen.</span></h2>
+      <span class="hint">Schätzt je Zieldorf, ob es nach allen laufenden Offs leer („clean“) ist, und verteilt danach die AGs.</span></h2>
     <div class="body" id="clean" style="display:grid; gap:8px"><p class="empty">Erst laufende Befehle einfügen (Abschnitt 2).</p></div>
   </section>
 

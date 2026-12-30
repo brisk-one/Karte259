@@ -9,10 +9,29 @@ const MODI = [["einzeln", "Einzeln", "jedes AG eines Dorfs auf ein anderes Ziel"
               ["zug4", "4er-Train", "je 4 AGs eines Dorfs zusammen"], ["laufzeit", "Nach Laufzeit", "bei kurzer Laufzeit als Train, darüber einzeln"]];
 /* Versandart je Spieler (Dennis 30.12.2026 15:09), leer: wie in Abschnitt 1 */
 const VERSAND = [["", "wie in Abschnitt 1"], ["einzeln", "einzeln"], ["zug2", "als 2er-Trains"], ["zug4", "als 4er-Trains"], ["laufzeit", "nach Laufzeit"]];
-const CFG = [["agsJeZiel", "AGs je Ziel"], ["begleitAxt", "Begleitschutz je AG (Äxte, ersatzweise halb so viele LKav oder SKav)"], ["begleitMin", "mindestens"], ["abstandMs", "Abstand zwischen AGs verschiedener Dörfer (ms)"], ["nachOffMs", "AG nach letzter Off (ms)"], ["vorlaufMin", "Abschick frühestens in (Minuten)"],
-             ["versatzS", "Versatz zwischen zwei Trains beim Abschicken (Sekunden)"]];
-const CFG_CLEAN = [["wall", "Wall"], ["deffSpeer", "Volle Deff: Speerträger"], ["deffSchwert", "Schwertkämpfer"], ["offAb", "Angriff gilt als Off ab (BH Off-Truppen)"]];
-const NUR = [["alle", "alle Ziele, nach Rang"], ["off", "nur Ziele, die mindestens gegen eine Off im Dorf clean sind"], ["deff", "nur Ziele, die auch gegen eine volle Deff clean sind"]];
+/* Einstellungen mit sichtbarer Erklärung (Dennis 30.12.2026 17:24 „ich benötige immer den Kontext zu den jeweiligen Optionen“):
+   [Name, [[Schlüssel, Einheit], …], Erklärung]; Schlüssel mit „?“ am Ende ist ein Häkchen. */
+const CFG = [
+  ["AGs je Ziel", [["agsJeZiel", "AGs"]], () => "So viele AGs bekommt ein Dorf insgesamt, bereits laufende zählen mit. Alle kommen vom selben Spieler."],
+  ["Begleitschutz je AG", [["begleitAxt", "Äxte"]], () => "Höchstens so viele Äxte gehen mit, ersatzweise halb so viele LKav oder SKav, nie Speer oder Schwert. Reichen die Truppen nicht, bekommen alle AGs des Dorfs gleich viel."],
+  ["Warnung unter", [["begleitMin", "Äxten"]], () => "Hat ein AG weniger Begleitschutz, wird es im Abschickplan markiert. Gegen ein leeres Dorf mit Wall 0 genügen rechnerisch 3 Äxte."],
+  ["AG nach der letzten Off", [["nachOffMs", "ms"]], () => "So lange nach der letzten laufenden Off kommt das erste AG an."],
+  ["Abstand zwischen AGs", [["abstandMs", "ms"]], () => "Abstand der Ankunft, wenn AGs aus verschiedenen Dörfern auf dasselbe Ziel laufen. Innerhalb eines Trains gibt das Spiel " + (W && W.attack_gap_ms || 200) + " ms vor."],
+  ["Abschick frühestens in", [["vorlaufMin", "Minuten"]], () => "Zeit nach dem Berechnen, die zum Exportieren bleibt. AGs, die früher losmüssten, werden nicht verplant."],
+  ["Pause beim Abschicken", [["versatzS", "Sekunden"]], () => "Mindestabstand zwischen zwei Befehlen desselben Spielers, damit nie zwei in derselben Sekunde losmüssen. Ein Train zählt als ein Befehl."],
+  ["Off mit den AGs schicken", [["offSplit?", ""]], () => "Verteilt die gesamten Off-Truppen eines Dorfs gleichmäßig auf seine AGs, statt nur Begleitschutz mitzugeben. Aus Deff-Dörfern geht nur SKav mit."],
+  ["AG-Spam", [["spam?", "bis"], ["spamMax", "AGs je Ziel"]], () => "Bleiben AGs übrig, gehen sie zusätzlich auf Ziele, die ihre volle Zahl schon haben, höchstens bis zu dieser Zahl."]];
+const CFG_CLEAN = [
+  ["Wall im Zieldorf", [["wall", ""]], () => "Wallstufe, bevor die erste Off ankommt."],
+  ["Volle Deff", [["deffSpeer", "Speer"], ["deffSchwert", "Schwert"]], () => "Diese Truppen nimmt der Planer an, wenn er prüft, ob ein Dorf auch mit voller Deff leer wird."],
+  ["Angriff gilt als Off ab", [["offAb", "BH"]], () => "Bauernhofplätze der Off-Truppen im Angriff. Was darunter liegt, gilt als Fake; in Abschnitt 2 ist das je Angriff umstellbar."]];
+const NUR = [["alle", "alle Dörfer"], ["off", "mindestens bei einer Off im Dorf clean"], ["deff", "auch bei voller Deff clean"]];
+/** Eine Einstellung als Zeile: Name, Felder, Erklärung. */
+function optZeile(name, felder, text, extra) {
+  const z = el("div", "ag-opt"), f = el("span", "ag-opt-feld"), t = el("span", "ap-note", text);
+  f.append(...felder); if (extra) t.append(" ", el("b", null, extra));
+  z.append(el("b", null, name), f, t); return z;
+}
 const leererPlan = () => ({fremd: [], bereich: {}, dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], dochOff: [], tr: []});
 let S = Object.assign(leererPlan(), {sortierung: "x", cfg: {modus: "zug4"}});
 let P = null, pIdx = {}, V = null, IDS = null, W = null, SPALTEN, WELT = "de259", JOIN = null;
@@ -315,8 +334,7 @@ function zeigen() {
   }));
   zeigenSeiten();
   if (S.tr.length && trKennung() !== TR_GEZEIGT) truppenListe();
-  $("cfg-note").textContent = "Je Ziel " + plural(c.agsJeZiel, "AG", "AGs") + ", immer vom selben Spieler. Wie sie losgehen, steht in Abschnitt 1 und je Spieler abweichend in Abschnitt 4. Welche Ziele AGs bekommen, bestimmen Rang und Vorrang in Abschnitt 6; die Dörfer sind so verteilt, dass die Laufzeiten zusammen möglichst kurz sind. Übrige AGs gehen aus mehreren Dörfern zusammen auf Ziele, die sonst leer ausgingen. Je Dorf und Ziel gehen nie mehr AGs zusammen los, als die Versandart erlaubt. AGs aus verschiedenen Dörfern kommen im Abstand von " + c.abstandMs + " ms an, innerhalb eines Trains gibt das Spiel " + (W && W.attack_gap_ms || 200) + " ms vor. Jedes AG bekommt bis zu " + nf.format(c.begleitAxt) + " Äxten Begleitschutz, ersatzweise " + nf.format(Math.ceil(c.begleitAxt / 2)) + " LKav oder SKav, nie Speer oder Schwert. Reichen die Truppen eines Dorfs nicht für alle seine AGs, bekommen alle gleich viel; gewarnt wird unter " + plural(Math.min(c.begleitMin, c.begleitAxt), "Axt", "Äxten") + " je AG, für ein leeres Dorf mit Wall 0 genügen rechnerisch 3. Verplant werden nur AGs, die frühestens " + plural(c.vorlaufMin, "Minute", "Minuten") + " nach dem Rechnen losmüssen, so bleibt Zeit zum Exportieren" +
-    (c.versatzS ? ", zwischen zwei Trains eines Spielers mindestens " + plural(c.versatzS, "Sekunde", "Sekunden") : "") + ".";
+  $("cfg-note").textContent = "Welche Dörfer AGs bekommen, legt Abschnitt 6 fest. Wie die AGs losgehen, steht in Abschnitt 1 und je Spieler in Abschnitt 4.";
   zeigenClean();
   zeigenPlan();
   zeigenStand();
@@ -335,7 +353,7 @@ function zeigenStand(zusatz) {
     liegt.map(([, wo, knopf]) => " Nicht enthalten: eingefügter Text bei „" + wo + "“" + (knopf ? ", dort fehlt noch „" + knopf + "“." : ", er wurde nicht erkannt.")).filter((x, i, a) => a.indexOf(x) === i).join("");
   const hand = S.tr.reduce((s, t) => s + Object.keys(t.ags).length, 0), quellen = p ? p.doerfer.reduce((s, d) => s + d.ags, 0) : 0, vor = VORRANG.find(v => v[0] === c.vorrang)[1];
   $("neu-inhalt").textContent = p && S.tr.length ? "Enthalten: " + plural(S.tr.length, "Spieler", "Spieler") + " mit zusammen " + plural(quellen, "AG", "AGs") + (hand ? " (AG-Zahl in " + plural(hand, "Dorf", "Dörfern") + " von Hand)" : "") + ", " + plural(p.ziele.length, "Ziel", "Ziele") +
-    ", Vorrang „" + vor + "“" + (c.maxLaufH ? ", Laufzeit höchstens " + nf1.format(c.maxLaufH) + " Stunden" : "") + (c.minOffs > 1 ? ", nur Ziele ab " + c.minOffs + " Offs" : "") + (c.minVoll ? (c.minOffs > 1 ? " und " : ", nur Ziele ab ") + nf1.format(c.minVoll) + " vollen Offs" : "") + (c.minPunkte ? ", nur Dörfer ab " + nf.format(c.minPunkte) + " Punkten" : "") + ", " + plural(c.agsJeZiel, "AG", "AGs") + " je Ziel" + (c.spam ? ", AG-Spam bis " + c.spamMax : "") + "." : "";
+    ", Vorrang „" + vor + "“" + (c.maxLaufH ? ", Laufzeit höchstens " + nf1.format(c.maxLaufH) + " Stunden" : "") + (c.minOffs > 1 ? ", mindestens " + c.minOffs + " Offs" : "") + (c.minVoll ? ", Stärke mindestens " + nf1.format(c.minVoll) + " volle Offs" : "") + (c.minPunkte ? ", nur Dörfer ab " + nf.format(c.minPunkte) + " Punkten" : "") + ", " + plural(c.agsJeZiel, "AG", "AGs") + " je Ziel" + (c.spam ? ", AG-Spam bis " + c.spamMax : "") + "." : "";
 }
 /** Zahl der AGs, die anders sind als vorher; k: woran verglichen wird. */
 function andersAls(alt, neu, k) {
@@ -398,8 +416,8 @@ const dauer = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 360
 /* Tabelle mit einer schmalen Zeile je Ziel (Dennis 30.12.2026 14:43: sehr viele Dörfer, möglichst wenig Platz je Dorf). Einzelheiten
    je Off stehen im Hinweis beim Darüberfahren; Filter, Suche und Sortierung bleiben beim Neurechnen erhalten. */
 const CLEAN = {filter: "", suche: "", col: 0, dir: "asc"};
-const LAGEN = [["deff", "clean gegen volle Deff", x => x.deff.status === 2], ["knapp", "knapp gegen volle Deff", x => x.deff.status === 1],
-               ["off", "clean nur gegen eine Off", x => !x.deff.status && x.off.status > 0], ["nein", "nicht clean", x => !x.deff.status && !x.off.status]];
+const LAGEN = [["deff", "clean bei voller Deff", x => x.deff.status === 2], ["knapp", "knapp bei voller Deff", x => x.deff.status === 1],
+               ["off", "nur bei Off im Dorf clean", x => !x.deff.status && x.off.status > 0], ["nein", "nicht clean", x => !x.deff.status && !x.off.status]];
 /** Eine Lage (volle Deff oder Off im Dorf) in Kurzform: Balken, Text, Hinweis und Sortierwert (besser = größer). */
 function lageKurz(titel, f, offs) {
   const balken = el("span", "cp-balken"), rest = f.startBH ? f.restBH / f.startBH : 0, zeichen = ["✗", "±", "✓"][f.status];
@@ -420,42 +438,51 @@ function lageKurz(titel, f, offs) {
 }
 /* Vorrang der Laufzeit (Dennis 30.12.2026 15:00): vier Stufen mit Vergleich, ein Klick übernimmt; dazu eine feste Obergrenze. Die nicht
    gewählten Stufen rechnen nach der Anzeige nacheinander im Hintergrund. */
-const VORRANG = [["rang", "Rang zuerst", "Der Rang entscheidet, welche Ziele AGs bekommen; die Laufzeit erst bei etwa gleichem Rang."],
-                 ["ausgewogen", "Ausgewogen", "Ein Ziel mit deutlich besserer Prognose darf bis etwa 6 Stunden längere Laufzeit kosten."],
-                 ["kurz", "Kurze Laufzeit", "Ein Ziel mit deutlich besserer Prognose darf bis etwa 2 Stunden längere Laufzeit kosten."],
-                 ["kuerzeste", "Kürzeste Laufzeit", "Nur die Laufzeit zählt, die Prognose der Ziele spielt keine Rolle."]];
+const VORRANG = [["rang", "Cleanste zuerst", "Die Dörfer mit dem besten Clean-Rang bekommen zuerst AGs. Die Laufzeit zählt erst bei etwa gleich cleanen Dörfern."],
+                 ["ausgewogen", "Ausgewogen", "Clean-Rang und Laufzeit zählen beide. Ein deutlich cleaneres Dorf darf bis etwa 6 Stunden mehr Laufzeit kosten."],
+                 ["kurz", "Kurze Laufzeit", "Wie „Ausgewogen“, ein deutlich cleaneres Dorf darf aber nur etwa 2 Stunden mehr Laufzeit kosten."],
+                 ["kuerzeste", "Kürzeste Laufzeit", "Nur die Laufzeit zählt. Wie clean ein Dorf ist, spielt keine Rolle."]];
 let variantenLauf = 0;
 function vorrangTabelle() {
   const e = ERG, box = el("div", "cp-vorrang"), leer = "…";
   const std = ms => ms == null ? "–" : dauer(ms).replace(/:\d\d$/, "") + " h";
   const tab = el("table"), kopf = el("tr"), tb = el("tbody"), hd = el("thead");
-  [["Vorrang", "l"], ["AGs", ""], ["Ø Laufzeit", ""], ["längste", ""], ["clean", ""], ["knapp", ""], ["nur gegen Off clean", ""], ["nicht clean", ""]].forEach(([t, c]) => kopf.append(el("th", c || null, t)));
-  const fuellen = (tr, v) => [v.ags, std(v.schnitt), std(v.laengste), v.deff, v.knapp, v.off, v.nein].forEach((x, i) => { tr.cells[i + 1].textContent = String(x); });
+  const kopf0 = el("tr"), breit = (t, n, c) => { const x = el("th", c || null, t); x.colSpan = n; return x; };
+  kopf0.append(breit("Vorrang", 2, "l"), breit("Verplant", 3, "m"), breit("Dörfer mit AGs, Prognose bei voller Deff", 4, "m"));
+  [["Auswahl", "l"], ["Bedeutung", "l"], ["AGs", ""], ["Ø Laufzeit", ""], ["längste", ""], ["clean", ""], ["knapp", ""], ["nur bei Off im Dorf clean", ""], ["nicht clean", ""]].forEach(([t, c]) => kopf.append(el("th", c || null, t)));
+  const fuellen = (tr, v) => [v.ags, std(v.schnitt), std(v.laengste), v.deff, v.knapp, v.off, v.nein].forEach((x, i) => { tr.cells[i + 2].textContent = String(x); });
   const reihen = VORRANG.map(([k, t, tip]) => {
-    const tr = el("tr", e.plan.c.vorrang === k ? "an" : null), b = el("button", "tw", t), td = el("td", "l"); b.type = "button"; b.title = tip;
+    const tr = el("tr", e.plan.c.vorrang === k ? "an" : null), b = el("button", "tw", t), td = el("td", "l"); b.type = "button";
     b.setAttribute("aria-pressed", e.plan.c.vorrang === k ? "true" : "false");
     b.addEventListener("click", () => { S.cfg.vorrang = k; speichern(); rechnen(); zeigen(); });
-    td.append(b); tr.append(td, ...Array.from({length: 7}, () => el("td", null, leer))); tb.append(tr);
+    td.append(b); tr.append(td, el("td", "l cp-tip", tip), ...Array.from({length: 7}, () => el("td", null, leer))); tb.append(tr);
     if (e.plan.c.vorrang === k) e.varianten[k] = A.kennzahlen(e.plan);
     if (e.varianten[k]) fuellen(tr, e.varianten[k]);
     return [k, tr];
   });
-  hd.append(kopf); tab.append(hd, tb);
-  const l = el("label", null, "Laufzeit höchstens "), i = el("input", "df-in"), seite = el("div", "cp-grenze");
-  i.type = "number"; i.min = 0; i.max = A.GRENZEN.maxLaufH[1]; i.step = 0.5; i.placeholder = "offen"; i.value = e.plan.c.maxLaufH || "";
-  i.addEventListener("change", () => { S.cfg.maxLaufH = i.value; speichern(); rechnen(); zeigen(); });
-  l.append(i, " Stunden");
-  const feld = (k, vor, nach, schritt, leerBei) => {          // Mindestwerte je Ziel (Dennis 30.12.2026 16:14)
-    const x = el("label", null, vor + " "), j = el("input", "df-in");
-    j.type = "number"; j.min = A.GRENZEN[k][0]; j.max = A.GRENZEN[k][1]; j.step = schritt; j.placeholder = "offen"; j.value = e.plan.c[k] === leerBei ? "" : e.plan.c[k];
+  hd.append(kopf0, kopf); tab.append(hd, tb);
+  // Welche Dörfer in Frage kommen: Laufzeit, Mindestwerte (Dennis 30.12.2026 16:14) und Prognose, je Zeile mit Erklärung (17:24)
+  const seite = el("div", "cp-grenze"), c = e.plan.c, weg = k => { const n = e.plan.ziele.filter(z => z.gesperrt === k).length; return n ? plural(n, "Dorf fällt", "Dörfer fallen") + " dadurch weg." : ""; };
+  const feld = (k, name, vor, nach, schritt, leerBei, text, extra) => {
+    const x = el("label", null, vor ? vor + " " : ""), j = el("input", "df-in");
+    j.type = "number"; j.min = A.GRENZEN[k][0]; j.max = A.GRENZEN[k][1]; j.step = schritt; j.placeholder = "egal"; j.value = c[k] === leerBei ? "" : c[k]; j.setAttribute("aria-label", name + ", " + vor + " " + nach);
     j.addEventListener("change", () => { S.cfg[k] = j.value; speichern(); rechnen(); zeigen(); });
-    x.append(j, " " + nach); return x;
+    x.append(j, " " + nach); return optZeile(name, [x], text, extra);
   };
-  const minO = feld("minOffs", "Nur Ziele mit mindestens", "Offs", 1, null), minV = feld("minVoll", "und mindestens", "vollen Offs", 0.1, 0), minP = feld("minPunkte", "Nur Dörfer ab", "Punkten", 500, 0);
-  minV.title = "Offs umgerechnet auf volle Offs bei 100 % Moral, Spalte „Volle Offs“ in der Tabelle";
-  const raus = e.plan.ziele.filter(z => ["offs", "voll", "punkte"].includes(z.gesperrt)).length;
-  seite.append(l, minO, minV, minP, el("span", "ap-note", "Volle Offs: mit Moral und Truppenzahl gerechnet, siehe Spalte. " + (raus ? plural(raus, "Ziel liegt", "Ziele liegen") + " darunter und " + (raus === 1 ? "bekommt" : "bekommen") + " keine AGs. " : "") + "AGs ohne passendes Ziel bleiben im Dorf."));
-  box.append(tab, seite);
+  const nur = el("select"); NUR.forEach(([v, t]) => nur.append(new Option(t, v))); nur.value = c.nur; nur.setAttribute("aria-label", "Clean-Prognose");
+  nur.addEventListener("change", () => { S.cfg.nur = nur.value; speichern(); rechnen(); zeigen(); });
+  const voll = A.VOLLE_OFF;
+  seite.append(el("b", null, "Welche Dörfer kommen für AGs in Frage?"),
+    feld("maxLaufH", "Laufzeit der AGs", "höchstens", "Stunden", 0.5, 0, "Längere Wege vom eigenen Dorf zum Ziel werden nicht verplant."),
+    feld("minOffs", "Anzahl der Offs", "mindestens", "Offs", 1, null, "So viele Offs müssen schon auf das Dorf laufen, unabhängig von ihrer Stärke. Fakes zählen nicht.", weg("offs")),
+    feld("minVoll", "Stärke der Offs", "mindestens", "volle Offs", 0.1, 0, "Dieselben Offs nach Kampfkraft zusammengerechnet. 1 volle Off: " + nf.format(voll.axe) + " Axt, " + nf.format(voll.light) + " LKav, " + voll.ram + " Rammen bei 100 % Moral. Eine halbe Off zählt 0,5, eine volle bei 50 % Moral ebenfalls 0,5.", weg("voll")),
+    feld("minPunkte", "Punkte des Dorfs", "mindestens", "Punkte", 500, 0, "Kleinere Dörfer bekommen keine AGs.", weg("punkte")),
+    optZeile("Clean-Prognose", [nur], "Schränkt auf Dörfer ein, die nach der Prognose leer werden.", weg("clean")),
+    el("span", "ap-note", "Ein leeres Feld bedeutet: keine Einschränkung. Die drei Mindestwerte gelten nicht für Ziele aus Abschnitt 3 und für Dörfer, auf die schon AGs laufen. AGs ohne passendes Ziel bleiben im Dorf."));
+  const links = el("div", "cp-links"), rang = el("p", "ap-note");
+  rang.append(el("b", null, "Clean-Rang: "), "Reihenfolge der Dörfer danach, wie sicher sie nach den laufenden Offs leer sind. Platz 1 ist am sichersten clean. Zuerst kommen Dörfer, die auch bei voller Deff clean wären, dann Dörfer, die nur clean wären, wenn eine Off darin steht, dann alle übrigen. Bei gleicher Prognose zählt, wie viel die Offs wegräumen, danach die kürzere Laufzeit.");
+  links.append(el("b", null, "Welche Dörfer bekommen zuerst AGs?"), rang, tab);
+  box.append(links, seite);
   const lauf = ++variantenLauf, offen = reihen.filter(([k]) => !e.varianten[k]);
   const weiter = () => {
     if (lauf !== variantenLauf || ERG !== e || !offen.length) return;
@@ -470,11 +497,11 @@ function vorrangTabelle() {
 function ohneAG(z, c) {
   if (z.laufend >= c.agsJeZiel) return ["laufen schon", plural(z.laufend, "AG läuft", "AGs laufen") + " schon, keine weiteren nötig"];
   if (z.gesperrt === "offs") return ["unter " + c.minOffs + " Offs", "Nur " + plural(z.offs, "Off läuft", "Offs laufen") + ", eingestellt sind mindestens " + c.minOffs];
-  if (z.gesperrt === "voll") return ["unter " + nf1.format(c.minVoll) + " vollen Offs", "Mit Moral gerechnet nur " + nf1.format(z.prognose ? z.prognose.eff : z.offs) + " volle Offs, eingestellt sind mindestens " + nf1.format(c.minVoll)];
+  if (z.gesperrt === "voll") return ["unter " + nf1.format(c.minVoll) + " volle Offs", "Nach Truppen und Moral gerechnet nur " + nf1.format(z.prognose ? z.prognose.eff : z.offs) + " volle Offs, eingestellt sind mindestens " + nf1.format(c.minVoll)];
   if (z.gesperrt === "punkte") return ["unter " + nf.format(c.minPunkte) + " Punkten", "Das Dorf hat " + nf.format(z.punkte) + " Punkte, eingestellt sind mindestens " + nf.format(c.minPunkte)];
   if (z.gesperrt) return ["nicht clean", "Voraussichtlich nicht clean, durch die Einstellung „AGs auf“ ausgeschlossen"];
   if (!z.kandidaten.length) return ["nicht erreichbar", "Kein Dorf mit AGs erreicht es rechtzeitig" + (c.maxLaufH ? " oder innerhalb von " + nf1.format(c.maxLaufH) + " Stunden Laufzeit" : "") + (W && W.snob_max_dist ? " (Reichweite " + W.snob_max_dist + " Felder)" : "")];
-  return ["keine AGs frei", "Kein Spieler hat hier noch genug freie AGs in Reichweite, " + (c.vorrang === "rang" ? "Ziele mit höherem Rang gehen vor" : "andere Ziele gehen nach dem gewählten Vorrang vor")];
+  return ["keine AGs frei", "Kein Spieler hat hier noch genug freie AGs in Reichweite, " + (c.vorrang === "rang" ? "Dörfer mit besserem Clean-Rang gehen vor" : "andere Ziele gehen nach dem gewählten Vorrang vor")];
 }
 /** Laufzeit in der Übersicht, farbig bei einem vollen Train über der Grenze. */
 function laufZelle(z, lang, p) {
@@ -520,7 +547,7 @@ function zeigenClean() {
     return r.concat([[z.ags + (z.laufend ? " + " + z.laufend : ""), "num", z.ags, z.laufend ? z.ags + " neu, " + z.laufend + " laufend" : null]], mehrere ? [[kurz(p.spieler[z.spieler].name, 11), "l", null, p.spieler[z.spieler].name]] : [],
       [[kurz(aus, 21), "l", null, quellen], [laufZelle(z, lang, p), "num", Math.round(lang / 1000)], [zeit(erster).slice(0, -4), "num", Math.round(erster / 1000)]]);
   };
-  const spalten = [["#", "rank", true], ["Ziel", "num", true], ["Spieler", "l", "text"], ["Punkte", "num", true], ["Offs", "num", true], ["Volle Offs", "num", true], ["Moral", "num", true], ["Volle Deff im Dorf", "l", true], ["Off im Dorf", "l", true]]
+  const spalten = [["Clean-Rang", "rank", true], ["Ziel", "num", true], ["Spieler", "l", "text"], ["Punkte", "num", true], ["Anzahl Offs", "num", true], ["Stärke (volle Offs)", "num", true], ["Moral", "num", true], ["Volle Deff im Dorf", "l", true], ["Off im Dorf", "l", true]]
     .concat(mitTr ? [["AGs", "num", true]].concat(mehrere ? [["Von", "l", "text"]] : [], [["Aus", "l", "text"], ["Laufzeit", "num", true], ["Abschick", "num", true]]) : []);
   function bauen() {
     const f = filter.find(x => x[0] === CLEAN.filter), q = CLEAN.suche.trim().toLowerCase();
@@ -534,16 +561,16 @@ function zeigenClean() {
       if (i >= 0) { CLEAN.col = i; CLEAN.dir = ths[i].getAttribute("aria-sort") === "ascending" ? "asc" : "desc"; }
     }, 0);
     tab.tHead.addEventListener("click", merken); tab.tHead.addEventListener("keydown", merken);
-    tab.tHead.rows[0].cells[3].title = "Punkte des Dorfs"; tab.tHead.rows[0].cells[5].title = "Offs umgerechnet auf volle Offs bei 100 % Moral";
+    tab.tHead.rows[0].cells[3].title = "Punkte des Dorfs"; tab.tHead.rows[0].cells[0].title = "1 = am sichersten clean"; tab.tHead.rows[0].cells[4].title = "Laufende Offs auf das Dorf, ohne Fakes"; tab.tHead.rows[0].cells[5].title = "Dieselben Offs nach Kampfkraft: 1 = volle Off bei 100 % Moral, im Nachtbonus zählt eine Off halb";
     platz.replaceChildren(tab);
   }
   bauen();
   const legende = el("p", "ap-note cp-legende"), muster = k => { const x = el("span", "cp-balken cp-muster"); x.append(el("i", k)); return x; };
-  legende.append(muster(""), " von den laufenden Offs weggeräumt, je Stück eine Off ", muster("cp-rest"), " übrig. ✓ clean, auch mit 10 % Pech; ± vom Glück abhängig; ✗ nicht clean. Einzelheiten beim Darüberfahren.");
+  legende.append(el("b", null, "Volle Deff im Dorf, Off im Dorf: "), "Wird das Dorf leer, wenn volle Deff oder eine volle Off darin steht? „✓ nach 2“ heißt: leer nach der zweiten Off, auch mit 10 % Pech. ± knapp, hängt vom Glück ab. ✗ nicht clean. ", muster(""), " weggeräumt, je Stück eine Off, ", muster("cp-rest"), " übrig. Einzelheiten beim Darüberfahren.");
   const annahme = el("details", "ag-mehr");
   annahme.append(el("summary", null, "Annahmen der Rechnung"), el("p", "ap-note", "Wall " + c.wall + ", volle Deff aus " + nf.format(c.deffSpeer) + " Speerträgern und " + nf.format(c.deffSchwert) + " Schwertkämpfern (Abschnitt 5), volle Off aus " + truppen(A.VOLLE_OFF) +
     ", Truppen der Angriffe aus der Befehlsübersicht. Verstärkung, Flaggen und Boni kennt der Planer nicht."));
-  box.replaceChildren(...(mitTr ? [vorrangTabelle()] : []), kopf, ...(mitTr ? [] : [el("p", "ap-note", "Noch ohne AGs: Truppenübersicht fehlt (Abschnitt 4).")]), platz, legende, annahme);
+  box.replaceChildren(...(mitTr ? [vorrangTabelle()] : []), kopf, ...(mitTr ? [] : [el("p", "ap-note", "Noch ohne AGs: Truppenübersicht fehlt (Abschnitt 4).")]), legende, platz, annahme);
   platz.scrollTop = scroll[0]; platz.scrollLeft = scroll[1];
 }
 const spielerZuZiel = t => { const w = wer(t.x, t.y); return w ? w.name : w === null ? "Barbaren" : ""; };
@@ -639,32 +666,15 @@ function felder() {
     return b;
   }));
   const c = A.einstellungen(S.cfg);
-  const zahlFeld = ([k, lab]) => {
-    const l = el("label", null, lab + " ");
-    const i = el("input", "df-in"); i.type = "number"; i.min = A.GRENZEN[k][0]; i.max = A.GRENZEN[k][1]; i.value = c[k];
-    i.addEventListener("change", () => { S.cfg[k] = i.value; speichern(); rechnen(); zeigen(); });
-    l.append(i);
-    return l;
-  };
-  const nurL = el("label", null, "AGs auf "), nurS = el("select");
-  NUR.forEach(([v, t]) => nurS.append(new Option(t, v)));
-  nurS.value = c.nur;
-  nurS.addEventListener("change", () => { S.cfg.nur = nurS.value; speichern(); rechnen(); zeigen(); });
-  nurL.append(nurS);
-  $("cfg-clean").replaceChildren(el("b", null, "Clean-Prognose"), ...CFG_CLEAN.map(zahlFeld), nurL);
-  $("cfg").replaceChildren(...CFG.map(zahlFeld), (() => {          // Off-Truppen gleichmäßig auf die AGs (Dennis 18.12.2026 05:59)
-    const l = el("label", null), i = el("input"); i.type = "checkbox"; i.checked = !!S.cfg.offSplit;
-    i.addEventListener("change", () => { S.cfg.offSplit = i.checked; speichern(); rechnen(); zeigen(); });
-    l.append(i, " Off-Truppen gleichmäßig auf die AGs verteilen (Deff-Dörfer: nur SKav)");
-    return l;
-  })(), (() => {        // AG-Spam (Dennis 18.12.2026 06:10)
-    const l = el("label", null), i = el("input"), m = el("input", "df-in"); i.type = "checkbox"; i.checked = !!S.cfg.spam;
-    m.type = "number"; m.min = A.GRENZEN.spamMax[0]; m.max = A.GRENZEN.spamMax[1]; m.value = c.spamMax; m.style.width = "4em";
-    i.addEventListener("change", () => { S.cfg.spam = i.checked; speichern(); rechnen(); zeigen(); });
-    m.addEventListener("change", () => { S.cfg.spamMax = m.value; speichern(); rechnen(); zeigen(); });
-    l.append(i, " AG-Spam: jedes Ziel bekommt zuerst seine volle Zahl AGs, erst dann gehen übrige zusätzlich mit, bis ", m, " AGs je Ziel");
-    return l;
-  })());
+  const zeilen = liste => liste.map(([name, felder, text]) => optZeile(name, felder.map(([k, einheit]) => {
+    const l = el("label"), i = el("input"), an = k.endsWith("?"), key = an ? k.slice(0, -1) : k;
+    if (an) { i.type = "checkbox"; i.checked = !!S.cfg[key]; } else { i.className = "df-in"; i.type = "number"; i.min = A.GRENZEN[key][0]; i.max = A.GRENZEN[key][1]; i.value = c[key]; }
+    i.setAttribute("aria-label", name + (einheit ? ", " + einheit : ""));
+    i.addEventListener("change", () => { S.cfg[key] = an ? i.checked : i.value; speichern(); rechnen(); zeigen(); });
+    l.append(i, " " + einheit); return l;
+  }), text()));
+  $("cfg").replaceChildren(...zeilen(CFG));
+  $("cfg-clean").replaceChildren(...zeilen(CFG_CLEAN));
 }
 [["bef", "befehle"], ["ziele", "ziele"], ["ankunft", "ankunft"]].forEach(([id, k]) => $(id).addEventListener("input", () => {
   S[k] = $(id).value; speichern(); spaeter(() => { rechnen(); zeigen(); });
