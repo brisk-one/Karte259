@@ -41,10 +41,10 @@
      (Einordnung wie „Dörfer sortieren“) geben nur ihre SKav mit. Ersetzt den Begleitschutz; reicht es nicht für begleitMin,
      steht das AG als knapp in der Liste.
    - Option spam (AG-Spam, Dennis 18.12.2026 06:10): nach dem Vollbelegen alle übrigen AGs so früh wie möglich hinter die letzte
-     Off, bis spamMax AGs je Ziel, für möglichst viele Timing-Versuche. Nur auf Ziele, die schon AGs haben (30.12.2026): ein einzelnes
-     AG adelt kein Dorf.
+     Off, bis spamMax AGs je Ziel, für möglichst viele Timing-Versuche. Nur auf Ziele, die schon agsJeZiel AGs haben (Dennis
+     30.12.2026 16:17: immer volle 4 je Ziel, sonst brauchen die AGs nicht los).
    - Mindestens minOffs laufende Offs und minVoll volle Offs (mit Moral gerechnet, eff der Prognose) je Ziel (Dennis 30.12.2026
-     16:14), sonst keine AGs. Ausgenommen sind Ziele von Hand (Abschnitt 3) und Ziele, auf die schon AGs laufen.
+     16:14) und Dörfer ab minPunkte Punkten (16:16), sonst keine AGs. Ausgenommen sind Ziele von Hand (Abschnitt 3) und Ziele, auf die schon AGs laufen.
    Ohne DOM, im Browser window.AG (braucht window.Angriff, window.Sortieren und window.AGKampf), in Node module.exports. */
 (function (root) {
 "use strict";
@@ -62,9 +62,9 @@ function versand(o, c) {
   return {nah: MODI[v.nah] || MODI[c.nah], fern: MODI[v.fern] || MODI[c.fern], grenze: (Number.isFinite(h) ? Math.min(GRENZEN.grenzeH[1], Math.max(0, h)) : c.grenzeH) * 3600000};
 }
 const STANDARD = {spamMax: 6, agsJeZiel: 4, begleitAxt: 100, begleitMin: 20, vorlaufMin: 5, abstandMs: 50, nachOffMs: 100, versatzS: 5,
-                  wall: 20, deffSpeer: 8000, deffSchwert: 8000, offAb: 3000, maxLaufH: 0, grenzeH: 2, minOffs: 1, minVoll: 0};
+                  wall: 20, deffSpeer: 8000, deffSchwert: 8000, offAb: 3000, maxLaufH: 0, grenzeH: 2, minOffs: 1, minVoll: 0, minPunkte: 0};
 const GRENZEN = {spamMax: [1, 40], agsJeZiel: [1, 20], begleitAxt: [0, 5000], begleitMin: [0, 5000], vorlaufMin: [0, 600], abstandMs: [0, 999], nachOffMs: [0, 600000], versatzS: [0, 300],
-                 wall: [0, 20], deffSpeer: [0, 100000], deffSchwert: [0, 100000], offAb: [0, 20000], maxLaufH: [0, 200], grenzeH: [0, 48], minOffs: [1, 20], minVoll: [0, 20]};
+                 wall: [0, 20], deffSpeer: [0, 100000], deffSchwert: [0, 100000], offAb: [0, 20000], maxLaufH: [0, 200], grenzeH: [0, 48], minOffs: [1, 20], minVoll: [0, 20], minPunkte: [0, 15000]};
 /** Vorrang: so viele Stunden längere Laufzeit darf ein Ziel mit bester gegenüber einem mit schlechter Prognose kosten; rang: Rang entscheidet allein. */
 const UMWEG = {rang: Infinity, ausgewogen: 6, kurz: 2, kuerzeste: 0};
 /** Welche Ziele AGs bekommen dürfen: alle, mindestens gegen eine Off im Dorf clean, nur gegen eine volle Deff clean. */
@@ -563,7 +563,7 @@ function planen(eingabe) {
     .map(d => Object.assign(d, {spieler: p, uebrig: d.ags})));
   const doerfer = gruppen.flat();
   const ziele = (eingabe.ziele || []).filter(z => z.ankunft != null).map(z => ({t: z.t, ankunft: z.ankunft, offs: z.ausOffs || 0, laufend: z.laufendeAGs || 0,
-    agHer: z.agHer || [], vonHand: !!z.vonHand, prognose: z.prognose || null, zuege: [], ags: 0, soll: c.agsJeZiel, spieler: null}));
+    agHer: z.agHer || [], vonHand: !!z.vonHand, punkte: z.punkte != null ? z.punkte : null, prognose: z.prognose || null, zuege: [], ags: 0, soll: c.agsJeZiel, spieler: null}));
   const erreichbar = (d, z) => K.dist(d, z.t) <= weit && laufMs(d, z.t) <= maxLauf && z.ankunft - laufMs(d, z.t) >= ab;
   const bedarf = z => Math.max(0, c.agsJeZiel - z.laufend);                  // fehlende AGs
   ziele.forEach(z => {
@@ -574,10 +574,10 @@ function planen(eingabe) {
     const fest = spieler.map((s, p) => p).filter(p => namen.has(spieler[p].name));
     z.nurSpieler = fest.length ? new Set(fest) : null;
     const pr = z.prognose;
-    // Grund, aus dem ein Ziel keine AGs bekommen darf: "clean" (Einstellung nur), "offs" (minOffs), "voll" (minVoll), sonst ""
+    // Grund, aus dem ein Ziel keine AGs bekommen darf: "clean" (Einstellung nur), "offs" (minOffs), "voll" (minVoll), "punkte" (minPunkte), sonst ""
     const frei = z.vonHand || z.laufend > 0;
     z.gesperrt = c.nur !== "alle" && pr && pr.offs.length > 0 && !(pr.deff.status > 0 || (c.nur === "off" && pr.off.status > 0)) ? "clean"
-      : frei ? "" : c.minOffs > 1 && z.offs < c.minOffs ? "offs" : c.minVoll > 0 && (pr ? pr.eff : z.offs) < c.minVoll - 0.05 ? "voll" : "";
+      : frei ? "" : c.minOffs > 1 && z.offs < c.minOffs ? "offs" : c.minVoll > 0 && (pr ? pr.eff : z.offs) < c.minVoll - 0.05 ? "voll" : z.punkte != null && z.punkte < c.minPunkte ? "punkte" : "";
   });
   const zugDazu = (d, z, m) => {          // m AGs aus d zusammen auf z
     d.uebrig -= m;
@@ -645,11 +645,11 @@ function planen(eingabe) {
   zuteilung.forEach((l, z) => l.forEach(([d, m]) => { d.uebrig += m; zugDazu(d, z, m); }));
   offen.forEach(z => { if (!z.zuege.length) z.zuWenig = true; });
   // AG-Spam (Dennis 18.12.2026 06:10): alle übrigen Trains so früh wie möglich hinter die letzte Off, auch über agsJeZiel hinaus
-  // bis spamMax je Ziel; je Ziel höchstens ein Train je Dorf, nur Ziele, die schon AGs haben.
+  // bis spamMax je Ziel; je Ziel höchstens ein Train je Dorf, nur voll belegte Ziele.
   if (c.spam) for (;;) {
     let best = null;
     doerfer.filter(d => d.uebrig > 0).forEach(d => ziele.forEach(z => {
-      if (z.gesperrt || !(z.ags + z.laufend) || (z.spieler != null && z.spieler !== d.spieler) || (z.nurSpieler && !z.nurSpieler.has(d.spieler))) return;
+      if (z.gesperrt || z.ags + z.laufend < c.agsJeZiel || (z.spieler != null && z.spieler !== d.spieler) || (z.nurSpieler && !z.nurSpieler.has(d.spieler))) return;
       const m = Math.min(groesse(d.spieler, laufMs(d, z.t)), d.uebrig, c.spamMax - z.laufend - z.ags);          // auch kleinere Trains, damit nichts übrig bleibt
       if (m < 1 || z.zuege.some(zg => zg[0].von.x === d.x && zg[0].von.y === d.y)) return;
       if (!erreichbar(d, z)) return;

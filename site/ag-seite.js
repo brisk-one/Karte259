@@ -165,6 +165,7 @@ function rechnen() {
   const spieler = S.tr.map(t => Object.assign({name: t.name, ags: t.ags, versand: t.versand}, standVon(t)));
   const ich = besitzer(bef.befehle.map(b => b.von)) || (spieler.length ? besitzer(spieler[0].villages) : null);
   const je = new Map(seiten.map(x => [koord(x.t), x])), w = wahl();
+  z.ziele.forEach(x => { const i = byXY.get(x.t.x * 1000 + x.t.y); x.punkte = i != null ? V.rows[i][2] : null; });
   z.ziele.forEach(x => { const st = je.get(koord(x.t)); if (st && st.befehle.length) x.prognose = A.prognose(x.t, st.befehle, S.cfg, {wer, ich, wahl: w, world: W}); });
   const eingabe = {ziele: z.ziele, spieler, world: W, now, cfg: S.cfg, wer}, plan = z.ziele.some(x => x.ankunft != null) ? A.planen(eingabe) : null;
   ERG = {now, ank, z, seiten, alle, bef, fremd, spieler, plan, eingabe, varianten: {}, stand: JSON.stringify(S)};
@@ -328,7 +329,7 @@ function zeigenStand(zusatz) {
     liegt.map(([, wo, knopf]) => " Nicht enthalten: eingefügter Text bei „" + wo + "“" + (knopf ? ", dort fehlt noch „" + knopf + "“." : ", er wurde nicht erkannt.")).filter((x, i, a) => a.indexOf(x) === i).join("");
   const hand = S.tr.reduce((s, t) => s + Object.keys(t.ags).length, 0), quellen = p ? p.doerfer.reduce((s, d) => s + d.ags, 0) : 0, vor = VORRANG.find(v => v[0] === c.vorrang)[1];
   $("neu-inhalt").textContent = p && S.tr.length ? "Enthalten: " + plural(S.tr.length, "Spieler", "Spieler") + " mit zusammen " + plural(quellen, "AG", "AGs") + (hand ? " (AG-Zahl in " + plural(hand, "Dorf", "Dörfern") + " von Hand)" : "") + ", " + plural(p.ziele.length, "Ziel", "Ziele") +
-    ", Vorrang „" + vor + "“" + (c.maxLaufH ? ", Laufzeit höchstens " + nf1.format(c.maxLaufH) + " Stunden" : "") + (c.minOffs > 1 ? ", nur Ziele ab " + c.minOffs + " Offs" : "") + (c.minVoll ? (c.minOffs > 1 ? " und " : ", nur Ziele ab ") + nf1.format(c.minVoll) + " vollen Offs" : "") + ", " + plural(c.agsJeZiel, "AG", "AGs") + " je Ziel" + (c.spam ? ", AG-Spam bis " + c.spamMax : "") + "." : "";
+    ", Vorrang „" + vor + "“" + (c.maxLaufH ? ", Laufzeit höchstens " + nf1.format(c.maxLaufH) + " Stunden" : "") + (c.minOffs > 1 ? ", nur Ziele ab " + c.minOffs + " Offs" : "") + (c.minVoll ? (c.minOffs > 1 ? " und " : ", nur Ziele ab ") + nf1.format(c.minVoll) + " vollen Offs" : "") + (c.minPunkte ? ", nur Dörfer ab " + nf.format(c.minPunkte) + " Punkten" : "") + ", " + plural(c.agsJeZiel, "AG", "AGs") + " je Ziel" + (c.spam ? ", AG-Spam bis " + c.spamMax : "") + "." : "";
 }
 /** Zahl der AGs, die anders sind als vorher; k: woran verglichen wird. */
 function andersAls(alt, neu, k) {
@@ -444,10 +445,10 @@ function vorrangTabelle() {
     j.addEventListener("change", () => { S.cfg[k] = j.value; speichern(); rechnen(); zeigen(); });
     x.append(j, " " + nach); return x;
   };
-  const minO = feld("minOffs", "Nur Ziele mit mindestens", "Offs", 1, null), minV = feld("minVoll", "und mindestens", "vollen Offs", 0.1, 0);
+  const minO = feld("minOffs", "Nur Ziele mit mindestens", "Offs", 1, null), minV = feld("minVoll", "und mindestens", "vollen Offs", 0.1, 0), minP = feld("minPunkte", "Nur Dörfer ab", "Punkten", 500, 0);
   minV.title = "Offs umgerechnet auf volle Offs bei 100 % Moral, Spalte „Volle Offs“ in der Tabelle";
-  const raus = e.plan.ziele.filter(z => z.gesperrt === "offs" || z.gesperrt === "voll").length;
-  seite.append(l, minO, minV, el("span", "ap-note", "Volle Offs: mit Moral und Truppenzahl gerechnet, siehe Spalte. " + (raus ? plural(raus, "Ziel liegt", "Ziele liegen") + " darunter und " + (raus === 1 ? "bekommt" : "bekommen") + " keine AGs. " : "") + "AGs ohne passendes Ziel bleiben im Dorf."));
+  const raus = e.plan.ziele.filter(z => ["offs", "voll", "punkte"].includes(z.gesperrt)).length;
+  seite.append(l, minO, minV, minP, el("span", "ap-note", "Volle Offs: mit Moral und Truppenzahl gerechnet, siehe Spalte. " + (raus ? plural(raus, "Ziel liegt", "Ziele liegen") + " darunter und " + (raus === 1 ? "bekommt" : "bekommen") + " keine AGs. " : "") + "AGs ohne passendes Ziel bleiben im Dorf."));
   box.append(tab, seite);
   const lauf = ++variantenLauf, offen = reihen.filter(([k]) => !e.varianten[k]);
   const weiter = () => {
@@ -464,6 +465,7 @@ function ohneAG(z, c) {
   if (z.laufend >= c.agsJeZiel) return ["laufen schon", plural(z.laufend, "AG läuft", "AGs laufen") + " schon, keine weiteren nötig"];
   if (z.gesperrt === "offs") return ["unter " + c.minOffs + " Offs", "Nur " + plural(z.offs, "Off läuft", "Offs laufen") + ", eingestellt sind mindestens " + c.minOffs];
   if (z.gesperrt === "voll") return ["unter " + nf1.format(c.minVoll) + " vollen Offs", "Mit Moral gerechnet nur " + nf1.format(z.prognose ? z.prognose.eff : z.offs) + " volle Offs, eingestellt sind mindestens " + nf1.format(c.minVoll)];
+  if (z.gesperrt === "punkte") return ["unter " + nf.format(c.minPunkte) + " Punkten", "Das Dorf hat " + nf.format(z.punkte) + " Punkte, eingestellt sind mindestens " + nf.format(c.minPunkte)];
   if (z.gesperrt) return ["nicht clean", "Voraussichtlich nicht clean, durch die Einstellung „AGs auf“ ausgeschlossen"];
   if (!z.kandidaten.length) return ["nicht erreichbar", "Kein Dorf mit AGs erreicht es rechtzeitig" + (c.maxLaufH ? " oder innerhalb von " + nf1.format(c.maxLaufH) + " Stunden Laufzeit" : "") + (W && W.snob_max_dist ? " (Reichweite " + W.snob_max_dist + " Felder)" : "")];
   return ["keine AGs frei", "Kein Spieler hat hier noch genug freie AGs in Reichweite, " + (c.vorrang === "rang" ? "Ziele mit höherem Rang gehen vor" : "andere Ziele gehen nach dem gewählten Vorrang vor")];
@@ -490,7 +492,7 @@ function zeigenClean() {
   const zeile = z => {
     const pr = z.prognose, w = wer(z.t.x, z.t.y), name = w ? w.name : w === null ? "Barbaren" : "unbekannt";
     const kurz = (t, n) => { const x = el("span", "cp-kurz", t); x.style.maxWidth = n + "em"; return x; };
-    const r = [[String(z.rang), "rank", z.rang], [koord(z.t), "num cp-ziel", z.t.x * 1000 + z.t.y], [kurz(name, 15), "l", null, w ? w.name + ", " + nf.format(w.points) + " Punkte" : name]];
+    const r = [[String(z.rang), "rank", z.rang], [koord(z.t), "num cp-ziel", z.t.x * 1000 + z.t.y], [kurz(name, 15), "l", null, w ? w.name + ", " + nf.format(w.points) + " Punkte" : name], [z.punkte != null ? nf.format(z.punkte) : "–", "num", z.punkte]];
     if (hat(z)) {
       const offs = pr.offs.filter(x => x.off), ms = (offs.length ? offs : pr.offs).map(x => x.moralWert).filter(m => m != null).map(m => Math.round(m * 100)), a = Math.min(...ms), b = Math.max(...ms);
       const d = lageKurz("Volle Deff im Dorf", pr.deff, pr.offs), o = lageKurz("Off im Dorf", pr.off, pr.offs), lage = el("span", "cp-lage");
@@ -506,7 +508,7 @@ function zeigenClean() {
     return r.concat([[z.ags + (z.laufend ? " + " + z.laufend : ""), "num", z.ags, z.laufend ? z.ags + " neu, " + z.laufend + " laufend" : null]], mehrere ? [[kurz(p.spieler[z.spieler].name, 11), "l", null, p.spieler[z.spieler].name]] : [],
       [[kurz(aus, 21), "l", null, quellen + (z.gemischt ? "\naus übrigen AGs zusammengestellt" : "")], [dauer(lang), "num", Math.round(lang / 1000)], [zeit(erster).slice(0, -4), "num", Math.round(erster / 1000)]]);
   };
-  const spalten = [["#", "rank", true], ["Ziel", "num", true], ["Spieler", "l", "text"], ["Offs", "num", true], ["Volle Offs", "num", true], ["Moral", "num", true], ["Volle Deff im Dorf", "l", true], ["Off im Dorf", "l", true]]
+  const spalten = [["#", "rank", true], ["Ziel", "num", true], ["Spieler", "l", "text"], ["Punkte", "num", true], ["Offs", "num", true], ["Volle Offs", "num", true], ["Moral", "num", true], ["Volle Deff im Dorf", "l", true], ["Off im Dorf", "l", true]]
     .concat(mitTr ? [["AGs", "num", true]].concat(mehrere ? [["Von", "l", "text"]] : [], [["Aus", "l", "text"], ["Laufzeit", "num", true], ["Abschick", "num", true]]) : []);
   function bauen() {
     const f = filter.find(x => x[0] === CLEAN.filter), q = CLEAN.suche.trim().toLowerCase();
@@ -520,7 +522,7 @@ function zeigenClean() {
       if (i >= 0) { CLEAN.col = i; CLEAN.dir = ths[i].getAttribute("aria-sort") === "ascending" ? "asc" : "desc"; }
     }, 0);
     tab.tHead.addEventListener("click", merken); tab.tHead.addEventListener("keydown", merken);
-    tab.tHead.rows[0].cells[4].title = "Offs umgerechnet auf volle Offs bei 100 % Moral";
+    tab.tHead.rows[0].cells[3].title = "Punkte des Dorfs"; tab.tHead.rows[0].cells[5].title = "Offs umgerechnet auf volle Offs bei 100 % Moral";
     platz.replaceChildren(tab);
   }
   bauen();
@@ -559,7 +561,7 @@ function zeigenPlan() {
       (truppen(b.units) || "ohne") + (b.split ? " (Off geteilt)" : "") + (b.knapp ? " (zu wenig Begleitschutz)" : ""), zeit(b.arrivalMs) + (b.versatzMs >= 1000 ? " (+" + nf1.format(b.versatzMs / 1000) + " s)" : "")]}))));
     if (b0.some(b => b.versatzMs >= 1000)) t.append(el("p", "ap-note", "„+ s“ hinter der Ankunft: so viel später als das früheste AG hinter der letzten Off, damit zwischen zwei Trains Zeit zum Abschicken bleibt."));
     const rest = p.doerfer.filter(d => d.spieler === i && d.uebrig > 0);
-    if (rest.length) t.append(el("p", "ap-note", "AGs, die im Dorf bleiben: " + rest.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ") + ". Für sie passt kein weiteres Ziel (Reichweite, Laufzeit, Mindestzahl an Offs oder zu wenige AGs)" + (p.c.spam ? "." : "; mit „AG-Spam“ (Abschnitt 5) gehen sie zusätzlich auf schon belegte Ziele.")));
+    if (rest.length) t.append(el("p", "ap-note", "AGs, die im Dorf bleiben: " + rest.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ") + ". Für sie passt kein weiteres Ziel (Reichweite, Laufzeit, Mindestwerte oder zu wenige AGs)" + (p.c.spam ? "." : "; mit „AG-Spam“ (Abschnitt 5) gehen sie zusätzlich auf voll belegte Ziele.")));
     teile.push(t);
   });
   box.replaceChildren(...teile);

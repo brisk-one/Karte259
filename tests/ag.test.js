@@ -270,6 +270,13 @@ test("Mindestens X Offs und X volle Offs je Ziel; AG-Spam nur auf Ziele mit AGs"
   assert.deepEqual(plan({minOffs: 2}), [[4, ""], [0, "offs"], [4, ""], [2, ""]]);
   assert.deepEqual(plan({minVoll: "1,5"}), [[0, "voll"], [0, "voll"], [4, ""], [2, ""]]);
   assert.deepEqual(plan({minOffs: 2, minVoll: 1}), [[4, ""], [0, "offs"], [4, ""], [2, ""]]);
+  // Dorfpunkte: unter der Grenze keine AGs, ohne bekannte Punkte schon
+  const pk = [3999, 4000, null].map((punkte, i) => ({t: {x: 505 + i, y: 500}, ankunft: T0, ausOffs: 1, punkte}));
+  assert.deepEqual(A.planen({ziele: pk, villages: v, world: W, now: NOW, cfg: {modus: "zug4", minPunkte: 4000}}).ziele.map(x => [x.ags, x.gesperrt]), [[0, "punkte"], [4, ""], [4, ""]]);
+  // AG-Spam: ein Ziel mit 1 laufenden AG, dem 3 fehlen, bekommt von 2 übrigen AGs nichts, das volle schon
+  const teil = A.planen({ziele: [{t: {x: 505, y: 500}, ankunft: T0, ausOffs: 1, laufendeAGs: 1}, {t: {x: 506, y: 500}, ankunft: T0, ausOffs: 1, laufendeAGs: 4}],
+    villages: lage([{name: "A", x: 500, y: 500, eigene: OFF(2)}]), world: W, now: NOW, cfg: {modus: "zug2", spam: true, spamMax: 6}});
+  assert.deepEqual(teil.ziele.map(x => x.ags), [0, 2]);
   // 3 AGs reichen für kein Ziel: auch mit AG-Spam nicht einzeln auf ein leeres
   const s = A.planen({ziele: [ZIELE[0]], villages: lage([{name: "A", x: 500, y: 500, eigene: OFF(3)}]), world: W, now: NOW, cfg: {modus: "einzeln", spam: true}});
   assert.equal(s.befehle.length, 0); assert.equal(s.doerfer[0].uebrig, 3);
