@@ -12,6 +12,7 @@ const VERSAND = [["", "wie in Abschnitt 1"], ["einzeln", "einzeln"], ["zug2", "a
 /* Einstellungen mit sichtbarer Erklärung (Dennis 30.12.2026 17:24 „ich benötige immer den Kontext zu den jeweiligen Optionen“):
    [Name, [[Schlüssel, Einheit], …], Erklärung]; Schlüssel mit „?“ am Ende ist ein Häkchen. */
 const CFG = [
+  ["Alle AGs verplanen", [["alle?", ""]], () => "Hat Vorrang vor den Grenzen der Versandart. Was nicht hineinpasst, geht mit längeren 4er-Trains auf freie Ziele, der Rest einzeln als Reserve auf voll belegte. Beides ist im Abschickplan markiert."],
   ["AGs je Ziel", [["agsJeZiel", "AGs"]], () => "So viele AGs bekommt ein Dorf insgesamt, bereits laufende zählen mit. Alle kommen vom selben Spieler."],
   ["Begleitschutz je AG", [["begleitAxt", "Äxte"]], () => "Höchstens so viele Äxte gehen mit, ersatzweise halb so viele LKav oder SKav, nie Speer oder Schwert. Reichen die Truppen nicht, bekommen alle AGs des Dorfs gleich viel."],
   ["Warnung unter", [["begleitMin", "Äxten"]], () => "Hat ein AG weniger Begleitschutz, wird es im Abschickplan markiert. Gegen ein leeres Dorf mit Wall 0 genügen rechnerisch 3 Äxte."],
@@ -33,7 +34,7 @@ function optZeile(name, felder, text, extra) {
   z.append(el("b", null, name), f, t); return z;
 }
 const leererPlan = () => ({fremd: [], bereich: {}, dorfseiten: [], befehle: "", ziele: "", ankunft: "", seiten: "", keinOff: [], dochOff: [], tr: []});
-let S = Object.assign(leererPlan(), {sortierung: "x", cfg: {modus: "zug4"}});
+let S = Object.assign(leererPlan(), {sortierung: "x", cfg: {modus: "zug4", alle: true}});
 let P = null, pIdx = {}, V = null, IDS = null, W = null, SPALTEN, WELT = "de259", JOIN = null;
 const byXY = new Map();
 let ERG = null;
@@ -41,7 +42,7 @@ let ERG = null;
 function laden() {
   try {
     const d = JSON.parse(localStorage.getItem(SPEICHER) || "null");
-    if (d && typeof d === "object") S = Object.assign(S, d, {cfg: Object.assign({modus: "zug4"}, d.cfg)});
+    if (d && typeof d === "object") S = Object.assign(S, d, {cfg: Object.assign({modus: "zug4", alle: true}, d.cfg)});
   } catch (e) { /* Speicher gesperrt oder kaputt: leer */ }
   if (typeof S.seiten !== "string") S.seiten = "";
   if (typeof S.befehle !== "string") S.befehle = "";
@@ -222,15 +223,15 @@ function laufzeitFelder(o, neu) {
   };
   const i = el("input", "df-in"); i.type = "number"; i.min = 0; i.max = A.GRENZEN.grenzeH[1]; i.step = 0.5; i.value = o.grenzeH != null && o.grenzeH !== "" ? o.grenzeH : c.grenzeH;
   i.setAttribute("aria-label", "Grenze der Laufzeit in Stunden");
-  i.addEventListener("change", () => { o.grenzeH = i.value; neu(); });
+  i.addEventListener("change", () => { o.grenzeH = i.value; neu(ZAHL); });
   const t = el("input", "df-in"); t.type = "number"; t.min = 0; t.max = A.GRENZEN.toleranzMin[1]; t.step = 5; t.value = o.toleranzMin != null && o.toleranzMin !== "" ? o.toleranzMin : c.toleranzMin;
   t.setAttribute("aria-label", "Minuten, die ein voller Train länger laufen darf");
-  t.addEventListener("change", () => { o.toleranzMin = t.value; neu(); });
+  t.addEventListener("change", () => { o.toleranzMin = t.value; neu(ZAHL); });
   const zl = el("label"), zi = el("input"); zi.type = "checkbox"; zi.checked = o.zweier != null ? !!o.zweier : c.zweier;
   zi.addEventListener("change", () => { o.zweier = zi.checked; neu(); });
   const zh = el("input", "df-in"); zh.type = "number"; zh.min = 0; zh.max = A.GRENZEN.zweierH[1]; zh.step = 0.5; zh.value = o.zweierH != null && o.zweierH !== "" ? o.zweierH : c.zweierH;
   zh.setAttribute("aria-label", "Längste Laufzeit für 2er-Trains als Ausnahme in Stunden");
-  zh.addEventListener("change", () => { o.zweierH = zh.value; neu(); });
+  zh.addEventListener("change", () => { o.zweierH = zh.value; neu(ZAHL); });
   zl.append(zi, " 2er-Trains als letzte Möglichkeit, höchstens bis"); const ze = el("span", null, " Stunden Laufzeit");
   z.append(wahl("nah", [["zug4", "4er-Trains"], ["zug2", "2er-Trains"]], c.nah), " bis ", i, " Stunden Laufzeit, in Ausnahmefällen bis ", t, " Minuten länger, darüber ", wahl("fern", [["einzeln", "einzeln"], ["zug2", "2er-Trains"]], c.fern), zl, zh, ze);
   return z;
@@ -240,7 +241,7 @@ const versandText = v => v.grenze === Infinity ? TRAIN[v.nah] : TRAIN[v.nah] + "
 /** Zeile „AGs schicken“ in der Karte eines Spielers. */
 function versandZeile(t) {
   const row = el("div", "ap-row"), l = el("label", null, "AGs schicken "), s = el("select"), extra = el("span");
-  const neu = () => { speichern(); rechnen(); zeigen(); };
+  const neu = anstossen;
   VERSAND.forEach(([v, x]) => s.append(new Option(x, v)));
   s.value = t.versand.modus || "";
   const zeig = () => extra.replaceChildren(...(s.value === "laufzeit" ? [laufzeitFelder(t.versand, neu)] : []));
@@ -271,7 +272,7 @@ function truppenListe() {
         : "Stammesübersicht" + wann + ": zählt auch Truppen unterwegs. Sind gerade AGs von " + t.name + " unterwegs, bitte die Befehlsübersicht dieses Spielers in Abschnitt 2 einfügen, sonst werden sie doppelt verplant.");
       stamm.style.margin = 0;
     }
-    const geaendert = () => { speichern(); kopfText(); spaeter(() => { rechnen(); zeigen(); }); };
+    const geaendert = () => { kopfText(); anstossen(ZAHL); };
     const zeilen = g.villages.map(v => {
       const xy = v.x * 1000 + v.y, da = (v.eigene && v.eigene.snob) || 0, zelle = el("span", "ag-zahl"), i = el("input"), hin = el("span", "ap-note");
       i.type = "number"; i.min = 0; i.max = 99; i.value = t.ags[xy] != null ? t.ags[xy] : da;
@@ -312,7 +313,7 @@ function zeigen() {
   $("modi").querySelectorAll(".ag-modus").forEach(b => b.classList.toggle("an", b.dataset.m === c.modus));
   if ($("modi-lz").hidden !== (c.modus !== "laufzeit") || (c.modus === "laufzeit" && !$("modi-lz").childNodes.length)) {
     $("modi-lz").hidden = c.modus !== "laufzeit";
-    $("modi-lz").replaceChildren(...(c.modus === "laufzeit" ? [laufzeitFelder(S.cfg, () => { speichern(); rechnen(); zeigen(); })] : []));
+    $("modi-lz").replaceChildren(...(c.modus === "laufzeit" ? [laufzeitFelder(S.cfg, anstossen)] : []));
   }
   const zn = $("ziele-note"), ohne = e.z.ziele.filter(x => x.ankunft == null).length;
   zn.className = e.z.fehler.length || ohne || (S.ankunft.trim() && e.ank == null) ? "ap-warn" : "ap-note";
@@ -386,7 +387,7 @@ function zeigenSeiten() {
         kein.delete(k); doch.delete(k);
         if (i.checked && klein) doch.add(k);
         if (!i.checked && !klein) kein.add(k);
-        S.keinOff = [...kein]; S.dochOff = [...doch]; speichern(); rechnen(); zeigen();
+        S.keinOff = [...kein]; S.dochOff = [...doch]; anstossen(ZAHL);
       });
       ch.append(i, el("span", null, (an ? "Off " : klein ? "Fake " : "keine Off ") + zeit(b.arrivalMs)), el("small", null, (b.units ? nf.format(A.offBH(b)) + " BH " : "") + (b.von || "")));
       chips.append(ch);
@@ -457,7 +458,7 @@ function vorrangTabelle() {
   const reihen = VORRANG.map(([k, t, tip]) => {
     const tr = el("tr", e.plan.c.vorrang === k ? "an" : null), b = el("button", "tw", t), td = el("td", "l"); b.type = "button";
     b.setAttribute("aria-pressed", e.plan.c.vorrang === k ? "true" : "false");
-    b.addEventListener("click", () => { S.cfg.vorrang = k; speichern(); rechnen(); zeigen(); });
+    b.addEventListener("click", () => { S.cfg.vorrang = k; anstossen(); });
     td.append(b); tr.append(td, el("td", "l cp-tip", tip), ...Array.from({length: 7}, () => el("td", null, leer))); tb.append(tr);
     if (e.plan.c.vorrang === k) e.varianten[k] = A.kennzahlen(e.plan);
     if (e.varianten[k]) fuellen(tr, e.varianten[k]);
@@ -469,11 +470,11 @@ function vorrangTabelle() {
   const feld = (k, name, vor, nach, schritt, leerBei, text, extra) => {
     const x = el("label", null, vor ? vor + " " : ""), j = el("input", "df-in");
     j.type = "number"; j.min = A.GRENZEN[k][0]; j.max = A.GRENZEN[k][1]; j.step = schritt; j.placeholder = "egal"; j.value = c[k] === leerBei ? "" : c[k]; j.setAttribute("aria-label", name + ", " + vor + " " + nach);
-    j.addEventListener("change", () => { S.cfg[k] = j.value; speichern(); rechnen(); zeigen(); });
+    j.addEventListener("change", () => { S.cfg[k] = j.value; anstossen(ZAHL); });
     x.append(j, " " + nach); return optZeile(name, [x], text, extra);
   };
   const nur = el("select"); NUR.forEach(([v, t]) => nur.append(new Option(t, v))); nur.value = c.nur; nur.setAttribute("aria-label", "Clean-Prognose");
-  nur.addEventListener("change", () => { S.cfg.nur = nur.value; speichern(); rechnen(); zeigen(); });
+  nur.addEventListener("change", () => { S.cfg.nur = nur.value; anstossen(); });
   const voll = A.VOLLE_OFF;
   seite.append(el("b", null, "Welche Dörfer kommen für AGs in Frage?"),
     feld("maxLaufH", "Laufzeit der AGs", "höchstens", "Stunden", 0.5, 0, "Längere Wege vom eigenen Dorf zum Ziel werden nicht verplant."),
@@ -493,7 +494,7 @@ function vorrangTabelle() {
     e.varianten[k] = A.kennzahlen(A.planen(Object.assign({}, e.eingabe, {cfg: Object.assign({}, e.eingabe.cfg, {vorrang: k})})));
     fuellen(tr, e.varianten[k]); setTimeout(weiter, 0);
   };
-  if (offen.length) setTimeout(weiter, 30);
+  if (offen.length) setTimeout(weiter, 900);          // erst, wenn der Plan steht und kurz nichts geändert wird
   return box;
 }
 /** Warum ein Ziel keine neuen AGs bekommt: [kurz, ausführlich]. */
@@ -583,11 +584,26 @@ const ueberGrenze = (b, sp) => sp.versand.grenze < Infinity && sp.versand.nah > 
 const ausnahme = (b, sp) => b.zugN === 2 && sp.versand.nah === 4 && !b.fehlten;
 /** Kleiner als der volle Train, den die Versandart bei dieser Laufzeit vorsieht? */
 const klein = (b, sp) => !b.spam && b.zugN < (b.laufMs <= sp.versand.grenze ? sp.versand.nah : sp.versand.fern);
+/** AGs, die im Dorf bleiben, mit Grund und Abhilfe, über dem Abschickplan (Dennis 30.12.2026 17:46). */
+function bleiben(t, p, i) {
+  const rest = p.doerfer.filter(d => d.spieler === i && d.uebrig > 0);
+  if (!rest.length) return;
+  const n = l => l.reduce((k, d) => k + d.uebrig, 0), liste = l => l.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ");
+  const nah = d => p.ziele.filter(z => z.kandidaten.includes(d)), frei = d => nah(d).filter(z => !z.gesperrt).length, zu = d => nah(d).length - frei(d);
+  const gruppen = [["Kein Ziel ist rechtzeitig erreichbar", rest.filter(d => !frei(d) && !zu(d))],
+    ["Erreichbar sind nur Ziele, die in Abschnitt 6 ausgeschlossen sind", rest.filter(d => !frei(d) && zu(d))],
+    [p.c.alle ? "Alle erreichbaren Ziele sind schon voll oder gehen an einen anderen Spieler" : "Kein weiteres Ziel passt zu Versandart und Grenzen", rest.filter(d => frei(d))]].filter(g => g[1].length);
+  const w = el("div", "ag-bleibt"), mehr = rest.some(d => zu(d));
+  w.append(el("p", "ap-warn", plural(n(rest), "AG bleibt", "AGs bleiben") + " im Dorf:"));
+  gruppen.forEach(([grund, l]) => { const z = el("p", "ap-note"); z.append(el("b", null, grund + ": "), liste(l) + "."); w.append(z); });
+  w.append(el("p", "ap-note", "Abhilfe: " + (mehr ? "in Abschnitt 6 die Mindestwerte senken" + (p.c.maxLaufH ? " oder die Laufzeit verlängern" : "") + ", " : p.c.maxLaufH ? "in Abschnitt 6 die Laufzeit verlängern, " : "") + "in Abschnitt 3 weitere Ziele eintragen" + (p.c.alle ? "." : " oder in Abschnitt 5 „Alle AGs verplanen“ einschalten.")));
+  t.append(w);
+}
 /** Spalte „Versand“: Art des Trains, Abweichungen von der Versandart farbig (Dennis 30.12.2026 16:51: gut sichtbar). */
 function versandZelle(zg, sp, bau) {
   const b = zg[0], z = el("span"), plus = ueberGrenze(b, sp), warn = (t, tip) => { const x = el("b", "cp-knapp", " " + t); x.title = tip; z.append(x); };
   z.append(zg.length > 1 ? zg.length + "er-Train" : "einzeln");
-  if (b.spam) z.append(" (AG-Spam)"); else if (b.fehlten && zg.length < sp.versand.nah) z.append(" (" + b.fehlten + ")");
+  if (b.spam) z.append(S.cfg.spam ? " (AG-Spam)" : " (Reserve)"); else if (b.fehlten && zg.length < sp.versand.nah) z.append(" (" + b.fehlten + ")");
   if (plus) warn("+" + plus + " min über der Grenze", "Voller Train mit längerer Laufzeit als eingestellt");
   if (ausnahme(b, sp)) warn("Ausnahme", "Ohne diesen 2er-Train blieben AGs im Dorf");
   if (zg.length === 1 && !b.spam && !b.fehlten && klein(b, sp)) z.append(" (Rest im Dorf)");
@@ -595,7 +611,7 @@ function versandZelle(zg, sp, bau) {
   return z;
 }
 function zeigenPlan() {
-  const box = $("plan"), e = ERG, p = e.plan;
+  const box = $("plan"), e = ERG, p = e.plan; box.inert = false; box.classList.remove("alt");
   if (!p || !S.tr.length) {
     box.replaceChildren(el("p", "empty", !e.z.ziele.length ? "Erst laufende Befehle (Abschnitt 2) oder Ziele mit Ankunft (Abschnitt 3) eintragen." : !p ? "Erst eine Ankunft eintragen (Abschnitt 3)." : "Erst eine Truppenübersicht einfügen (Abschnitt 4)."));
     return;
@@ -609,7 +625,10 @@ function zeigenPlan() {
   teile.push(el("p", "ap-note", "In DS-Ultimate einen Angriffsplan für Welt 259 öffnen, „Import DS-Ultimate“ (JSON) oder „Import Workbench“ (Zeilen) wählen, einfügen. Ein Train ist dort ein einziger Befehl mit allen AGs und dem gesamten Begleitschutz, etwa 200 Axt und 4 AGs. Symbol: AG. Abschickzeiten, die schon vorbei sind (durchgestrichen), kommen nicht mit."));
   p.spieler.forEach((sp, i) => {
     const b0 = sp.befehle, t = el("div", "ag-plan-sp"), trains = b0.filter(b => b.nr === 1).length, bauen = b0.filter(b => b.bauen).length;
-    t.append(el("h3", null, sp.name + ": " + plural(b0.length, "AG", "AGs") + (trains < b0.length ? " in " + plural(trains, "Abschickvorgang", "Abschickvorgängen") : ""))); t.append(el("p", "ap-note", "Versandart: " + versandText(sp.versand) + (sp.versand.nah > 1 && b0.some(b => klein(b, sp)) ? sp.versand.nah === sp.versand.fern ? "; Dörfer mit weniger AGs schicken kleinere Trains" : "; Dörfer mit weniger als " + sp.versand.nah + " übrigen AGs schicken sie " + TRAIN[sp.versand.fern] : "") + "."));
+    const alleAGs = p.doerfer.filter(d => d.spieler === i).reduce((k, d) => k + d.ags, 0);
+    t.append(el("h3", null, sp.name + ": " + (b0.length < alleAGs ? b0.length + " von " + plural(alleAGs, "AG", "AGs") : (alleAGs > 1 ? "alle " : "") + plural(alleAGs, "AG", "AGs")) + " verplant" + (trains && trains < b0.length ? " in " + plural(trains, "Abschickvorgang", "Abschickvorgängen") : "")));
+    bleiben(t, p, i);
+    t.append(el("p", "ap-note", "Versandart: " + versandText(sp.versand) + (sp.versand.nah > 1 && b0.some(b => klein(b, sp)) ? sp.versand.nah === sp.versand.fern ? "; Dörfer mit weniger AGs schicken kleinere Trains" : "; Dörfer mit weniger als " + sp.versand.nah + " übrigen AGs schicken sie " + TRAIN[sp.versand.fern] : "") + "."));
     if (!b0.length) { t.append(el("p", "ap-note", "Keine AGs verplant. " + (p.doerfer.some(d => d.spieler === i) ? "Kein Ziel ist rechtzeitig erreichbar oder alle sind schon belegt." : "In dieser Übersicht steht kein Dorf mit AGs, die Zahl lässt sich in Abschnitt 4 anpassen."))); teile.push(t); return; }
     const wenig = b0.filter(b => b.knapp).length;
     if (wenig) t.append(el("p", "ap-warn", plural(wenig, "AG hat", "AGs haben") + " weniger als " + plural(Math.min(p.c.begleitMin, p.c.begleitAxt), "Axt", "Äxte") + " Begleitschutz, unten markiert."));
@@ -629,7 +648,7 @@ function zeigenPlan() {
     // Jede Angabe in Klammern hinter der Versandart ist über der Tabelle erklärt (Dennis 30.12.2026 17:42)
     const spam = zuege.filter(zg => zg[0].spam).reduce((k, zg) => k + zg.length, 0), nochBauen = zuege.some(zg => zg.some(b => b.bauen));
     const rest1 = zuege.some(zg => zg.length === 1 && !zg[0].spam && !zg[0].fehlten && klein(zg[0], sp)), fehlt = zuege.some(zg => zg[0].fehlten && !zg[0].spam && zg.length < sp.versand.nah);
-    [[spam, "AG-Spam", plural(spam, "AG geht", "AGs gehen") + " zusätzlich als Reserve mit. Das Ziel hat seine " + p.c.agsJeZiel + " AGs schon, ohne AG-Spam blieben diese AGs im Dorf. Abschaltbar in Abschnitt 5."],
+    [[spam, p.c.spam ? "AG-Spam" : "Reserve", plural(spam, "AG geht", "AGs gehen") + " zusätzlich mit, das Ziel hat seine " + p.c.agsJeZiel + " AGs schon. Sonst blieben diese AGs im Dorf. Abschaltbar in Abschnitt 5" + (p.c.alle ? " („Alle AGs verplanen“" + (p.c.spam ? " und „AG-Spam“)." : ").") : ".")],
      [rest1, "Rest im Dorf", "Das Dorf hat nicht mehr genug AGs für einen vollen Train, deshalb einzeln trotz kurzer Laufzeit."],
      [fehlt, "AGs laufen schon", "Auf das Ziel laufen bereits AGs, es gehen nur so viele mit, wie noch fehlen."],
      [nochBauen, "noch bauen", "Diese AGs stehen laut Übersicht noch nicht im Dorf und müssen bis zum Abschicken gebaut sein."]]
@@ -641,8 +660,6 @@ function zeigenPlan() {
         zeit(b.arrivalMs) + (zg.length > 1 ? " bis " + zeit(letztes.arrivalMs).slice(7) : "") + (b.versatzMs >= 1000 ? " (+" + nf1.format(b.versatzMs / 1000) + " s)" : "")]};
     })));
     if (zuege.some(zg => zg[0].versatzMs >= 1000)) t.append(el("p", "ap-note", "„+ s“ hinter der Ankunft: so viel später als das früheste AG hinter der letzten Off, damit zwischen zwei Abschickvorgängen Zeit bleibt."));
-    const rest = p.doerfer.filter(d => d.spieler === i && d.uebrig > 0);
-    if (rest.length) t.append(el("p", "ap-note", "AGs, die im Dorf bleiben: " + rest.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ") + ". Für sie passt kein weiteres Ziel (Reichweite, Laufzeit, Versandart, Mindestwerte oder zu wenige AGs)" + (p.c.spam ? "." : "; mit „AG-Spam“ (Abschnitt 5) gehen sie zusätzlich auf voll belegte Ziele.")));
     teile.push(t);
   });
   box.replaceChildren(...teile);
@@ -663,7 +680,16 @@ function exportZeile(p) {          // p: Abschickplan eines Spielers {name, befe
 
 /* ---------- Bedienung ---------- */
 let timer = null;
-function spaeter(f) { clearTimeout(timer); timer = setTimeout(f, 250); }
+function spaeter(f, ms = 250) { clearTimeout(timer); timer = setTimeout(f, ms); }
+/** Eingabe geändert: erst rechnen, wenn kurz nichts mehr kommt (Dennis 30.12.2026 17:50, jeder Pfeilklick rechnete neu). ms: ZAHL für
+    Zahlenfelder, sonst nur so viel, dass Häkchen und Auswahl sofort sichtbar umspringen. Bis dahin ist der alte Abschickplan gesperrt. */
+const ZAHL = 600;
+function anstossen(ms = 30) {
+  speichern(); variantenLauf++;
+  const n = $("neu-stand"); n.className = "ap-note"; n.textContent = "Wird neu berechnet …";
+  $("plan").inert = true; $("plan").classList.add("alt");
+  spaeter(() => { rechnen(); zeigen(); }, ms);
+}
 function felder() {
   $("bef").value = S.befehle;
   bereichFelder(); $("ziele").value = S.ziele; $("ankunft").value = S.ankunft;
@@ -673,7 +699,7 @@ function felder() {
   $("modi").replaceChildren(...MODI.map(([m, t, s]) => {
     const b = el("button", "ag-modus"); b.type = "button"; b.dataset.m = m;
     b.append(el("b", null, t), el("small", null, s));
-    b.addEventListener("click", () => { S.cfg.modus = m; speichern(); rechnen(); zeigen(); });
+    b.addEventListener("click", () => { S.cfg.modus = m; anstossen(); });
     return b;
   }));
   const c = A.einstellungen(S.cfg);
@@ -681,7 +707,7 @@ function felder() {
     const l = el("label"), i = el("input"), an = k.endsWith("?"), key = an ? k.slice(0, -1) : k;
     if (an) { i.type = "checkbox"; i.checked = !!S.cfg[key]; } else { i.className = "df-in"; i.type = "number"; i.min = A.GRENZEN[key][0]; i.max = A.GRENZEN[key][1]; i.value = c[key]; }
     i.setAttribute("aria-label", name + (einheit ? ", " + einheit : ""));
-    i.addEventListener("change", () => { S.cfg[key] = an ? i.checked : i.value; speichern(); rechnen(); zeigen(); });
+    i.addEventListener("change", () => { S.cfg[key] = an ? i.checked : i.value; anstossen(an ? 30 : ZAHL); });
     l.append(i, " " + einheit); return l;
   }), text()));
   $("cfg").replaceChildren(...zeilen(CFG));

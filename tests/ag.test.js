@@ -353,6 +353,21 @@ test("2er-Trains nur auf kurzen Wegen, lange Wege einzeln (Dennis 30.12.2026 17:
   const s = plan([[510, 500]], [OFFS("A", 500, 500, 4), OFFS("B", 500, 501, 1), OFFS("C", 500, 502, 1), OFFS("D", 500, 503, 1), OFFS("E", 500, 504, 3)], {spam: true, spamMax: 10});
   assert.ok(s.befehle.length >= 5 && s.ziele[0].zuege.every(g => g.length === 1));
 });
+test("Alle AGs verplanen geht vor den Grenzen der Versandart (Dennis 30.12.2026 17:47)", () => {
+  const plan = (xs, l, cfg) => A.planen({ziele: xs.map(([x, y]) => ({t: {x, y}, ankunft: T0, ausOffs: 1})), villages: lage(l.map(([n, x, y, k]) => ({name: n, x, y, eigene: OFF(k)}))), world: W, now: NOW, cfg: Object.assign({modus: "laufzeit", grenzeH: 1, toleranzMin: 30, zweierH: 1.5}, cfg)});
+  const zeig = p => p.ziele.map(z => z.zuege.map(g => g[0].von.name + g.length).sort().join(" "));
+  // ein Dorf, zwei ferne Ziele: ohne die Einstellung bleiben 8 AGs im Dorf, mit ihr gehen sie als volle Trains
+  const ein = [["A", 500, 500, 8]], fern = [[510, 500], [512, 500]];
+  assert.deepEqual(zeig(plan(fern, ein)), ["", ""]); assert.deepEqual(zeig(plan(fern, ein, {alle: true})), ["A4", "A4"]);
+  // vier Dörfer reichen einzeln: dann bleibt es bei einzelnen AGs
+  assert.deepEqual(zeig(plan([[510, 500]], [["A", 500, 500, 1], ["B", 500, 501, 1], ["C", 500, 502, 1], ["D", 500, 503, 1]], {alle: true})), ["A1 B1 C1 D1"]);
+  // übrige einzelne AGs gehen als Reserve mit, auch ohne AG-Spam, bis spamMax
+  const r = plan([[510, 500]], ["A", "B", "C", "D", "E", "F", "G"].map((n, i) => [n, 500, 500 + i, 1]), {alle: true, spamMax: 6});
+  assert.equal(r.befehle.length, 6); assert.equal(r.befehle.filter(b => b.spam).length, 2); assert.equal(r.doerfer.reduce((n, d) => n + d.uebrig, 0), 1);
+  // gemerkte Verteilung: anderer Begleitschutz, gleiche Verteilung; andere AG-Zahl, neue Verteilung
+  const q = plan(fern, ein, {alle: true, begleitAxt: 40});
+  assert.deepEqual(zeig(q), ["A4", "A4"]); assert.ok(q.befehle.every(b => b.units.axe <= 40)); assert.deepEqual(zeig(plan(fern, [["A", 500, 500, 4]], {alle: true})).sort(), ["", "A4"]);
+});
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);
   const ags = {500500: 4, 501500: 0, 502500: 4}, q = A.agDoerfer(v, ags);
