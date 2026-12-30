@@ -591,14 +591,17 @@ function bleiben(t, p, i) {
   const n = l => l.reduce((k, d) => k + d.uebrig, 0), liste = l => l.map(d => koord(d) + " " + d.name + " (" + d.uebrig + ")").join(", ");
   const nah = d => p.ziele.filter(z => z.kandidaten.includes(d)), frei = d => nah(d).filter(z => !z.gesperrt).length, zu = d => nah(d).length - frei(d);
   const leer = d => nah(d).some(z => !z.gesperrt && !z.ags && z.laufend < p.c.agsJeZiel && (!z.nurSpieler || z.nurSpieler.has(i)));
+  // genug AGs für ein freies Ziel übrig, wenn ein Dorf zwei zusammen schicken dürfte?
+  const v = p.spieler[i].versand, zweier = v.nah === 4 && v.fern === 1 && p.ziele.some(z => !z.gesperrt && !z.ags && z.laufend < p.c.agsJeZiel && (!z.nurSpieler || z.nurSpieler.has(i)) &&
+    z.kandidaten.reduce((k, d) => k + (d.spieler === i ? Math.min(2, d.uebrig) : 0), 0) >= p.c.agsJeZiel - z.laufend);
   const gruppen = [["Kein Ziel ist rechtzeitig erreichbar", rest.filter(d => !frei(d) && !zu(d))],
     ["Erreichbar sind nur Ziele, die in Abschnitt 6 ausgeschlossen sind", rest.filter(d => !frei(d) && zu(d))],
     ["Alle erreichbaren Ziele haben schon " + plural(p.c.agsJeZiel, "AG", "AGs"), rest.filter(d => frei(d) && !leer(d))],
-    [p.c.alle ? "Freie Ziele sind da, aber zu wenige übrige AGs, um eines voll zu machen" : "Kein weiteres Ziel passt zu Versandart und Grenzen", rest.filter(d => frei(d) && leer(d))]].filter(g => g[1].length);
+    [!p.c.alle ? "Kein weiteres Ziel passt zu Versandart und Grenzen" : zweier ? "Reicht für ein freies Ziel nur mit einem 2er-Train über deiner Grenze von " + nf1.format(v.zweierMax / 3600000) + " h" : "Zu wenige AGs übrig, um ein freies Ziel voll zu machen", rest.filter(d => frei(d) && leer(d))]].filter(g => g[1].length);
   const w = el("div", "ag-bleibt"), mehr = rest.some(d => zu(d));
   w.append(el("p", "ap-warn", plural(n(rest), "AG bleibt", "AGs bleiben") + " im Dorf:"));
   gruppen.forEach(([grund, l]) => { const z = el("p", "ap-note"); z.append(el("b", null, grund + ": "), liste(l) + "."); w.append(z); });
-  w.append(el("p", "ap-note", "Abhilfe: " + (mehr ? "in Abschnitt 6 die Mindestwerte senken" + (p.c.maxLaufH ? " oder die Laufzeit verlängern" : "") + ", " : p.c.maxLaufH ? "in Abschnitt 6 die Laufzeit verlängern, " : "") + "in Abschnitt 3 weitere Ziele eintragen" + (p.c.alle ? "." : " oder in Abschnitt 5 „Alle AGs verplanen“ einschalten.")));
+  w.append(el("p", "ap-note", "Abhilfe: " + (p.c.alle && zweier ? "bei der Versandart " + (v.zweier ? "die 2er-Grenze anheben, " : "2er-Trains erlauben, ") : "") + (mehr ? "in Abschnitt 6 die Mindestwerte senken" + (p.c.maxLaufH ? " oder die Laufzeit verlängern" : "") + ", " : p.c.maxLaufH ? "in Abschnitt 6 die Laufzeit verlängern, " : "") + "in Abschnitt 3 weitere Ziele eintragen" + (p.c.alle ? "." : " oder in Abschnitt 5 „Alle AGs verplanen“ einschalten.")));
   t.append(w);
 }
 /** Spalte „Versand“: Art des Trains, Abweichungen von der Versandart farbig (Dennis 30.12.2026 16:51: gut sichtbar). */
