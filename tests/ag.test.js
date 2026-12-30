@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const K = require("../site/angriff-core.js");
 const So = require("../site/sortieren.js");
 const A = require("../site/ag-core.js");
+const B = require("../site/ag-kampf.js");
 
 const W = K.makeWorld();
 const T0 = Date.UTC(2026, 11, 20, 19, 0);                // 20:00 Berlin
@@ -99,4 +100,103 @@ test("Laufende AGs zählen mit, neu nur der Rest hinter dem letzten Befehl", () 
   assert.equal(z[0].ankunft, T0 + 1150); assert.equal(z[0].laufendeAGs, 2); assert.equal(z[0].ausOffs, 1);
   const p = A.planen({ziele: z, villages: V, world: W, now: NOW, cfg: {modus: "einzeln"}});
   assert.equal(p.ziele[0].ags, 2); assert.ok(p.ziele[0].erreicht);
+});
+
+/* ---------- 30.12.2026 13:46: mehrere Spieler, AG-Zahl von Hand, Clean-Prognose, Versatz ---------- */
+// Referenz: Ergebnisse des NewSimulator aus DS Workbench [Off, Deff, Wall, Moral, Glück, Nacht, Rest Off, Rest Deff, Wall danach]
+const REF = [
+  [{spy: 100}, {spy: 50, spear: 500}, 10, 1.0, 0.0, false, {spy: 87}, {spear: 500, spy: 50}, 10],
+  [{spy: 100, axe: 3000}, {spy: 300, spear: 500}, 5, 1.0, 0.0, false, {axe: 2928}, {}, 5],
+  [{axe: 3688, light: 2483, marcher: 217, spy: 300, archer: 281}, {spear: 2578, sword: 1855, spy: 473, knight: 1}, 19, 0.47, 0.193, false, {axe: 56, archer: 9, spy: 89, marcher: 7}, {}, 19],
+  [{axe: 1828, light: 2125, marcher: 219, spy: 117, heavy: 56}, {spear: 4878}, 4, 0.63, 0.086, true, {spy: 117}, {spear: 1818}, 4],
+  [{axe: 5632, light: 1699, spy: 113, heavy: 330}, {spear: 4899, sword: 5055, archer: 5368, spy: 113, marcher: 482}, 3, 0.73, -0.062, false, {spy: 73}, {spear: 2945, sword: 3039, archer: 3227, spy: 68, marcher: 290}, 3],
+  [{axe: 3820, light: 1194, spy: 258, spear: 496}, {spear: 2295, sword: 7879, archer: 2913, heavy: 5, knight: 1}, 20, 0.89, -0.083, true, {spy: 258}, {spear: 2166, sword: 7436, archer: 2749, heavy: 5, knight: 1}, 20],
+  [{axe: 1636, light: 1102}, {sword: 761, heavy: 670, spy: 11, light: 933}, 8, 0.9, 0.194, true, {}, {sword: 310, spy: 4, light: 380, heavy: 273}, 8],
+  [{axe: 2403, light: 73, marcher: 629, spy: 61, heavy: 587}, {spear: 850, archer: 84, spy: 40, light: 107}, 13, 0.53, -0.073, true, {axe: 1536, spy: 49, marcher: 395}, {}, 13]];
+test("Kampfrechnung wie DS Workbench", () => {
+  REF.forEach(([off, def, wall, moral, glueck, nacht, rOff, rDef, rWall]) => {
+    const r = B.kampf(off, def, {wall, moral, glueck, nacht}), kurz = u => Object.fromEntries(Object.entries(u).filter(([, n]) => n > 0));
+    assert.deepEqual([kurz(r.off), kurz(r.def), r.wall], [rOff, rDef, rWall]);
+  });
+});
+const VOLL = A.VOLLE_OFF, DEFF = {spear: 8000, sword: 8000}, TAG = Date.UTC(2026, 11, 20, 12);
+const off = (n, moral, def, wall) => B.folge(Array(n).fill({units: VOLL, moral}), def, {wall: wall == null ? 20 : wall});
+test("Folge von Offs: volle Deff mit einer Off nicht clean, mit zweien schon; niedrige Moral braucht mehr; Wall sinkt", () => {
+  const e = off(1, 1, DEFF), z = off(2, 1, DEFF);
+  assert.ok(!e.clean && e.restBH > 0 && e.restBH < 8000); assert.ok(z.clean); assert.equal(z.nachOff, 2);
+  assert.ok(!off(2, 0.5, DEFF).clean); assert.ok(off(4, 0.5, DEFF).clean);
+  assert.ok(off(1, 1, VOLL).clean, "Off im Dorf");
+  assert.ok(z.schritte[0].wall < 20 && z.schritte[0].nachBH === z.schritte[1].vorBH);
+  const nacht = B.folge([{units: VOLL, moral: 1, nacht: true}], DEFF, {wall: 20});
+  assert.ok(nacht.restBH > e.restBH, "Nachtbonus");
+});
+const T1 = {x: 510, y: 500}, T2 = {x: 512, y: 500}, T3 = {x: 514, y: 500};
+const WER = {"500|500": {name: "Ich", points: 1000000, days: 0}, "510|500": {name: "Klein", points: 60000, days: 0}, "512|500": {name: "Gross", points: 900000, days: 0}, "514|500": null};
+const wer = (x, y) => WER[x + "|" + y];
+const ang = (t, n, units) => Array.from({length: n}, (_, i) => ({von: {x: 500, y: 500}, nach: t, arrivalMs: TAG + i * 1000, units: units || VOLL}));
+test("Prognose: Moral je Angreifer, Status, Fakes zählen nicht als Off, unbekannte Truppen als volle Off", () => {
+  const seite = b => A.seitenAusBefehle(b)[0];
+  const k = A.prognose(T1, seite(ang(T1, 2)).befehle, {}, {wer, world: W}), g = A.prognose(T2, seite(ang(T2, 2)).befehle, {}, {wer, world: W});
+  assert.equal(Math.round(k.offs[0].moral * 100), 43); assert.equal(k.deff.status, 0); assert.equal(k.off.status, 2);
+  assert.equal(g.offs[0].moral, 1); assert.equal(g.deff.status, 2); assert.ok(g.stufe > k.stufe && g.eff > k.eff);
+  assert.equal(A.prognose(T3, seite(ang(T3, 1)).befehle, {}, {wer, world: W}).offs[0].moral, 1, "Barbaren: volle Moral");
+  const f = seite(ang(T1, 1, {spy: 5, catapult: 9})).befehle[0];
+  assert.equal(A.istOff(T1, f, A.einstellungen({}), null), false);
+  assert.equal(A.istOff(T1, f, A.einstellungen({}), {dochOff: new Set([A.befehlKey(T1, f)])}), true);
+  assert.equal(A.istOff(T1, {arrivalMs: 1, von: "x"}, A.einstellungen({}), null), true);
+  assert.equal(A.zieleMitOffs([], [seite(ang(T1, 1, {spy: 5, catapult: 9}))], [], {}).length, 0, "nur Fakes: kein Ziel");
+  const mix = A.zieleMitOffs([], A.seitenAusBefehle(ang(T1, 1).concat([{von: {x: 1, y: 1}, nach: T1, arrivalMs: TAG + 90000, units: {spy: 5, ram: 5}}])), [], {});
+  assert.equal(mix[0].ankunft, TAG + 100, "AG hinter der letzten Off, nicht hinter dem Fake");
+});
+const mitPrognose = befehle => { const s = A.seitenAusBefehle(befehle), z = A.zieleMitOffs([], s, [], {}); z.forEach(x => { x.prognose = A.prognose(x.t, s.find(y => y.t.x === x.t.x).befehle, {}, {wer, world: W}); }); return z; };
+test("Rang: zwei Offs mit voller Moral vor drei mit niedriger; Einstellung nur clean", () => {
+  const z = mitPrognose(ang(T1, 3).concat(ang(T2, 2))), v = lage([{name: "A", x: 500, y: 500, eigene: OFF(4)}]);
+  const p = A.planen({ziele: z, villages: v, world: W, now: NOW, cfg: {modus: "zug4"}, wer});
+  assert.deepEqual(p.rang.map(x => x.t.x), [512, 510]); assert.deepEqual(p.rang.map(x => x.ags), [4, 0]);
+  const v2 = lage([{name: "A", x: 500, y: 500, eigene: OFF(4)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}]);
+  const nur = A.planen({ziele: z, villages: v2, world: W, now: NOW, cfg: {modus: "zug4", nur: "deff"}, wer});
+  assert.deepEqual(nur.rang.map(x => [x.ags, x.gesperrt]), [[4, false], [0, true]]);
+});
+test("Verteilung: kürzeste Gesamtlaufzeit statt nächstes Dorf je Ziel, AG-Reichweite 35 Felder", () => {
+  const v = lage([{name: "L", x: 500, y: 500, eigene: OFF(4)}, {name: "M", x: 504, y: 500, eigene: OFF(4)}]);
+  const z = [{t: {x: 503, y: 500}, ankunft: T0, ausOffs: 3}, {t: {x: 512, y: 500}, ankunft: T0, ausOffs: 1}];
+  const p = A.planen({ziele: z, villages: v, world: W, now: NOW, cfg: {modus: "zug4"}});
+  assert.deepEqual(p.ziele.map(x => x.zuege[0][0].von.name), ["L", "M"], "3 + 8 statt 1 + 12 Felder");
+  const weit = A.planen({ziele: [{t: {x: 536, y: 500}, ankunft: T0 + 864e5, ausOffs: 1}], villages: lage([{name: "L", x: 500, y: 500, eigene: OFF(4)}]), world: W, now: NOW, cfg: {modus: "zug4"}});
+  assert.equal(weit.befehle.length, 0); assert.equal(weit.ziele[0].kandidaten.length, 0);
+});
+test("Mehrere Spieler: ein Ziel von einem Spieler, Umzug wenn nötig, laufende AGs halten das Ziel", () => {
+  const sp = (a, b) => [{name: "Ich", villages: lage(a)}, {name: "Er", villages: lage(b)}];
+  const z = [{t: {x: 510, y: 500}, ankunft: T0, ausOffs: 3}, {t: {x: 470, y: 500}, ankunft: T0, ausOffs: 1}];
+  // „Ich“ ist beiden Zielen am nächsten, „Er“ erreicht nur das erste: beide Ziele werden belegt
+  const p = A.planen({ziele: z, spieler: sp([{name: "I", x: 500, y: 500, eigene: OFF(4)}], [{name: "E", x: 530, y: 500, eigene: OFF(4)}]), world: W, now: NOW, cfg: {modus: "zug4"}});
+  assert.deepEqual(p.ziele.map(x => p.spieler[x.spieler].name), ["Er", "Ich"]);
+  assert.deepEqual(p.spieler.map(s => [s.name, s.befehle.length]), [["Ich", 4], ["Er", 4]]);
+  // zwei 2er-Trains nie von zwei Spielern
+  const q = A.planen({ziele: [z[0]], spieler: sp([{name: "I", x: 500, y: 500, eigene: OFF(2)}], [{name: "E", x: 505, y: 500, eigene: OFF(2)}]), world: W, now: NOW, cfg: {modus: "zug2"}});
+  assert.equal(q.befehle.length, 0); assert.ok(q.ziele[0].zuWenig);
+  const l = A.planen({ziele: [Object.assign({laufendeAGs: 2, agHer: [{x: 505, y: 500}]}, z[0])], spieler: sp([{name: "I", x: 509, y: 500, eigene: OFF(2)}], [{name: "E", x: 505, y: 500, eigene: OFF(2)}]),
+    world: W, now: NOW, cfg: {modus: "zug2"}, wer: x => ({name: x === 505 ? "Er" : "Ich", points: 1})});
+  assert.equal(l.spieler[1].befehle.length, 2);
+});
+test("Versatz: zwei Trains eines Spielers nie in derselben Sekunde, verschiedene Spieler unabhängig", () => {
+  const z = [0, 1, 2].map(i => ({t: {x: 510, y: 500 + 20 * i}, ankunft: T0, ausOffs: 1}));
+  const v = [0, 1, 2].map(i => ({name: "V" + i, x: 500, y: 500 + 20 * i, eigene: OFF(4)}));       // je 10 Felder: gleiche Laufzeit
+  const starts = p => p.befehle.filter(b => b.nr === 1).map(b => b.sendMs);
+  const p = A.planen({ziele: z, villages: lage(v), world: W, now: NOW, cfg: {modus: "zug4", versatzS: 7}}), s = starts(p);
+  assert.equal(s.length, 3); s.forEach((t, i) => { if (i) assert.ok(t - s[i - 1] >= 7000, "Abstand " + (t - s[i - 1])); });
+  p.ziele.forEach(x => x.zuege.forEach(g => { assert.ok(g[0].arrivalMs >= x.ankunft); g.forEach((b, i) => assert.equal(b.arrivalMs, g[0].arrivalMs + 50 * i)); }));
+  assert.equal(new Set(starts(A.planen({ziele: z, villages: lage(v), world: W, now: NOW, cfg: {modus: "zug4", versatzS: 0}})).map(t => Math.floor(t / 1000))).size, 1, "ohne Versatz dieselbe Sekunde");
+});
+test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
+  const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);
+  const ags = {500500: 4, 501500: 0, 502500: 4}, q = A.agDoerfer(v, ags);
+  assert.deepEqual(q.map(d => [d.name, d.ags, d.da]), [["A", 4, 1], ["C", 4, 0]]);
+  const p = A.planen({ziele: ZIELE, spieler: [{name: "Ich", villages: v, ags}], world: W, now: NOW, cfg: {modus: "zug4"}});
+  assert.equal(p.befehle.length, 8); assert.equal(p.befehle.filter(b => b.bauen).length, 7);
+  const neu = n => lage([{name: "A", x: 500, y: 500, eigene: OFF(n)}]);
+  assert.deepEqual(A.agsNachUpdate({500500: 4}, neu(1), neu(2), []), {500500: 4}, "weiter im Bau");
+  assert.deepEqual(A.agsNachUpdate({500500: 4}, neu(1), neu(4), []), {}, "fertig gebaut");
+  assert.deepEqual(A.agsNachUpdate({500500: 4}, neu(1), neu(0), []), {}, "abgeschickt");
+  assert.deepEqual(A.agsNachUpdate({500500: 4}, neu(0), neu(0), [500500]), {}, "gebaut und unterwegs");
 });

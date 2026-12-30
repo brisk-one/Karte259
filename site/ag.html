@@ -38,10 +38,40 @@
   .ag-seite{border:1px solid var(--edge-soft); border-radius:var(--radius); padding:6px 10px; display:grid; gap:4px; font-size:12px}
   .ag-seite .df-chip{white-space:nowrap}
   .df-chips{display:flex; flex-wrap:wrap; gap:5px}
-  .df-chip{display:inline-flex; gap:5px; align-items:center; font-size:11.5px; padding:2px 8px 2px 5px; border:1px solid var(--edge-soft);
+  .df-chip{display:inline-flex; gap:5px; align-items:center; font-size:11.5px; padding:2px 8px 2px 5px; border:1px solid var(--edge-soft); border-radius:var(--radius)}
   .df-chip.an{border-color:var(--accent); background:var(--accent-soft)}
   .df-chip small{color:var(--muted)} .df-chip small.warn{color:var(--bad); font-weight:700}
   .ag-seite input[type="checkbox"]{accent-color:var(--accent); cursor:pointer; margin:0}
+  details.ag-mehr>summary{cursor:pointer; font-size:12px; font-weight:700; padding:3px 0}
+  /* Truppenübersicht je Spieler: AG-Zahl je Dorf */
+  #tr-liste{grid-template-columns:minmax(0,1fr)} .ag-sp>*{min-width:0}
+  .ag-sp{grid-template-columns:minmax(0,1fr); border:1px solid var(--edge-soft); border-radius:var(--radius); padding:7px 10px; display:grid; gap:5px; font-size:12px}
+  .ag-sp-kopf{display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center} .ag-sp-kopf b{font-size:13.5px} .ag-sp-kopf button{margin-left:auto}
+  .ag-sp td input[type="number"]{width:4.6em; font:12px/1.4 ui-monospace,Consolas,monospace; color:var(--ink); background:var(--field); border:1px solid var(--edge); border-radius:var(--radius); padding:3px 5px; box-sizing:border-box}
+  .ag-sp td input.hand{border-color:var(--bad); background:var(--bad-bg); font-weight:700}
+  .ag-sp table th, .ag-sp table td{text-align:left} .ag-sp table .num{text-align:right}
+  .ag-zahl{display:inline-flex; gap:6px; align-items:center; white-space:nowrap; min-width:270px}   /* feste Breite: das Zahlenfeld bleibt an seiner Stelle, wenn der Hinweis erscheint */
+  .ag-frage{border:1px solid var(--edge); border-radius:var(--radius); background:var(--panel-2); padding:8px 12px; display:grid; gap:6px; font-size:12px}
+  .ag-frage[hidden]{display:none}
+  /* Clean-Prognose je Ziel */
+  .cp-liste{display:grid; gap:7px; max-height:760px; overflow:auto}
+  .cp{border:1px solid var(--edge-soft); border-radius:var(--radius); padding:7px 10px; display:grid; gap:6px; font-size:12px; background:var(--row)}
+  .cp-kopf{display:flex; flex-wrap:wrap; gap:3px 10px; align-items:baseline}
+  .cp-rang{font-weight:700; color:var(--muted); min-width:2.2em} .cp-kopf b{font-size:13px}
+  .cp-lagen{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 16px}
+  @media (max-width:760px){ .cp-lagen{grid-template-columns:1fr} }
+  .cp-lage{display:grid; gap:3px; min-width:0}
+  .cp-zeile{display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 8px}
+  .cp-urteil{font-weight:700} .cp-gut .cp-urteil{color:var(--good)} .cp-knapp .cp-urteil{color:var(--cp-warn)} .cp-nein .cp-urteil{color:var(--bad)}
+  /* grün: was die Angriffe nacheinander wegräumen, rot schraffiert: was übrig bleibt */
+  .cp-balken{display:flex; gap:2px; height:16px; border-radius:var(--radius); overflow:hidden; box-sizing:border-box}
+  .cp-balken span{min-width:0; overflow:hidden; font-size:10.5px; line-height:16px; text-align:center; white-space:nowrap; color:var(--cp-auf); background:var(--good)}
+  .cp-balken .cp-rest{color:var(--bad); font-weight:700; border:1px solid var(--bad); border-radius:0 var(--radius) var(--radius) 0; line-height:14px; box-sizing:border-box;
+    background:repeating-linear-gradient(135deg,var(--bad-bg) 0 5px,transparent 5px 9px),var(--field)}
+  #seite{--cp-warn:#8f5b00; --cp-auf:#fff} [data-theme="futuristic"] #seite{--cp-warn:#ff9f1c; --cp-auf:#03121a}
+  .cp-ag{border-top:1px solid var(--edge-line); padding-top:5px} .cp-ag.ja{font-weight:700} .cp-ag.nein{color:var(--muted)}
+  #plan p, #clean p{margin:0}
+  .ag-plan-sp{display:grid; gap:8px; border-top:2px solid var(--edge); padding-top:8px} .ag-plan-sp h3{margin:0}
 </style>
 </head>
 <body>
@@ -52,11 +82,16 @@
 <main class="wrap" id="seite" hidden>
   <section class="panel" aria-labelledby="h-upd">
     <h2 id="h-upd">Plan aktualisieren
-      <span class="hint">Neue Befehls- und Truppenübersicht einfügen, „Aktualisieren“: die alten Stände werden ersetzt, Häkchen, andere Spieler und Einstellungen bleiben. Laufende AGs zählen mit, verplant wird nur, was noch fehlt.</span></h2>
+      <span class="hint">Neue Befehls- und Truppenübersicht einfügen, „Aktualisieren“: die alten Stände werden ersetzt, Häkchen, andere Spieler und Einstellungen bleiben. Laufende AGs zählen mit, verplant wird nur, was noch fehlt.</span>
+      <span class="right"><button class="tw" type="button" id="leeren">Plan leeren</button></span></h2>
     <div class="body" style="display:grid; gap:6px">
+      <div class="ag-frage" id="leeren-frage" hidden>
+        <span>Leert den gesamten Plan: laufende Befehle, andere Spieler, Dorfseiten, Ziele, Ankunft, Bereich, alle Truppenübersichten und die AG-Zahlen von Hand. Modus und Einstellungen bleiben.</span>
+        <div class="ap-row"><button class="tw" type="button" id="leeren-ja">Plan leeren</button><button class="tw" type="button" id="leeren-nein">Abbrechen</button></div></div>
+      <span class="ap-note" id="leeren-note" hidden></span>
       <div class="ag-modi" style="grid-template-columns:repeat(2,minmax(0,1fr))">
         <textarea class="ap-ta" id="upd-bef" spellcheck="false" style="min-height:60px" placeholder="Befehlsübersicht (Übersichten › Befehle, Strg+A)"></textarea>
-        <textarea class="ap-ta" id="upd-tr" spellcheck="false" style="min-height:60px" placeholder="Truppenübersicht, Ansicht „Alle“ (Strg+A)"></textarea>
+        <textarea class="ap-ta" id="upd-tr" spellcheck="false" style="min-height:60px" placeholder="Truppenübersicht, Ansicht „Alle“ (Strg+A), von dir oder einem anderen Spieler"></textarea>
       </div>
       <div class="ap-row"><label>Befehlsübersicht von <select id="upd-wer"></select></label>
         <label id="upd-name-l" hidden>Name <input class="df-in" id="upd-name" style="width:12em" placeholder="Spielername"></label></div>
@@ -72,13 +107,13 @@
 
   <section class="panel" aria-labelledby="h-bef">
     <h2 id="h-bef">2 · Laufende Befehle
-      <span class="hint">Übersichten › Befehle, Strg+A, kopieren, einfügen; Dorfseiten einzelner Ziele gehen auch. Jedes angegriffene Dorf wird Ziel. Laufende Angriffe gelten als volle Off, das AG kommt kurz nach der letzten Off an. Was keine Off ist, unten abhaken.</span></h2>
+      <span class="hint">Übersichten › Befehle, Strg+A, kopieren, einfügen; Dorfseiten einzelner Ziele gehen auch. Jedes angegriffene Dorf wird Ziel. Das AG kommt kurz nach der letzten Off an. Was nur wenige Off-Truppen enthält, gilt als Fake; ohne Truppenzahlen gilt ein Angriff als volle Off. Beides lässt sich unten je Angriff umstellen.</span></h2>
     <div class="body" style="display:grid; gap:6px">
       <textarea class="ap-ta" id="bef" spellcheck="false" placeholder="Befehlsübersicht: Übersichten › Befehle, Strg+A, kopieren, hier einfügen"></textarea>
       <span class="ap-note" id="bef-note"></span>
       <div class="ag-seite">
         <b>Laufende Befehle eines anderen Spielers hinzufügen</b>
-        <span class="ap-note">Seine Befehlsübersicht (Übersichten › Befehle, Strg+A) hier einfügen, „Hinzufügen“. Seine Angriffe zählen wie deine als Off.</span>
+        <span class="ap-note">Seine Befehlsübersicht (Übersichten › Befehle, Strg+A) hier einfügen, „Hinzufügen“. Seine Angriffe zählen wie deine als Off. Bleibt der Name leer, wird er aus den Herkunftsdörfern bestimmt.</span>
         <div class="ap-row"><label>Spieler <input class="df-in" id="fremd-name" style="width:14em" placeholder="Name"></label></div>
         <textarea class="ap-ta" id="fremd" spellcheck="false" style="min-height:70px" placeholder="Befehlsübersicht des anderen Spielers: Strg+A, kopieren, hier einfügen"></textarea>
         <div class="ap-row"><button class="tw" type="button" id="fremd-dazu">Hinzufügen</button><span class="ap-note" id="fremd-note"></span></div>
@@ -106,11 +141,12 @@
   </section>
 
   <section class="panel" aria-labelledby="h-tr">
-    <h2 id="h-tr">4 · Truppenübersicht
-      <span class="hint">Übersichten › Truppen, Ansicht „Alle“. AGs und Begleitschutz kommen aus der Zeile „eigene“.</span></h2>
+    <h2 id="h-tr">4 · Truppenübersichten
+      <span class="hint">Deine eigene und die anderer Spieler, nacheinander einfügen. Übersichten › Truppen, Ansicht „Alle“. AGs und Begleitschutz kommen aus der Zeile „eigene“, den Spieler erkennt der Planer an den Koordinaten. Jeder Spieler bekommt einen eigenen Abschickplan.</span></h2>
     <div class="body" style="display:grid; gap:6px">
-      <textarea class="ap-ta" id="tr" placeholder="Truppenübersicht, Ansicht „Alle“: Strg+A, kopieren, hier einfügen"></textarea>
+      <textarea class="ap-ta" id="tr" spellcheck="false" placeholder="Truppenübersicht eines Spielers, Ansicht „Alle“: Strg+A, kopieren, hier einfügen. Sie wird sofort übernommen, danach ist das Feld frei für den nächsten Spieler."></textarea>
       <span class="ap-note" id="tr-note"></span>
+      <div id="tr-liste" style="display:grid; gap:7px"></div>
     </div>
   </section>
 
@@ -118,16 +154,24 @@
     <h2 id="h-cfg">5 · Einstellungen</h2>
     <div class="body" style="display:grid; gap:6px">
       <div class="ap-row" id="cfg"></div>
+      <div class="ap-row" id="cfg-clean"></div>
       <span class="ap-note" id="cfg-note"></span>
     </div>
   </section>
 
+  <section class="panel" aria-labelledby="h-clean">
+    <h2 id="h-clean">6 · Clean-Prognose und Verteilung
+      <span class="hint">Je Ziel: was die laufenden Offs wegräumen, wenn eine volle Deff oder eine volle Off im Dorf steht, und wohin deshalb die AGs gehen. Zuerst bekommen Ziele AGs, die auch gegen eine volle Deff clean sind, dann die, die nur gegen eine Off im Dorf clean sind. Darin zählt, wie viel die Offs wegräumen, bei etwa gleichem Ergebnis die kürzere Laufzeit.</span></h2>
+    <div class="body" id="clean" style="display:grid; gap:8px"><p class="empty">Erst laufende Befehle einfügen (Abschnitt 2).</p></div>
+  </section>
+
   <section class="panel" aria-labelledby="h-plan">
-    <h2 id="h-plan">6 · AG-Plan <span class="hint" id="plan-hint"></span></h2>
+    <h2 id="h-plan">7 · Abschickpläne je Spieler <span class="hint" id="plan-hint"></span></h2>
     <div class="body" id="plan" style="display:grid; gap:10px"><p class="empty">Erst Befehle und Truppenübersicht einfügen.</p></div>
   </section>
 
-  <footer>AG-Planer für Welt 259: AGs einzeln oder als 2er- oder 4er-Train auf die Ziele, mit Begleitschutz, Export für DS-Ultimate nach Abschickzeit.
+  <footer>AG-Planer für Welt 259: AGs einzeln oder als 2er- oder 4er-Train auf die Ziele, mit Begleitschutz, je Spieler ein Export für DS-Ultimate nach Abschickzeit.
+    Die Clean-Prognose ist eine Schätzung ohne Flaggen, Paladinwaffen und Boni; Formeln wie in DS Workbench.
     Eingaben bleiben in diesem Browser.
     <button class="tw" type="button" id="zusatz-sperren" title="Entfernt den gespeicherten Schlüssel, die Reiter verschwinden">Zusatzfunktionen in diesem Browser sperren</button></footer>
 </main>
@@ -157,7 +201,7 @@ buildAppbar("ag", "AG-Planer");
     const neu = await fetch(location.pathname, {cache: "reload"}).then(r => r.ok ? r.text() : null);   // „reload“ legt die frische Fassung auch in den Zwischenspeicher
     if (neu && alt !== neu) { location.replace(location.pathname + "?neu=" + Date.now()); return; }
   } catch (e) { /* offline oder gesperrt: mit dem weiter, was da ist */ }
-  for (const src of ["angriff-core.js", "sortieren.js", "ag-core.js", "ag-seite.js"])
+  for (const src of ["angriff-core.js", "sortieren.js", "ag-kampf.js", "ag-core.js", "ag-seite.js"])
     await new Promise((fertig, fehl) => { const s = document.createElement("script"); s.src = src + "?v=" + (frisch || Math.floor(Date.now() / 600000)); /* frisch nach Updates (08.12.2026) */ s.onload = fertig; s.onerror = fehl; document.body.appendChild(s); });
 })();
 </script>
