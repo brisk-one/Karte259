@@ -825,7 +825,11 @@ function festEinlesen(text) {
     if (da) { da.n += n; K.UNITS.forEach(u => { da.units[u] = (da.units[u] || 0) + (it.units[u] || 0); }); da.units.snob = da.n; return; }          // einzeln eingetragene AGs eines Trains
     liste.push({von, nach, n, sendMs: it.arrivalMs - l, arrivalMs: it.arrivalMs, units: Object.assign({}, it.units, {snob: n}), spieler: name});
   });
-  m.forEach((zuege, name) => { S.fest[name] = {stand: Date.now(), aktiv: true, zuege: zuege.map(g => Object.assign(g, {id: zugId(g)})), loeschen: []}; });
+  // mehrere Pläne desselben Spielers nacheinander: ergänzen, gleiche Befehle nur einmal
+  m.forEach((zuege, name) => {
+    const alt = istFest(name) && S.fest[name].gelesen ? S.fest[name].zuege : [], da = new Set(alt.map(g => g.id));
+    S.fest[name] = {stand: Date.now(), aktiv: true, gelesen: true, zuege: alt.concat(zuege.map(g => Object.assign(g, {id: zugId(g)})).filter(g => !da.has(g.id))), loeschen: []};
+  });
   const n = [...m.values()].reduce((k, l) => k + l.length, 0);
   return {n, text: n ? plural(n, "AG-Befehl", "AG-Befehle") + " eingelesen: " + [...m].map(([k, l]) => k + " " + l.length).join(", ") + (fremd ? "; " + fremd + " ohne bekanntes Dorf" : "") + "." : plan.fehler[0] || "Keine AG-Befehle darin gefunden."};
 }
@@ -860,9 +864,9 @@ function festeTeile() {
   const e = ERG, now = Date.now(), namen = festeNamen();
   const einlesen = el("details", "ag-mehr"), ta = el("textarea", "ap-ta"), los = el("button", "tw", "Als festen Plan einlesen"), note = el("span", FEST_NOTE[0], FEST_NOTE[1]), zeile = el("div", "ap-row");
   einlesen.append(el("summary", null, "Bestehenden Plan aus DS-Ultimate einlesen"), el("p", "ap-note", "Den Angriffsplan in DS-Ultimate exportieren (JSON oder Workbench-Zeilen) und hier einfügen, nacheinander auch die Pläne der Mitangreifer. Eingelesene Pläne sind fest: Sie werden nicht neu berechnet, und ihre Ziele bekommt kein anderer."), ta, zeile);
-  ta.spellcheck = false; ta.style.minHeight = "60px"; ta.setAttribute("aria-label", "Plan aus DS-Ultimate"); los.type = "button"; zeile.append(los, note); einlesen.open = FEST_NOTE[2];
-  einlesen.addEventListener("toggle", () => { FEST_NOTE[2] = einlesen.open; });
-  los.addEventListener("click", () => { const r = festEinlesen(ta.value); FEST_NOTE[0] = r.n ? "ap-done" : "ap-warn"; FEST_NOTE[1] = r.text; if (r.n) { speichern(); zeigenPlan(); zeigenStand(); } else { note.className = "ap-warn"; note.textContent = r.text; } });
+  ta.spellcheck = false; ta.style.minHeight = "60px"; ta.setAttribute("aria-label", "Plan aus DS-Ultimate"); los.type = "button"; zeile.append(los, note); einlesen.open = FEST_NOTE[2] == null ? !festeNamen().length : FEST_NOTE[2];
+  einlesen.querySelector("summary").addEventListener("click", () => { FEST_NOTE[2] = !einlesen.open; });
+  los.addEventListener("click", () => { const r = festEinlesen(ta.value); FEST_NOTE[0] = r.n ? "ap-done" : "ap-warn"; FEST_NOTE[1] = r.text; if (r.n) { FEST_NOTE[2] = true; speichern(); zeigenPlan(); zeigenStand(); } else { note.className = "ap-warn"; note.textContent = r.text; } });
   const aus = [einlesen];
   if (!namen.length) { NACH_ERG = null; return aus; }
   const befehle = e.bef.befehle.concat(...e.fremd), laufend = new Set(befehle.filter(b => b.units && b.units.snob > 0 && b.von && b.nach).map(b => koord(b.von) + ">" + koord(b.nach)));
@@ -877,6 +881,7 @@ function festeTeile() {
     if (fehlen.length) knoepfe.append(knopf(plural(fehlen.length, "fehlenden Befehl", "fehlende Befehle") + " ankreuzen", () => { fehlen.forEach(g => { g.verpasst = true; }); delete f.neu; neuRechnen(); }, "Abschickzeit vorbei, aber nicht unter den laufenden Befehlen"));
     const offene = () => f.zuege.filter(g => !g.verpasst && g.nach && g.sendMs > Date.now());
     if (offene().length) knoepfe.append(knopf("Für DS-Ultimate kopieren (" + offene().length + ")", b => { const ex = A.exportDSU(offene().map(x => Object.assign({slow: "snob"}, x)), idVon, {title: "AGs " + name, world: WELT}); kopieren(ex.text, b, ex.n); delete f.neu; speichern(); neuWer(); }, "Alle noch offenen Befehle dieses festen Plans"));
+    knoepfe.append(knopf("Festen Plan entfernen", () => { delete S.fest[name]; neuRechnen(); }, "Danach gilt für diesen Spieler wieder der gerechnete Plan"));
     if (f.vorher) knoepfe.append(knopf("Letzte Änderung zurücknehmen", () => { const v = JSON.parse(f.vorher); f.zuege = v.zuege; f.loeschen = v.loeschen; delete f.vorher; neuRechnen(); }));
     t.append(knoepfe);
     const wahl = nachAuswahl(name);
@@ -903,7 +908,7 @@ function festeTeile() {
   });
   return aus;
 }
-const FEST_NOTE = ["ap-note", "", false];
+const FEST_NOTE = ["ap-note", "", null];          // Klasse und Text der Meldung, Kasten offen (null: offen, solange es keinen festen Plan gibt)
 const VORSCHLAG = {spaeter: "gleiches Ziel, später", ziel: "anderes Ziel", tausch: "Tausch"};
 /** Vorschläge für einen vergessenen Zug, zum Auswählen. */
 function vorschlagKasten(g) {
