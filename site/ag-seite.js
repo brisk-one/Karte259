@@ -69,8 +69,22 @@ function besitzer(orte) {
 /** Truppenübersicht lesen, je Text nur einmal. */
 const GELESEN = new Map();
 function lies(text) {
-  if (!GELESEN.has(text)) { if (GELESEN.size > 30) GELESEN.clear(); GELESEN.set(text, So.leseDorfTruppen(text, SPALTEN)); }
+  if (!GELESEN.has(text)) { if (GELESEN.size > 30) GELESEN.clear(); GELESEN.set(text, A.leseTruppen(text, SPALTEN, (x, y) => { const i = byXY.get(x * 1000 + y); return i != null ? V.rows[i][2] : null; })); }
   return GELESEN.get(text);
+}
+/** Alle eingelesenen Befehle (Angriffe, Rückkehrer, Unterstützungen) aller Spieler, je Stand der Eingaben nur einmal gelesen. */
+let BEFEHLE = {key: null, liste: []};
+function alleBefehle() {
+  const key = [S.befehle, ...S.fremd.map(f => f.text)].join("\u0000");
+  if (BEFEHLE.key !== key) BEFEHLE = {key, liste: key.split("\u0000").flatMap(t => t.trim() ? K.parseBefehleAlle(t, Date.now(), SPALTEN).befehle : [])};
+  return BEFEHLE.liste;
+}
+/** Truppen eines Spielers zum Verplanen: wie gelesen, bei der Stammesübersicht ohne das, was laut Befehlen unterwegs ist. */
+function standVon(t) {
+  const g = lies(t.text);
+  if (!g.stamm) return g;
+  const abzug = A.ohneUnterwegs(g.villages, alleBefehle(), g.stand);
+  return Object.assign({}, g, {villages: abzug.villages, abzug});
 }
 const zielText = t => { const i = byXY.get(t.x * 1000 + t.y); return koord(t) + (i != null ? " (" + spielerName(V.rows[i][1]) + ")" : ""); };
 const idVon = (x, y) => { const i = byXY.get(x * 1000 + y); return i != null && IDS ? IDS[i] : null; };
@@ -148,7 +162,7 @@ function rechnen() {
   const seiten = alle.filter(imBereich).sort(SORT[S.sortierung] || SORT.x);
   z.ziele = A.zieleMitOffs(z.ziele, seiten, S.keinOff, S.cfg, S.dochOff);
   // Clean-Prognose je Ziel mit laufenden Angriffen; auf Dorfseiten fehlt die Herkunft, dort gilt der eigene Spieler als Angreifer
-  const spieler = S.tr.map(t => Object.assign({name: t.name, ags: t.ags, versand: t.versand}, lies(t.text)));
+  const spieler = S.tr.map(t => Object.assign({name: t.name, ags: t.ags, versand: t.versand}, standVon(t)));
   const ich = besitzer(bef.befehle.map(b => b.von)) || (spieler.length ? besitzer(spieler[0].villages) : null);
   const je = new Map(seiten.map(x => [koord(x.t), x])), w = wahl();
   z.ziele.forEach(x => { const st = je.get(koord(x.t)); if (st && st.befehle.length) x.prognose = A.prognose(x.t, st.befehle, S.cfg, {wer, ich, wahl: w, world: W}); });
@@ -161,12 +175,13 @@ const wahl = () => ({keinOff: new Set(S.keinOff), dochOff: new Set(S.dochOff)});
 /** Übersicht übernehmen: neuer Spieler oder neuer Stand eines vorhandenen. Ergebnis {name, neu, villages} oder {fehler}. */
 function truppenDazu(text) {
   const g = lies(text);
-  if (!g.villages.length) return {fehler: g.errors.length ? g.errors[0] : "keine Dörfer erkannt (Übersichten › Truppen, Ansicht „Alle“, Strg+A)"};
+  if (!g.villages.length) return {fehler: g.errors.length ? g.errors[0] : "keine Dörfer erkannt (Übersichten › Truppen, Ansicht „Alle“, oder Stamm › Mitglieder › Truppen, Strg+A)"};
   const w = besitzer(g.villages), alt = w ? S.tr.find(t => t.name === w.name) : null;
   if (alt) {
     const laufend = [S.befehle, ...S.fremd.map(f => f.text)].flatMap(t => t.trim() ? K.parseBefehle(t, Date.now(), SPALTEN).befehle : []).filter(b => b.units.snob > 0).map(b => b.von.x * 1000 + b.von.y);
-    alt.ags = A.agsNachUpdate(alt.ags, lies(alt.text).villages, g.villages, laufend);
+    const vorher = standVon(alt).villages;
     alt.text = text;
+    alt.ags = A.agsNachUpdate(alt.ags, vorher, standVon(alt).villages, laufend);
     return {name: alt.name, neu: false, villages: g.villages};
   }
   let name = w ? w.name : "";
@@ -206,9 +221,13 @@ function versandZeile(t) {
 }
 /** Karten je Spieler: Kopfzeile, Versandart, Tabelle mit der AG-Zahl je Dorf. */
 const TR_OFFEN = new Map();
+let TR_GEZEIGT = "";
+/** Kennung der Dorf- und AG-Zahlen aus den Übersichten: ändern neue Befehle den Abzug, baut zeigen() die Karten neu auf. */
+const trKennung = () => S.tr.map(t => { const g = standVon(t); return g.stamm ? t.name + ":" + g.abzug.befehle + ":" + g.villages.map(v => v.eigene.snob).join(",") : ""; }).join("|");
 function truppenListe() {
+  TR_GEZEIGT = trKennung();
   $("tr-liste").replaceChildren(...S.tr.map(t => {
-    const g = lies(t.text), box = el("div", "ag-sp"), kopf = el("div", "ag-sp-kopf"), info = el("span", "ap-note");
+    const g = standVon(t), box = el("div", "ag-sp"), kopf = el("div", "ag-sp-kopf"), info = el("span", "ap-note");
     const weg = el("button", "tw", "Entfernen"); weg.type = "button";
     weg.addEventListener("click", () => { S.tr = S.tr.filter(x => x !== t); speichern(); truppenListe(); rechnen(); zeigen(); });
     const kopfText = () => {
@@ -216,6 +235,13 @@ function truppenListe() {
       info.textContent = plural(g.villages.length, "Dorf", "Dörfer") + ", " + plural(q.length, "Dorf", "Dörfer") + " mit zusammen " + plural(q.reduce((n, d) => n + d.ags, 0), "AG", "AGs") + (bauen ? ", davon " + bauen + " noch zu bauen" : "");
     };
     kopf.append(el("b", null, t.name), info, weg);
+    let stamm = null;
+    if (g.stamm) {
+      const a = g.abzug, wann = g.stand != null ? " vom " + K.fmtZeit(g.stand).slice(0, 6) + " " + hmf.format(new Date(g.stand)) + " Uhr" : "";
+      stamm = el("p", a.befehle ? "ap-note" : "ap-warn", a.befehle ? "Stammesübersicht" + wann + ": zählt auch Truppen unterwegs. Abgezogen ist, was laut " + plural(a.befehle, "laufendem Befehl", "laufenden Befehlen") + " unterwegs ist, darunter " + plural(a.ags, "AG", "AGs") + "."
+        : "Stammesübersicht" + wann + ": zählt auch Truppen unterwegs. Sind gerade AGs von " + t.name + " unterwegs, bitte die Befehlsübersicht dieses Spielers in Abschnitt 2 einfügen, sonst werden sie doppelt verplant.");
+      stamm.style.margin = 0;
+    }
     const geaendert = () => { speichern(); kopfText(); spaeter(() => { rechnen(); zeigen(); }); };
     const zeilen = g.villages.map(v => {
       const xy = v.x * 1000 + v.y, da = (v.eigene && v.eigene.snob) || 0, zelle = el("span", "ag-zahl"), i = el("input"), hin = el("span", "ap-note");
@@ -237,16 +263,16 @@ function truppenListe() {
       });
       zelle.append(i, hin); stand();
       const art = So.einordnen(v.units || v.eigene, null, K.POP).art;
-      return [[v.name], [koord(v), "num", xy], [art === "off" ? "Off" : art === "deff" ? "Deff" : "offen"], [String(da), "num", da], [zelle, null, t.ags[xy] != null ? t.ags[xy] : da]];
+      return [[v.name], [koord(v), "num", xy], [art === "off" ? "Off" : art === "deff" ? "Deff" : "offen"], [String(da), "num", da, v.unterwegs && v.unterwegs.snob ? (v.units.snob + " laut Übersicht, " + v.unterwegs.snob + " unterwegs") : null], [zelle, null, t.ags[xy] != null ? t.ags[xy] : da]];
     });
     const det = el("details", "ag-mehr"), sc = el("div", "ap-scroll");
     sc.style.maxHeight = "420px";
-    sc.append(table([["Dorf", null, "text"], ["Koord.", "num", true], ["Art", null, "text"], ["AGs laut Übersicht", "num", true], ["AGs im Plan", null, true]], zeilen, {sort: 0, dir: "asc"}));
+    sc.append(table([["Dorf", null, "text"], ["Koord.", "num", true], ["Art", null, "text"], [g.stamm ? "AGs im Dorf" : "AGs laut Übersicht", "num", true], ["AGs im Plan", null, true]], zeilen, {sort: 0, dir: "asc"}));
     det.append(el("summary", null, "AG-Anzahl je Dorf anpassen"), el("p", "ap-note", "Die Zahl ist, was bis zum Abschicken im Dorf steht. Höher als die Übersicht: die fehlenden AGs müssen vorher gebaut sein, im Abschickplan sind sie markiert. 0 lässt die AGs des Dorfs aus dem Plan."), sc);
     det.open = TR_OFFEN.has(t.name) ? TR_OFFEN.get(t.name) : true;
     det.addEventListener("toggle", () => TR_OFFEN.set(t.name, det.open));
     kopfText();
-    box.append(kopf, versandZeile(t), det);
+    box.append(kopf, ...(stamm ? [stamm] : []), versandZeile(t), det);
     return box;
   }));
 }
@@ -281,6 +307,7 @@ function zeigen() {
     return c;
   }));
   zeigenSeiten();
+  if (S.tr.length && trKennung() !== TR_GEZEIGT) truppenListe();
   $("cfg-note").textContent = "Je Ziel " + plural(c.agsJeZiel, "AG", "AGs") + ", immer vom selben Spieler. Wie sie losgehen, steht in Abschnitt 1 und je Spieler abweichend in Abschnitt 4. Welche Ziele AGs bekommen, bestimmen Rang und Vorrang in Abschnitt 6; die Dörfer sind so verteilt, dass die Laufzeiten zusammen möglichst kurz sind. Übrige AGs gehen aus mehreren Dörfern zusammen auf Ziele, die sonst leer ausgingen. Die AGs eines Trains kommen nacheinander im Abstand von " + c.abstandMs + " ms an, jedes mit " + nf.format(c.begleitAxt) + " Äxten Begleitschutz, ersatzweise " + nf.format(Math.ceil(c.begleitAxt / 2)) + " LKav oder SKav, nie Speer oder Schwert. Verplant werden nur AGs, die frühestens " + plural(c.vorlaufMin, "Minute", "Minuten") + " nach dem Rechnen losmüssen, so bleibt Zeit zum Exportieren" +
     (c.versatzS ? ", zwischen zwei Trains eines Spielers mindestens " + plural(c.versatzS, "Sekunde", "Sekunden") : "") + ".";
   zeigenClean();
@@ -594,7 +621,7 @@ $("upd-los").addEventListener("click", () => {          // Plan aktualisieren (D
   if (!b.trim() && !t.trim()) return warnen("Erst Befehls- oder Truppenübersicht einfügen.");
   const w = $("upd-wer").value, name = w === "\u0000neu" ? $("upd-name").value.trim() || spielerDerBefehle(b) : w;
   if (b.trim() && w === "\u0000neu" && !name) return warnen("Für einen neuen Spieler einen Namen eintragen.");
-  if (t.trim() && !lies(t).villages.length) return warnen("Truppenübersicht nicht erkannt (Übersichten › Truppen, Ansicht „Alle“, Strg+A). Nichts geändert.");
+  if (t.trim() && !lies(t).villages.length) return warnen("Truppenübersicht nicht erkannt (Übersichten › Truppen, Ansicht „Alle“, oder Stamm › Mitglieder › Truppen, Strg+A). Nichts geändert.");
   if (b.trim()) {
     if (w === "") S.befehle = b;
     else S.fremd = S.fremd.filter(f => f.name !== name).concat({name, text: b});   // anderer Spieler: seine Übersicht ersetzen oder neu

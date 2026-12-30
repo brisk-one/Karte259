@@ -112,6 +112,40 @@ function leseZiele(text, ankunft, now) {
   return {ziele, fehler};
 }
 const xyVon = d => d.x * 1000 + d.y;
+/** Truppenübersicht eines Spielers, Ansicht „Alle“ (sortieren.js) oder Stammes-Truppenübersicht (Stamm › Mitglieder › Truppen, Dennis
+    30.12.2026 15:25). Die zweite zählt auch Truppen unterwegs mit: stamm ist dann true, stand die Serverzeit der Übersicht und
+    eigene vorerst alles; was unterwegs ist, zieht ohneUnterwegs ab. punkteVon(x, y): Dorfpunkte, für Zeilen ohne Kopfzeile. */
+function leseTruppen(text, spalten, punkteVon) {
+  const r = So.leseDorfTruppen(text, spalten);
+  if (r.villages.length) return Object.assign(r, {stamm: false, stand: null});
+  const s = K.parseOverview(text, spalten, punkteVon);
+  if (!s.stamm || !s.villages.length) return Object.assign(r, {stamm: false, stand: null});
+  const z = /Serverzeit:\s*(\d{1,2}):(\d{2}):(\d{2})\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(text);
+  return {villages: s.villages.map(v => Object.assign({}, v, {fremd: 0, eigene: Object.assign({}, v.units)})), errors: s.errors,
+          warnings: s.warnings.filter(w => !/^Stammes-Truppenübersicht: zählt auch/.test(w)), stamm: true, stand: z ? K.berlinToUtc(+z[6], +z[5], +z[4], +z[1], +z[2], +z[3], 0) : null};
+}
+/** Stammes-Truppenübersicht: je Dorf abziehen, was laut Befehlen (K.parseBefehleAlle) unterwegs ist: Angriffe, Rückkehrer und
+    Unterstützungen, die nach stand ankommen. Frühere sind beim Stand der Übersicht schon gelandet. Ergebnis {villages, befehle: Zahl
+    der Befehle aus diesen Dörfern, ags: abgezogene AGs}. */
+function ohneUnterwegs(villages, befehle, stand) {
+  const je = new Map(), da = new Set(villages.map(xyVon));
+  let n = 0, ags = 0;
+  (befehle || []).forEach(b => {
+    if (!b.von || !da.has(xyVon(b.von)) || (stand != null && b.arrivalMs <= stand)) return;
+    n++;
+    if (!b.units) return;
+    const u = je.get(xyVon(b.von)) || {};
+    K.UNITS.forEach(x => { u[x] = (u[x] || 0) + (b.units[x] || 0); });
+    je.set(xyVon(b.von), u);
+  });
+  return {villages: villages.map(v => {
+    const u = je.get(xyVon(v));
+    if (!u) return v;
+    const eigene = Object.fromEntries(K.UNITS.map(x => [x, Math.max(0, (v.units[x] || 0) - (u[x] || 0))]));
+    ags += (v.units.snob || 0) - eigene.snob;
+    return Object.assign({}, v, {eigene, unterwegs: u});
+  }), befehle: n, ags};
+}
 /** AG-Dörfer aus der Truppenübersicht (Zeile „eigene“): Dörfer mit mindestens einem AG. ags {xy: Zahl}: von Hand gesetzte AG-Zahl
     je Dorf (Dennis 30.12.2026), da: AGs laut Übersicht. */
 function agDoerfer(villages, ags) {
@@ -688,7 +722,7 @@ function exportWB(befehle, idVon) {
 }
 
 const api = {MODI, STANDARD, GRENZEN, NUR, VOLLE_OFF, DSU_AG, einstellungen, begleit, parseZeit, leseZiele, leseDorfseiten, seitenAusBefehle, seitenZusammen, befehlKey, istOff, offBH,
-             prognose, zieleMitOffs, agDoerfer, agsNachUpdate, versand, verteilen, verteilenKurz, verteilenGemischt, UMWEG, varianten, kennzahlen, planen, exportDSU, exportWB};
+             prognose, zieleMitOffs, leseTruppen, ohneUnterwegs, agDoerfer, agsNachUpdate, versand, verteilen, verteilenKurz, verteilenGemischt, UMWEG, varianten, kennzahlen, planen, exportDSU, exportWB};
 if (node) module.exports = api;
 else root.AG = api;
 })(typeof window !== "undefined" ? window : globalThis);

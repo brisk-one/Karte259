@@ -241,6 +241,21 @@ test("Versandart: je Spieler und nach Laufzeit, nahe Dörfer als Train, ferne ei
     spieler: [{name: "Ich", villages: vier(500, 500, "I"), versand: {modus: "zug4"}}, {name: "Er", villages: vier(550, 500, "E"), versand: {modus: "einzeln"}}]});
   assert.deepEqual(zeig(p), ["I04", "E01 E11 E21 E31"]);
 });
+test("Stammes-Truppenübersicht: gelesen wie die eigene, Truppen unterwegs nach den Befehlen abgezogen", () => {
+  const z = (name, x, y, u) => name + " (" + x + "|" + y + ") K55\t10.495\t" + SP.filter(c => c !== "militia").map(c => u[c] || 0).join("\t") + "\t0\t1\t0";
+  const text = ["[1] Aktives Dorf\t(500|499) K55", "Spielerin", "Die Truppenübersicht zeigt die Anzahl der Truppen jedes Dorfes, einschließlich der Truppen, die sich derzeit nicht im Dorf befinden.",
+    "Dorf\tPunkte\t\t\t (0)", z("001 Off", 500, 500, {axe: 6000, light: 2500, ram: 250, snob: 6}), z("002 Deff", 501, 500, {spear: 8000, sword: 7000, heavy: 300, snob: 2}), "Serverzeit: 20:00:00 18/12/2026"].join("\n");
+  const g = A.leseTruppen(text, SP);
+  assert.ok(g.stamm); assert.deepEqual(g.villages.map(v => [v.name, v.eigene.snob, v.eigene.axe]), [["001 Off", 6, 6000], ["002 Deff", 2, 0]]);
+  assert.equal(g.stand, Date.UTC(2026, 11, 18, 19)); assert.deepEqual(g.warnings, []);
+  const b = (h, arrivalMs, units) => ({von: {x: 500, y: 500}, nach: {x: 510, y: 500}, arrivalMs: g.stand + h * 3600000, units, art: "angriff"});
+  const o = A.ohneUnterwegs(g.villages, [b(3, 0, {axe: 100, snob: 1}), b(3, 0, {axe: 100, snob: 1}), b(-1, 0, {axe: 5000, snob: 2})], g.stand);
+  assert.deepEqual([o.villages[0].eigene.snob, o.villages[0].eigene.axe, o.villages[1].eigene.snob, o.befehle, o.ags], [4, 5800, 2, 2, 2], "gelandete zählen nicht");
+  assert.equal(A.planen({ziele: ZIELE, spieler: [{name: "S", villages: o.villages}], world: W, now: NOW, cfg: {modus: "zug4"}}).befehle.length, 4);
+  // Ansicht „Alle“ bleibt, wie sie war
+  const n = A.leseTruppen(["Dorf (1)", "A (500|500) K55\t" + zeile("eigene", OFF(4)), zeile("im Dorf", OFF(4)), zeile("auswärts", {}), zeile("unterwegs", {}), zeile("insgesamt", OFF(4))].join("\n"), SP);
+  assert.equal(n.stamm, false); assert.equal(n.villages[0].eigene.snob, 4);
+});
 test("AG-Zahl von Hand: mehr AGs als in der Übersicht, fehlende markiert; nach neuer Übersicht nichts doppelt", () => {
   const v = lage([{name: "A", x: 500, y: 500, eigene: OFF(1)}, {name: "B", x: 501, y: 500, eigene: OFF(4)}, {name: "C", x: 502, y: 500, eigene: {axe: 6000}}]);
   const ags = {500500: 4, 501500: 0, 502500: 4}, q = A.agDoerfer(v, ags);
